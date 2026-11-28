@@ -75,7 +75,9 @@ h4_*.json
 
 # Local design tooling & secondary agent harnesses (untracked)
 .opencode/skills/impeccable/
+.agent/skills/impeccable/
 .claude/
+.omo/
 
 # Worktrees locais de agentes secundarios (nunca versionar como gitlink)
 # Bug observado: .codex-barber-safe, .codex-clean-access e .codex-release-barber
