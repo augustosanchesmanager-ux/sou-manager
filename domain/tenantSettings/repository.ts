@@ -87,6 +87,8 @@ const toTenantSettings = (row: Record<string, unknown>): TenantSettings => ({
   timezone: (row.timezone as string) ?? 'America/Sao_Paulo',
   currency: (row.currency as string) ?? 'BRL',
   appointment_interval_minutes: (row.appointment_interval_minutes as number) ?? 30,
+  booking_buffer_minutes:
+    typeof row.booking_buffer_minutes === 'number' ? row.booking_buffer_minutes : 0,
   min_booking_notice_minutes:
     typeof row.min_booking_notice_minutes === 'number' ? row.min_booking_notice_minutes : 30,
   default_appointment_duration_minutes: (row.default_appointment_duration_minutes as number) ?? 60,
@@ -270,6 +272,7 @@ class TenantSettingsRepositoryImpl extends SupabaseRepository {
       google_review_url?: string | null;
       business_hours?: TenantSettings['business_hours'] | Record<string, unknown>;
       appointment_interval_minutes?: number | null;
+      booking_buffer_minutes?: number | null;
       min_booking_notice_minutes?: number | null;
       booking_horizon_days?: number | null;
     }
@@ -304,6 +307,13 @@ class TenantSettingsRepositoryImpl extends SupabaseRepository {
       }
       if (hours.appointment_interval_minutes !== undefined && hours.appointment_interval_minutes !== null) {
         payload.appointment_interval_minutes = hours.appointment_interval_minutes;
+      }
+      if (
+        hours.booking_buffer_minutes !== undefined &&
+        hours.booking_buffer_minutes !== null &&
+        hours.booking_buffer_minutes >= 0
+      ) {
+        payload.booking_buffer_minutes = hours.booking_buffer_minutes;
       }
       if (
         hours.min_booking_notice_minutes !== undefined &&
@@ -437,6 +447,7 @@ class TenantSettingsRepositoryImpl extends SupabaseRepository {
       google_review_url: sanitizedGoogleReviewUrl,
       business_hours: businessHoursPayload,
       appointment_interval_minutes: input.appointment_interval_minutes,
+      booking_buffer_minutes: input.booking_buffer_minutes,
       min_booking_notice_minutes: input.min_booking_notice_minutes,
       booking_horizon_days: input.booking_horizon_days,
     });
