@@ -98,6 +98,7 @@ export interface PublicAvailableSlotsResponse {
   timezone: string;
   interval_minutes: number;
   slots: PublicSlot[];
+  has_shorter_slots?: boolean;
 }
 
 export interface PublicSlot {

@@ -87,6 +87,7 @@ const PublicBookingPage: React.FC = () => {
     selectDate,
     selectedSlot,
     selectSlot,
+    slotsResponse,
     groupedSlots,
 
     // Step 4: Client
@@ -915,6 +916,8 @@ const PublicBookingPage: React.FC = () => {
         selectedSlot={selectedSlot}
         onSelectSlot={selectSlot}
         isLoadingSlots={isLoading}
+        hasShorterSlots={Boolean(slotsResponse?.has_shorter_slots)}
+        onAdjustServices={() => setIsDateTimeModalOpen(false)}
         serviceName={serviceNameDisplay}
         staffName={selectedStaffName}
         totalPrice={totalPrice > 0 ? totalPrice : (selectedServiceForModal?.price || 0)}
