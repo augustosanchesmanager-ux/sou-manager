@@ -6,6 +6,8 @@ import {
   getAppointmentStartTime,
   getClientData,
   getDaysOverdue,
+  isOpenOrOverdueComandaStatus,
+  isSettleableComandaEntry,
   matchesAgingFilter,
   normalizePaymentMethod,
 } from './receivablesHelpers';
@@ -59,5 +61,24 @@ describe('pages/AccountsReceivable/receivablesHelpers (UXQ-007 #397)', () => {
     expect(matchesAgingFilter('2026-10-20', '8_30', today)).toBe(false);
     expect(matchesAgingFilter('2026-10-20', '30_plus', today)).toBe(true);
     expect(matchesAgingFilter(null, '30_plus', today)).toBe(false);
+  });
+
+  it('should_treat_open_and_overdue_statuses_as_eligible_comanda_statuses', () => {
+    expect(isOpenOrOverdueComandaStatus('open')).toBe(true);
+    expect(isOpenOrOverdueComandaStatus('overdue')).toBe(true);
+    expect(isOpenOrOverdueComandaStatus('settled')).toBe(false);
+    expect(isOpenOrOverdueComandaStatus('paid')).toBe(false);
+    expect(isOpenOrOverdueComandaStatus('cancelled')).toBe(false);
+    expect(isOpenOrOverdueComandaStatus('reversed')).toBe(false);
+    expect(isOpenOrOverdueComandaStatus(null)).toBe(false);
+  });
+
+  it('should_allow_settling_open_and_overdue_comanda_entries_only', () => {
+    expect(isSettleableComandaEntry({ source: 'comanda', status: 'open' })).toBe(true);
+    expect(isSettleableComandaEntry({ source: 'comanda', status: 'overdue' })).toBe(true);
+    expect(isSettleableComandaEntry({ source: 'comanda', status: 'settled' })).toBe(false);
+    expect(isSettleableComandaEntry({ source: 'comanda', status: 'reversed' })).toBe(false);
+    expect(isSettleableComandaEntry({ source: 'clube', status: 'overdue' })).toBe(false);
+    expect(isSettleableComandaEntry({ source: 'recibo', status: 'pending' })).toBe(false);
   });
 });

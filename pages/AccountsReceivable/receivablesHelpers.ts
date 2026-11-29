@@ -237,3 +237,9 @@ export const matchesAgingFilter = (
     if (agingFilter === '8_30') return days >= 8 && days <= 30;
     return days > 30;
 };
+
+export const isOpenOrOverdueComandaStatus = (status?: string | null): boolean =>
+    status === 'open' || status === 'overdue';
+
+export const isSettleableComandaEntry = (entry: Pick<AREntry, 'source' | 'status'>): boolean =>
+    entry.source === 'comanda' && isOpenOrOverdueComandaStatus(entry.status);
