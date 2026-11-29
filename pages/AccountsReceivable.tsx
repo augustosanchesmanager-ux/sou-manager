@@ -89,6 +89,8 @@ import {
     getDaysOverdue,
     matchesAgingFilter,
     extractClientNameFromTransactionDescription,
+    isOpenOrOverdueComandaStatus,
+    isSettleableComandaEntry,
 } from './AccountsReceivable/receivablesHelpers';
 
 const AccountsReceivable: React.FC = () => {
@@ -625,7 +627,7 @@ const AccountsReceivable: React.FC = () => {
     };
 
     const openCancelModal = (entry: AREntry) => {
-        if (entry.source !== 'comanda' || entry.status !== 'open') {
+        if (!isSettleableComandaEntry(entry)) {
             setToast({ message: 'Somente comandas abertas podem ser canceladas por esta visão.', type: 'error' });
             return;
         }
@@ -647,7 +649,7 @@ const AccountsReceivable: React.FC = () => {
             setToast({ message: 'Contexto inválido para cancelar a comanda. Atualize a página e tente novamente.', type: 'error' });
             return;
         }
-        if (cancelEntry.source !== 'comanda' || cancelEntry.status !== 'open') {
+        if (!isSettleableComandaEntry(cancelEntry)) {
             setToast({ message: 'Não é permitido cancelar comanda já baixada ou já cancelada.', type: 'error' });
             return;
         }
@@ -814,7 +816,7 @@ const AccountsReceivable: React.FC = () => {
             listId: `receivable-${entry.source}-${entry.id}`,
             reference: `${SOURCE_LABELS[entry.source]} ${getShortId(entry.id)} ${entry.description}`,
             receivable: entry,
-            actionKind: entry.source === 'comanda' && entry.status === 'open' ? 'settle' : 'none',
+            actionKind: isSettleableComandaEntry(entry) ? 'settle' : 'none',
         }));
     }, [allEntries]);
 
@@ -864,7 +866,7 @@ const AccountsReceivable: React.FC = () => {
             return settledComandas;
         }
         if (activeTab === 'fiado') {
-            return receivables.filter(e => e.source === 'comanda' && e.status === 'open');
+            return receivables.filter(isSettleableComandaEntry);
         }
         if (activeTab === 'creditos') {
             return [];
@@ -1132,7 +1134,7 @@ const AccountsReceivable: React.FC = () => {
             entries: ARListEntry[];
         }>();
 
-        receivables.filter(e => e.source === 'comanda' && e.status === 'open').forEach((entry) => {
+        receivables.filter(isSettleableComandaEntry).forEach((entry) => {
             const groupKey = entry.clientId || `${entry.clientName || CLIENT_FALLBACK_LABEL}|${entry.clientPhone || ''}`;
             const current = groups.get(groupKey);
             const createdAt = entry.dateValue || new Date().toISOString();
@@ -1240,7 +1242,7 @@ const AccountsReceivable: React.FC = () => {
         const firstName = group.clientName.trim().split(' ')[0] || 'Cliente';
         const formattedTotal = formatCurrency(group.total);
         const shop = tenantContext?.tenant?.name || 'sua barbearia';
-        const openComandasCount = group.entries.filter(e => e.status === 'open').length;
+        const openComandasCount = group.entries.filter(e => isOpenOrOverdueComandaStatus(e.status)).length;
 
         let msg = `Olá, *${firstName}*! Tudo bem? 💈\n\n`;
         msg += `Passando para enviar o resumo da sua conta em aberto na *${shop}*.\n`;
@@ -1261,9 +1263,7 @@ const AccountsReceivable: React.FC = () => {
 
     const handleConsolidatedSettlement = async () => {
         if (!consolidatedModalGroup || !tenantId) return;
-        const openComandasToSettle = consolidatedModalGroup.entries.filter(
-            e => e.source === 'comanda' && e.status === 'open'
-        );
+        const openComandasToSettle = consolidatedModalGroup.entries.filter(isSettleableComandaEntry);
         const parsedDate = new Date(consolidatedPaymentDate);
         if (!consolidatedPaymentDate || Number.isNaN(parsedDate.getTime())) {
             setToast({ message: 'Informe uma data real de recebimento válida.', type: 'error' });
@@ -1854,7 +1854,7 @@ const AccountsReceivable: React.FC = () => {
                                     {fiadoDebtorClients.map((client) => {
                                         const days = getDaysOverdue(client.oldestDate);
                                         const urgency = getUrgencyBadge(days);
-                                        const openComandasCount = client.entries.filter(e => e.status === 'open').length;
+                                        const openComandasCount = client.entries.filter(e => isOpenOrOverdueComandaStatus(e.status)).length;
 
                                         return (
                                             <div
@@ -2339,7 +2339,7 @@ const AccountsReceivable: React.FC = () => {
                             <div className="flex justify-between items-center text-xs">
                                 <span className="text-slate-500">Comandas a Baixar:</span>
                                 <span className="font-semibold text-slate-700 dark:text-slate-300">
-                                    {consolidatedModalGroup.entries.filter(e => e.source === 'comanda' && e.status === 'open').length} comanda(s)
+                                    {consolidatedModalGroup.entries.filter(isSettleableComandaEntry).length} comanda(s)
                                 </span>
                             </div>
                             <div className="flex justify-between items-center text-sm pt-2 border-t border-slate-200 dark:border-white/10">
