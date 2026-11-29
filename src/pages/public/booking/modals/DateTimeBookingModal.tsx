@@ -38,6 +38,33 @@ export function buildFitInWhatsAppMessage(params: {
   return `Olá! Gostaria de verificar um encaixe para ${params.services} com ${params.staff} no dia ${formattedDate}. Meu nome é ${cleanClient}.`;
 }
 
+export interface EmptySlotsNotice {
+  title: string;
+  description: string;
+  isSpacingLimited: boolean;
+}
+
+export const getEmptySlotsNotice = ({
+  hasShorterSlots,
+  totalDurationLabel,
+}: {
+  hasShorterSlots?: boolean;
+  totalDurationLabel: string;
+}): EmptySlotsNotice => {
+  if (hasShorterSlots) {
+    return {
+      title: 'Sem espaçamento contínuo para este combo nesta data',
+      description: `Não há janela livre de ${totalDurationLabel} neste dia, mas existem horários disponíveis para serviços com tempo menor.`,
+      isSpacingLimited: true,
+    };
+  }
+  return {
+    title: 'Nenhum horário disponível para esta data',
+    description: 'Tente selecionar outro dia no calendário ou altere o profissional.',
+    isSpacingLimited: false,
+  };
+};
+
 interface DateTimeBookingModalProps {
   isOpen: boolean;
   dateOptions: Array<{ value: string; weekday: string; dayNumber: string; dayLabel: string }>;
@@ -48,6 +75,8 @@ interface DateTimeBookingModalProps {
   selectedSlot: PublicSlot | null;
   onSelectSlot: (slot: PublicSlot) => void;
   isLoadingSlots: boolean;
+  hasShorterSlots?: boolean;
+  onAdjustServices?: () => void;
   serviceName: string;
   staffName: string;
   totalPrice: number;
@@ -82,6 +111,8 @@ export const DateTimeBookingModal: React.FC<DateTimeBookingModalProps> = ({
   selectedSlot,
   onSelectSlot,
   isLoadingSlots,
+  hasShorterSlots = false,
+  onAdjustServices,
   serviceName,
   staffName,
   totalPrice,
@@ -551,13 +582,42 @@ export const DateTimeBookingModal: React.FC<DateTimeBookingModalProps> = ({
                 ))}
               </div>
             ) : totalSlotsCount === 0 ? (
-              <div className="p-5 rounded-2xl bg-neutral-950 border border-neutral-800 text-center space-y-1 py-6">
-                <CalendarIcon className="size-6 text-neutral-500 mx-auto mb-1 opacity-60" />
-                <p className="text-xs font-bold text-white">Nenhum horário disponível para esta data</p>
-                <p className="text-[11px] text-neutral-400">
-                  Tente selecionar outro dia no calendário ou altere o profissional.
-                </p>
-              </div>
+              (() => {
+                const notice = getEmptySlotsNotice({
+                  hasShorterSlots,
+                  totalDurationLabel: formatDuration(totalDuration),
+                });
+                return (
+                  <div
+                    className={`p-5 rounded-2xl text-center space-y-2 py-6 border ${
+                      notice.isSpacingLimited
+                        ? 'bg-amber-500/5 border-amber-500/30'
+                        : 'bg-neutral-950 border-neutral-800'
+                    }`}
+                  >
+                    <CalendarIcon
+                      className={`size-6 mx-auto mb-1 ${
+                        notice.isSpacingLimited ? 'text-amber-400' : 'text-neutral-500 opacity-60'
+                      }`}
+                    />
+                    <p className="text-xs font-bold text-white">{notice.title}</p>
+                    <p className="text-[11px] text-neutral-300 leading-relaxed">
+                      {notice.description}
+                    </p>
+                    {notice.isSpacingLimited && onAdjustServices && (
+                      <div className="pt-1">
+                        <button
+                          type="button"
+                          onClick={onAdjustServices}
+                          className="inline-flex items-center justify-center rounded-xl border border-amber-500/40 bg-amber-500/15 px-3 py-1.5 text-[11px] font-bold text-amber-300 transition hover:bg-amber-500/25 cursor-pointer"
+                        >
+                          Alterar serviços
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()
             ) : (
               <div className="space-y-4 py-1 max-h-56 overflow-y-auto pr-1">
                 {periodGroups.map((group) => {

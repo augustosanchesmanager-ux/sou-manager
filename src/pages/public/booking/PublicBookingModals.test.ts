@@ -8,7 +8,7 @@
 import { describe, it, expect } from 'vitest';
 import type { PublicService, PublicStaff, PublicSlot } from './hooks/types';
 import { groupSlotsByPeriod } from './hooks/usePublicBooking';
-import { buildFitInWhatsAppMessage } from './modals/DateTimeBookingModal';
+import { buildFitInWhatsAppMessage, getEmptySlotsNotice } from './modals/DateTimeBookingModal';
 import { buildSafeWhatsAppUrl } from './BookingHeader';
 
 describe('PublicBookingModals — Specification & Invariant Tests', () => {
@@ -228,6 +228,32 @@ describe('PublicBookingModals — Specification & Invariant Tests', () => {
       expect(url).toContain('https://wa.me/5511964471023?text=');
       const queryPart = (url ?? '').split('?text=')[1] ?? '';
       expect(decodeURIComponent(queryPart)).toBe(message);
+    });
+
+    it('should_return_spacing_limited_notice_when_has_shorter_slots_is_true', () => {
+      const notice = getEmptySlotsNotice({
+        hasShorterSlots: true,
+        totalDurationLabel: '1h 30min',
+      });
+
+      expect(notice.isSpacingLimited).toBe(true);
+      expect(notice.title).toContain('espaçamento');
+      expect(notice.description).toContain('1h 30min');
+      expect(notice.description).toContain('tempo menor');
+    });
+
+    it('should_return_generic_unavailable_notice_when_has_shorter_slots_is_false_or_missing', () => {
+      const noticeFalse = getEmptySlotsNotice({
+        hasShorterSlots: false,
+        totalDurationLabel: '1h 30min',
+      });
+      const noticeMissing = getEmptySlotsNotice({
+        totalDurationLabel: '1h 30min',
+      });
+
+      expect(noticeFalse.isSpacingLimited).toBe(false);
+      expect(noticeFalse.title).toBe('Nenhum horário disponível para esta data');
+      expect(noticeMissing).toEqual(noticeFalse);
     });
   });
 });
