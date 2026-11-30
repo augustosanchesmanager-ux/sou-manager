@@ -42,7 +42,16 @@ import {
 import { usePaymentTerminals } from '../src/hooks/usePaymentTerminals';
 import { supplyRepository } from '../domain/supply/repository';
 import { promotionRepository } from '../domain/promotion/repository';
-import { PaymentTerminalSelector } from '../components/checkout/PaymentTerminalSelector';
+import { PaymentTerminalSelector, type CheckoutTerminalMethod } from '../components/checkout/PaymentTerminalSelector';
+import {
+    computePaymentFeeSnapshot,
+    resolvePaymentTerms,
+} from '../domain/paymentTerminal/paymentTerms';
+import {
+    CHECKOUT_SHORTCUTS,
+    useCheckoutShortcuts,
+} from '../src/hooks/useCheckoutShortcuts';
+import type { TerminalRateMethod } from '../domain/paymentTerminal/types';
 import { VoucherInput } from '../components/checkout/VoucherInput';
 import type { CustomerVoucher, VoucherDiscountBearer } from '../src/types/vouchers';
 import { QuickPayPresets, type QuickPayPresetType } from '../components/checkout/QuickPayPresets';
@@ -54,7 +63,6 @@ import {
     isAudioFeedbackEnabled,
     setAudioFeedbackEnabled,
 } from '../src/utils/feedbackSensory';
-import { calculateTerminalFee, findMatchingRate } from '../domain/paymentTerminal/calculateFee';
 import {
     buildZeroCloseAuditNote,
     closeZeroAmountComanda,
@@ -215,8 +223,9 @@ const Checkout: React.FC = () => {
     const [selectedClient, setSelectedClient] = useState<Client | null>(null);
     const [cart, setCart] = useState<CartItem[]>([]);
     const [paymentStatus, setPaymentStatus] = useState<'paid' | 'pending'>('paid');
-    const [paymentMethod, setPaymentMethod] = useState<'credit' | 'debit' | 'cash' | 'pix' | 'other'>('credit');
+    const [paymentMethod, setPaymentMethod] = useState<'credit' | 'debit' | 'credit_installment' | 'cash' | 'pix' | 'payment_link' | 'other'>('credit');
     const [paymentDescription, setPaymentDescription] = useState<string>('');
+    const [isShortcutsHelpOpen, setIsShortcutsHelpOpen] = useState(false);
     // ADR-059: Split Payment (múltiplas formas) + Regras de Negócio do tenant
     const [tenantRules, setTenantRules] = useState<TenantBusinessRules>(DEFAULT_TENANT_BUSINESS_RULES);
     const [isSplitMode, setIsSplitMode] = useState(false);
@@ -231,7 +240,7 @@ const Checkout: React.FC = () => {
     const [isRegisterPaymentModalOpen, setIsRegisterPaymentModalOpen] = useState(false);
     const [registerPaymentType, setRegisterPaymentType] = useState<'anticipado' | 'parcial'>('parcial');
     const [registerAmount, setRegisterAmount] = useState('');
-    const [registerPaymentMethod, setRegisterPaymentMethod] = useState<'credit' | 'debit' | 'cash' | 'pix' | 'other'>('credit');
+    const [registerPaymentMethod, setRegisterPaymentMethod] = useState<'credit' | 'debit' | 'credit_installment' | 'cash' | 'pix' | 'payment_link' | 'other'>('credit');
     const [registerPaymentDescription, setRegisterPaymentDescription] = useState('');
     const [registerMotivo, setRegisterMotivo] = useState('');
     const [isRegisteringPayment, setIsRegisteringPayment] = useState(false);
@@ -1252,25 +1261,33 @@ const Checkout: React.FC = () => {
             };
         }
 
-        // F-10 / ADR-036: Snapshot contábil de taxas da maquininha
-        const chosenTerminal = (paymentMethod === 'credit' || paymentMethod === 'debit')
+        // F-10 / ADR-036: Snapshot contábil de taxas e prazo D+N (imutável por venda)
+        const isTerminalSupportedMethod = (
+            m: string,
+        ): m is CheckoutTerminalMethod =>
+            m === 'credit' || m === 'debit' || m === 'credit_installment' || m === 'pix' || m === 'payment_link';
+
+        const toRateMethod = (m: CheckoutTerminalMethod): TerminalRateMethod =>
+            m === 'credit' ? 'credit_sight' : m;
+
+        const chosenTerminal = isTerminalSupportedMethod(paymentMethod)
             ? terminals.find((t) => t.id === selectedTerminalId) || null
             : null;
-        const matchingRate = chosenTerminal
-            ? findMatchingRate(chosenTerminal.rates, paymentMethod === 'debit' ? 'debit' : 'credit_sight')
+        const resolvedTerms = chosenTerminal && isTerminalSupportedMethod(paymentMethod)
+            ? resolvePaymentTerms(chosenTerminal, toRateMethod(paymentMethod))
             : null;
-        const feeCalculation = chosenTerminal && matchingRate
-            ? calculateTerminalFee({ amount: total, rate: matchingRate, paymentDate: new Date() })
+        const feeSnapshot = chosenTerminal && resolvedTerms
+            ? computePaymentFeeSnapshot(total, resolvedTerms, new Date())
             : null;
 
-        const terminalSnapshot = chosenTerminal
+        const terminalSnapshot = chosenTerminal && feeSnapshot
             ? {
                 terminalId: chosenTerminal.id,
                 terminalName: chosenTerminal.name,
-                feePercentage: feeCalculation?.feePercentage ?? null,
-                feeAmount: feeCalculation?.feeAmount ?? null,
-                netAmount: feeCalculation?.netAmount ?? total,
-                estimatedSettlementDate: feeCalculation?.estimatedSettlementDate ?? null,
+                feePercentage: feeSnapshot.feePercent,
+                feeAmount: feeSnapshot.feeAmount,
+                netAmount: feeSnapshot.netAmount,
+                estimatedSettlementDate: feeSnapshot.expectedSettlementDate,
             }
             : null;
 
@@ -1528,14 +1545,22 @@ const Checkout: React.FC = () => {
         setIsRegisteringPayment(true);
         try {
             // F-10 / ADR-036: Snapshot contábil da maquininha em pagamentos parciais/antecipados
-            const chosenRegTerminal = (registerPaymentMethod === 'credit' || registerPaymentMethod === 'debit')
+            const isRegTerminalMethod =
+                registerPaymentMethod === 'credit' ||
+                registerPaymentMethod === 'debit' ||
+                registerPaymentMethod === 'credit_installment' ||
+                registerPaymentMethod === 'pix' ||
+                registerPaymentMethod === 'payment_link';
+            const chosenRegTerminal = isRegTerminalMethod
                 ? terminals.find((t) => t.id === registerTerminalId) || null
                 : null;
-            const regRate = chosenRegTerminal
-                ? findMatchingRate(chosenRegTerminal.rates, registerPaymentMethod === 'debit' ? 'debit' : 'credit_sight')
+            const regRateMethod: TerminalRateMethod =
+                registerPaymentMethod === 'credit' ? 'credit_sight' : (registerPaymentMethod as TerminalRateMethod);
+            const regTerms = chosenRegTerminal && isRegTerminalMethod
+                ? resolvePaymentTerms(chosenRegTerminal, regRateMethod)
                 : null;
-            const regCalc = chosenRegTerminal && regRate
-                ? calculateTerminalFee({ amount, rate: regRate, paymentDate: new Date() })
+            const regSnapshot = chosenRegTerminal && regTerms
+                ? computePaymentFeeSnapshot(amount, regTerms, new Date())
                 : null;
 
             const result = await registerComandaPayment({
@@ -1548,10 +1573,10 @@ const Checkout: React.FC = () => {
                     : registerPaymentMethod,
                 motivo: registerMotivo.trim() || null,
                 terminalId: chosenRegTerminal?.id || null,
-                feePercentage: regCalc?.feePercentage ?? null,
-                feeAmount: regCalc?.feeAmount ?? null,
-                netAmount: regCalc?.netAmount ?? amount,
-                estimatedSettlementDate: regCalc?.estimatedSettlementDate ?? null,
+                feePercentage: regSnapshot?.feePercent ?? null,
+                feeAmount: regSnapshot?.feeAmount ?? null,
+                netAmount: regSnapshot?.netAmount ?? amount,
+                estimatedSettlementDate: regSnapshot?.expectedSettlementDate ?? null,
                 supabase: getScopedClient('barber'),
             });
 
@@ -1582,6 +1607,63 @@ const Checkout: React.FC = () => {
     const filteredItems = React.useMemo(() => itemModalTab === 'services'
         ? services.filter(s => getCatalogSearchText(s).includes(normalizedItemSearch))
         : products.filter(p => getCatalogSearchText(p).includes(normalizedItemSearch)), [itemModalTab, services, products, normalizedItemSearch]);
+
+    const isFinishDisabled =
+        loadedComandaStatus === 'blocked' ||
+        cart.length === 0 ||
+        loading ||
+        (paymentMethod === 'cash' && paymentStatus === 'paid' && cashTendered > 0 && cashTendered < total);
+
+    useCheckoutShortcuts({
+        enabled: true,
+        onSelectMethod: (method) => {
+            setPaymentStatus('paid');
+            setPaymentMethod(method);
+            if (
+                (method === 'debit' ||
+                    method === 'credit' ||
+                    method === 'credit_installment' ||
+                    method === 'pix' ||
+                    method === 'payment_link') &&
+                !selectedTerminalId &&
+                terminals.length > 0
+            ) {
+                setSelectedTerminalId((defaultTerminal || terminals[0]).id);
+            }
+        },
+        onCycleTerminal: () => {
+            if (terminals.length <= 1) return;
+            const currentIdx = terminals.findIndex((t) => t.id === selectedTerminalId);
+            const nextTerminal = terminals[(currentIdx + 1) % terminals.length];
+            if (nextTerminal) {
+                setSelectedTerminalId(nextTerminal.id);
+                setToast({ message: `Maquininha selecionada: ${nextTerminal.name}`, type: 'info' });
+            }
+        },
+        onFocusClientSearch: () => {
+            if (!comandaId) {
+                setIsClientModalOpen(true);
+            }
+        },
+        onConfirmPayment: () => {
+            if (!isFinishDisabled && !finishLockRef.current) {
+                void handleFinish();
+            }
+        },
+        onEscape: () => {
+            if (isShortcutsHelpOpen) {
+                setIsShortcutsHelpOpen(false);
+                return;
+            }
+            if (isClientModalOpen) setIsClientModalOpen(false);
+            if (isItemModalOpen) setIsItemModalOpen(false);
+            if (isRegisterPaymentModalOpen) setIsRegisterPaymentModalOpen(false);
+            if (isSharedExecutionModalOpen) setIsSharedExecutionModalOpen(false);
+        },
+        onToggleHelp: () => {
+            setIsShortcutsHelpOpen((prev) => !prev);
+        },
+    });
 
     return (
         <div className="max-w-7xl mx-auto w-full animate-fade-in pb-20">
@@ -1614,6 +1696,19 @@ const Checkout: React.FC = () => {
                         <span className={`rounded-xl px-3 py-2 text-xs font-bold ${cart.length > 0 ? 'bg-primary/10 text-primary-dark' : 'bg-slate-500/10 text-slate-500 dark:text-slate-300'}`}>
                             {cart.length} {cart.length === 1 ? 'item' : 'itens'}
                         </span>
+                        <button
+                            type="button"
+                            onClick={() => setIsShortcutsHelpOpen((prev) => !prev)}
+                            title="Atalhos de teclado do Checkout (Alt+/)"
+                            className="hidden lg:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition-all border bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200 dark:bg-white/5 dark:border-white/10 dark:text-slate-300"
+                            aria-label="Atalhos de teclado do checkout"
+                        >
+                            <span className="material-symbols-outlined text-base">keyboard</span>
+                            <span>Atalhos</span>
+                            <kbd className="ml-0.5 rounded bg-white/80 dark:bg-black/30 px-1.5 py-0.5 text-[10px] font-mono text-slate-500 dark:text-slate-400">
+                                Alt+/
+                            </kbd>
+                        </button>
                         <button
                             type="button"
                             onClick={toggleSound}
@@ -2245,26 +2340,46 @@ const Checkout: React.FC = () => {
                                         {/* Frente 1.D: Presets de Pagamento Expresso no Balcão */}
                                         <QuickPayPresets
                                             onSelectPreset={handleSelectQuickPreset}
-                                            activeMethod={paymentMethod}
+                                            activeMethod={
+                                                paymentMethod === 'credit_installment'
+                                                    ? 'credit'
+                                                    : paymentMethod === 'payment_link'
+                                                        ? 'other'
+                                                        : paymentMethod
+                                            }
                                             disabled={loading || cart.length === 0}
                                         />
 
                                         <label className="text-xs font-bold text-slate-500 uppercase mb-3 block">Forma de Pagamento</label>
-                                        <div className="grid grid-cols-2 gap-3">
+                                        <div className="grid grid-cols-2 gap-2.5">
                                             {[
-                                                { id: 'credit', icon: 'credit_card', label: 'Crédito' },
-                                                { id: 'debit', icon: 'payments', label: 'Débito' },
-                                                { id: 'pix', icon: 'qr_code_2', label: 'Pix' },
-                                                { id: 'cash', icon: 'attach_money', label: 'Dinheiro' },
-                                                { id: 'other', icon: 'more_horiz', label: 'Outros' }
+                                                { id: 'cash', icon: 'attach_money', label: 'Dinheiro', shortcut: 'Alt+1' },
+                                                { id: 'pix', icon: 'qr_code_2', label: 'Pix', shortcut: 'Alt+2' },
+                                                { id: 'debit', icon: 'payments', label: 'Débito', shortcut: 'Alt+3' },
+                                                { id: 'credit', icon: 'credit_card', label: 'Crédito à Vista', shortcut: 'Alt+4' },
+                                                { id: 'credit_installment', icon: 'credit_score', label: 'Crédito Parcelado', shortcut: 'Alt+5' },
+                                                { id: 'payment_link', icon: 'link', label: 'Link de Pagto', shortcut: 'Alt+6' },
+                                                { id: 'other', icon: 'more_horiz', label: 'Outros', shortcut: null },
                                             ].map(method => (
                                                 <button
                                                     key={method.id}
+                                                    type="button"
                                                     onClick={() => setPaymentMethod(method.id as any)}
-                                                    className={`p-3 rounded-xl border flex flex-col items-center gap-2 transition-all ${paymentMethod === method.id ? 'bg-primary text-night border-primary shadow-[0_10px_24px_rgba(217,154,43,0.22)]' : 'bg-slate-50 dark:bg-background-dark border-slate-200 dark:border-border-dark text-slate-500 hover:border-primary/50'}`}
+                                                    className={`relative p-3 rounded-xl border flex flex-col items-center gap-1.5 transition-all ${paymentMethod === method.id ? 'bg-primary text-night border-primary shadow-[0_10px_24px_rgba(217,154,43,0.22)]' : 'bg-slate-50 dark:bg-background-dark border-slate-200 dark:border-border-dark text-slate-500 hover:border-primary/50'}`}
                                                 >
+                                                    {method.shortcut && (
+                                                        <kbd
+                                                            className={`hidden lg:inline-flex absolute top-1.5 right-1.5 rounded px-1 py-0.5 text-[9px] font-mono font-bold ${
+                                                                paymentMethod === method.id
+                                                                    ? 'bg-black/15 text-night'
+                                                                    : 'bg-slate-200/80 dark:bg-white/10 text-slate-500 dark:text-slate-400'
+                                                            }`}
+                                                        >
+                                                            {method.shortcut}
+                                                        </kbd>
+                                                    )}
                                                     <span className="material-symbols-outlined">{method.icon}</span>
-                                                    <span className="text-xs font-bold">{method.label}</span>
+                                                    <span className="text-xs font-bold text-center leading-tight">{method.label}</span>
                                                 </button>
                                             ))}
                                         </div>
@@ -2281,8 +2396,12 @@ const Checkout: React.FC = () => {
                                             </div>
                                         )}
 
-                                        {/* F-10 / ADR-036: Seletor Rápido de Maquininha e Snapshot de Taxas */}
-                                        {(paymentMethod === 'credit' || paymentMethod === 'debit') && (
+                                        {/* F-10 / ADR-036: Seletor Rápido de Maquininha e Snapshot de Taxas/Prazo D+N */}
+                                        {(paymentMethod === 'credit' ||
+                                            paymentMethod === 'debit' ||
+                                            paymentMethod === 'credit_installment' ||
+                                            paymentMethod === 'pix' ||
+                                            paymentMethod === 'payment_link') && (
                                             <PaymentTerminalSelector
                                                 terminals={terminals}
                                                 selectedTerminalId={selectedTerminalId}
@@ -2365,6 +2484,9 @@ const Checkout: React.FC = () => {
                             ) : (
                                 <>
                                     <span>{paymentStatus === 'paid' ? checkoutCopy.finalButtonPaidLabel : checkoutCopy.finalButtonOpenLabel}</span>
+                                    <kbd className="hidden lg:inline-flex rounded bg-black/20 px-1.5 py-0.5 text-[11px] font-mono font-bold text-white/90">
+                                        Ctrl+↵
+                                    </kbd>
                                     <span className="material-symbols-outlined group-hover:translate-x-1 transition-transform">
                                         {paymentStatus === 'paid' ? 'check_circle' : 'save_as'}
                                     </span>
@@ -3334,6 +3456,35 @@ const Checkout: React.FC = () => {
             </Modal>
 
             {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
+
+            <Modal
+                isOpen={isShortcutsHelpOpen}
+                onClose={() => setIsShortcutsHelpOpen(false)}
+                title="Atalhos Rápidos do Checkout"
+                maxWidth="md"
+            >
+                <div className="space-y-3">
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                        Use os atalhos abaixo no desktop para operar o PDV sem tirar as mãos do teclado. Atalhos de letras/números são ignorados enquanto você digita em campos de texto.
+                    </p>
+                    <div className="divide-y divide-slate-100 dark:divide-white/5 rounded-xl border border-slate-200 dark:border-border-dark overflow-hidden">
+                        {CHECKOUT_SHORTCUTS.map((sc) => (
+                            <div
+                                key={sc.combo}
+                                className="flex items-center justify-between gap-3 px-3.5 py-2.5 bg-white dark:bg-surface-dark text-xs"
+                            >
+                                <div>
+                                    <span className="font-bold text-slate-800 dark:text-slate-200">{sc.label}</span>
+                                    <p className="text-[11px] text-slate-500 dark:text-slate-400">{sc.description}</p>
+                                </div>
+                                <kbd className="shrink-0 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-100 dark:bg-white/5 px-2 py-1 font-mono text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                                    {sc.combo}
+                                </kbd>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            </Modal>
         </div>
     );
 };

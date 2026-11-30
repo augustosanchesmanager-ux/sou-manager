@@ -16,7 +16,7 @@ export type TerminalAcquirer =
   | 'SafraPay'
   | 'Outro';
 
-export type TerminalRateMethod = 'debit' | 'credit_sight' | 'credit_installment' | 'pix';
+export type TerminalRateMethod = 'debit' | 'credit_sight' | 'credit_installment' | 'pix' | 'payment_link';
 
 export interface PaymentTerminal {
   id: string;
