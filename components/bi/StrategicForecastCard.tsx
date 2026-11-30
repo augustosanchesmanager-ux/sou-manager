@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { useAuth } from '../../context/AuthContext';
+import { allocateWalkInByHistory } from '../../src/modules/bi/biAnalyticsHelpers';
 import {
   AreaChart,
   Area,
@@ -145,11 +146,26 @@ export const StrategicForecastCard: React.FC<StrategicForecastCardProps> = ({
       });
     }
 
-    // Distribuição por profissional na grade futura
+    // Agendamentos históricos para ponderar o rateio de demanda espontânea por barbeiro produtivo
+    const historicalAppts = appointments.filter((a) => {
+      if (!a.start_time) return false;
+      const t = new Date(a.start_time).getTime();
+      return t < baseDate.getTime();
+    });
+
+    const walkInAllocations = allocateWalkInByHistory({
+      staffList,
+      historicalAppointments: historicalAppts,
+      projectedWalkIns,
+    });
+    const allocationByStaffId = new Map(walkInAllocations.map((item) => [item.id, item.allocatedWalkIn]));
+
+    // Distribuição por profissional na grade futura (ponderada pelo histórico real)
     const staffBreakdown = staffList.map((s) => {
       const staffAppts = futureAppts.filter((a) => a.staff_id === s.id || a.staff_name?.includes(s.name));
       const staffBooked = staffAppts.reduce((acc, a) => acc + (Number(a.price) || 0), 0);
-      const estTotal = Math.round(staffBooked + (projectedWalkIns / Math.max(1, staffList.length)));
+      const allocatedWalkIn = allocationByStaffId.get(s.id) ?? 0;
+      const estTotal = Math.round(staffBooked + allocatedWalkIn);
       return {
         name: s.name.split(' ')[0],
         booked: staffBooked,
