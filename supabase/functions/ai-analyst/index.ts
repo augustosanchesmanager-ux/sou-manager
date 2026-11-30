@@ -20,7 +20,7 @@ const CORS_HEADERS = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
 
-const MODEL_NAME = 'gemini-2.5-flash';
+const MODEL_NAME = 'gemini-3.5-flash-lite';
 const ALLOWED_ROLES = new Set(['owner', 'manager', 'superadmin', 'admin']);
 const COPILOT_DAILY_LIMIT = 20;
 const VALID_COPILOT_ACTIONS = new Set(['campaign', 'paid_traffic', 'goals', 'free_chat']);
@@ -269,6 +269,8 @@ serve(async (req: Request) => {
       });
 
       if (!geminiRes.ok) {
+        const errBody = await geminiRes.text().catch(() => '');
+        console.error('[ai-analyst] Gemini copilot error:', geminiRes.status, errBody.slice(0, 500));
         const errStatus = geminiRes.status === 429 ? 429 : 503;
         return jsonResponse(
           { error: `Falha ao consultar Copiloto IA (HTTP ${geminiRes.status}).` },
@@ -447,6 +449,8 @@ serve(async (req: Request) => {
     });
 
     if (!geminiRes.ok) {
+      const errBody = await geminiRes.text().catch(() => '');
+      console.error('[ai-analyst] Gemini diagnostic error:', geminiRes.status, errBody.slice(0, 500));
       const errStatus = geminiRes.status === 429 ? 429 : 503;
       return jsonResponse(
         { error: `Falha ao consultar motor de IA (HTTP ${geminiRes.status}).` },
