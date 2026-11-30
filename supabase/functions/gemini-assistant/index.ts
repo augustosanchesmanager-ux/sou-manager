@@ -6,11 +6,23 @@ const corsHeaders = {
     'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
 
+const MODEL_NAME = 'gemini-3.5-flash-lite';
+const ASSISTANT_DAILY_LIMIT = 50;
+
 const jsonResponse = (payload: unknown, status: number) =>
     new Response(JSON.stringify(payload), {
         status,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });
+
+function getSaoPauloDateKey(): string {
+    return new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'America/Sao_Paulo',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+    }).format(new Date());
+}
 
 Deno.serve(async (req: Request) => {
     if (req.method === 'OPTIONS') {
@@ -20,6 +32,8 @@ Deno.serve(async (req: Request) => {
     if (req.method !== 'POST') {
         return jsonResponse({ error: 'Method not allowed. Only POST is accepted.' }, 405);
     }
+
+    const startedAt = Date.now();
 
     try {
         // 1. Autenticação — exige Bearer JWT do usuário ativo
@@ -38,12 +52,50 @@ Deno.serve(async (req: Request) => {
         }
 
         const supabaseClient = createClient(supabaseUrl, anonKey, {
+            global: { headers: { Authorization: authHeader } },
             auth: { autoRefreshToken: false, persistSession: false },
         });
 
         const { data: { user: caller }, error: authError } = await supabaseClient.auth.getUser(token);
         if (authError || !caller) {
             return jsonResponse({ error: 'Unauthorized: invalid or expired token' }, 401);
+        }
+
+        // 1b. Resolução de tenant e rate-limit diário por tenant (RLS-backed via ai_usage_logs)
+        const { data: accessCtx, error: ctxErr } = await supabaseClient.rpc('get_auth_access_context');
+        if (ctxErr || !accessCtx) {
+            return jsonResponse({ error: 'Forbidden: unable to resolve tenant access context' }, 403);
+        }
+
+        const resolved = Array.isArray(accessCtx) ? accessCtx[0] : accessCtx;
+        const tenantId: string | null = resolved?.effective_tenant_id || resolved?.tenant_id || null;
+        if (!tenantId) {
+            return jsonResponse({ error: 'Forbidden: tenant not found for authenticated user' }, 403);
+        }
+
+        const dayStartIso = `${getSaoPauloDateKey()}T00:00:00-03:00`;
+        const { count: usedToday, error: usageErr } = await supabaseClient
+            .from('ai_usage_logs')
+            .select('id', { count: 'exact', head: true })
+            .eq('tenant_id', tenantId)
+            .eq('feature', 'gemini_assistant')
+            .eq('status', 'success')
+            .gte('created_at', dayStartIso);
+
+        if (usageErr) {
+            console.error('[gemini-assistant] Falha ao consultar ai_usage_logs:', usageErr.message);
+            return jsonResponse({ error: 'Unable to verify assistant rate limit' }, 503);
+        }
+
+        const usedCount = Number(usedToday || 0);
+        if (usedCount >= ASSISTANT_DAILY_LIMIT) {
+            return jsonResponse(
+                {
+                    error: 'QUOTA_EXCEEDED',
+                    message: `Limite diário de ${ASSISTANT_DAILY_LIMIT} consultas do assistente atingido hoje. Tente novamente amanhã.`,
+                },
+                429
+            );
         }
 
         // 2. Chave de API do Gemini — mantida como secret seguro exclusivamente no servidor
@@ -102,7 +154,7 @@ Base de Conhecimento do Sistema:
         }
 
         // 3. Chamada direta à REST API do Google Gemini no backend
-        const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${geminiApiKey}`;
+        const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL_NAME}:generateContent?key=${geminiApiKey}`;
 
         const geminiResponse = await fetch(geminiUrl, {
             method: 'POST',
@@ -131,8 +183,35 @@ Base de Conhecimento do Sistema:
 
         const data = await geminiResponse.json();
         const responseText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+        const usage = data?.usageMetadata || {};
+        const promptTokens = Number(usage.promptTokenCount || 0);
+        const completionTokens = Number(usage.candidatesTokenCount || 0);
+        const totalTokens = Number(usage.totalTokenCount || promptTokens + completionTokens);
 
-        return jsonResponse({ text: responseText }, 200);
+        const { error: logErr } = await supabaseClient.from('ai_usage_logs').insert({
+            tenant_id: tenantId,
+            user_id: caller.id,
+            feature: 'gemini_assistant',
+            model: MODEL_NAME,
+            prompt_tokens: promptTokens,
+            completion_tokens: completionTokens,
+            total_tokens: totalTokens,
+            latency_ms: Date.now() - startedAt,
+            cached: false,
+            status: 'success',
+        });
+
+        if (logErr) {
+            console.warn('[gemini-assistant] Falha ao registrar uso em ai_usage_logs:', logErr.message);
+        }
+
+        return jsonResponse(
+            {
+                text: responseText,
+                remainingToday: Math.max(0, ASSISTANT_DAILY_LIMIT - (usedCount + 1)),
+            },
+            200
+        );
     } catch (err: unknown) {
         const error = err as Error;
         console.error('[gemini-assistant] Erro não tratado:', error?.message);
