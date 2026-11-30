@@ -18,7 +18,7 @@ describe('gemini-assistant — Per-Tenant Daily Rate Limit Contract', () => {
   });
 
   it('should_enforce_daily_per_tenant_rate_limit_in_ai_usage_logs_and_return_429', () => {
-    expect(source).toContain('ASSISTANT_DAILY_LIMIT = 50');
+    expect(source).toContain('ASSISTANT_DAILY_LIMIT = 20');
     expect(source).toContain(".from('ai_usage_logs')");
     expect(source).toContain(".eq('tenant_id', tenantId)");
     expect(source).toContain(".eq('feature', 'gemini_assistant')");

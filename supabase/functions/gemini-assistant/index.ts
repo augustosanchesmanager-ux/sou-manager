@@ -7,7 +7,7 @@ const corsHeaders = {
 };
 
 const MODEL_NAME = 'gemini-3.5-flash-lite';
-const ASSISTANT_DAILY_LIMIT = 50;
+const ASSISTANT_DAILY_LIMIT = 20;
 
 const jsonResponse = (payload: unknown, status: number) =>
     new Response(JSON.stringify(payload), {
