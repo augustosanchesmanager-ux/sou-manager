@@ -111,7 +111,7 @@ export const dailySummaryService = {
 
       supabase
         .from('commission_records')
-        .select('staff_id, amount, status')
+        .select('staff_id, commission_value, status')
         .eq('tenant_id', tenantId)
         .gte('created_at', startIso)
         .lte('created_at', endIso)
@@ -213,7 +213,7 @@ export const dailySummaryService = {
       if (!rec.staff_id) return;
       commissionByStaff.set(
         rec.staff_id,
-        (commissionByStaff.get(rec.staff_id) || 0) + (Number(rec.amount) || 0)
+        (commissionByStaff.get(rec.staff_id) || 0) + (Number(rec.commission_value ?? rec.amount) || 0)
       );
     });
 
