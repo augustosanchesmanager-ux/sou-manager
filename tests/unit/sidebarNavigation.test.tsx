@@ -103,7 +103,7 @@ describe('Sidebar Navigation Architecture', () => {
     const stockPaths = (raw.find((group) => group.name === 'Estoque & Compras')?.items || []).map((i) => i.path);
 
     // Assert
-    expect(cadastrosPaths).toEqual(['/clients', '/team', '/services', '/promotions']);
+    expect(cadastrosPaths).toEqual(['/clients', '/team', '/goals', '/services', '/promotions']);
     expect(crmPaths).toEqual(['/smart-return']);
     expect(stockPaths).toEqual(['/products', '/categories', '/orders', '/suppliers']);
   });
@@ -142,9 +142,11 @@ describe('Sidebar Navigation Architecture', () => {
       isModuleAllowed: () => true,
     });
     const systemItems = (filtered.find((group) => group.name === 'Sistema')?.items || []).map((i) => i.name);
+    const cadastrosPaths = (filtered.find((group) => group.name === 'Cadastros')?.items || []).map((i) => i.path);
 
     // Assert
     expect(systemItems).toEqual(['Avisos', 'Novidades']);
+    expect(cadastrosPaths).toEqual(['/goals']);
   });
 
   it('should_expose_observability_and_superadmin_without_event_versioning_when_user_is_superadmin', () => {
