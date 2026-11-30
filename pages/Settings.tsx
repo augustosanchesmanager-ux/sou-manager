@@ -1,11 +1,16 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { useTenantOptional } from '../src/context/TenantContext';
+import {
+    formatTenantPlanLabel,
+    openAssistedUpgradeChannel,
+} from '../src/lib/billing/assistedUpgrade';
 import { supabase } from '../services/supabaseClient';
 import { tenantGoalsRepository } from '../domain/tenantGoals/repository';
 import { useNotificationPreferences } from '../src/hooks/useNotificationPreferences';
 import { useViaCep } from '../src/hooks/useViaCep';
-import { PaymentTerminalsSection } from '../components/settings/PaymentTerminalsSection';
 import { AuditPinSection } from '../components/settings/AuditPinSection';
+import { BusinessRulesSection } from '../components/settings/BusinessRulesSection';
 import {
     REFUND_METHODS,
     DEFAULT_REFUND_METHOD,
@@ -95,6 +100,8 @@ const validateProfileFields = (profile: Record<string, string>) => {
 
 const Settings: React.FC = () => {
     const { user, tenantId, accessRole: authAccessRole } = useAuth();
+    const tenantContext = useTenantOptional();
+    const currentTenant = tenantContext?.tenant ?? null;
     const [loading, setLoading] = useState(false);
     const [message, setMessage] = useState<{ type: 'success' | 'error', text: string } | null>(null);
     const { loading: cepLoading, message: cepMessage, fetchAddress } = useViaCep();
@@ -852,6 +859,9 @@ const Settings: React.FC = () => {
                 </form>
             </section>
 
+            {/* ADR-059 D-5: Central de Regras de Negócio por Tenant */}
+            {isManagement && <BusinessRulesSection tenantId={tenantId} />}
+
             {/* M4-P8: Refund Method Section */}
             {isManagement && (
                 <section className="bg-white dark:bg-card-dark p-8 rounded-2xl border border-slate-200 dark:border-border-dark shadow-sm overflow-hidden relative">
@@ -897,8 +907,23 @@ const Settings: React.FC = () => {
                 </section>
             )}
 
-            {/* F10: Maquininhas de Cartão e Taxas (PDV Avançado) */}
-            {isManagement && <PaymentTerminalsSection />}
+            {/* F10 / UXQ-001 (#389): Maquininhas consolidado na tela dedicada /payment-terminals */}
+            {isManagement && (
+                <section className="bg-white dark:bg-card-dark p-6 rounded-2xl border border-slate-200 dark:border-border-dark shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                    <div>
+                        <h3 className="text-base font-bold text-slate-900 dark:text-white">Maquininhas e Taxas de Cartão</h3>
+                        <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+                            Gerencie adquirentes, taxas de débito/crédito e política de repasse em uma única tela dedicada.
+                        </p>
+                    </div>
+                    <a
+                        href="#/payment-terminals"
+                        className="inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-primary text-night text-sm font-bold hover:opacity-90 transition-opacity shrink-0"
+                    >
+                        Abrir Maquininhas e Taxas
+                    </a>
+                </section>
+            )}
 
             {/* AUDIT-PIN-COMPETENCE: autoatendimento do PIN gerencial */}
             {isManagement && <AuditPinSection />}
@@ -927,9 +952,21 @@ const Settings: React.FC = () => {
                         <p className="text-xs font-bold uppercase tracking-widest text-slate-500">Plano Atual</p>
                         <div className="flex items-center gap-2">
                             <span className="px-2 py-0.5 bg-primary text-night text-[10px] font-black rounded-md uppercase tracking-wider">
-                                {user?.user_metadata?.plan || 'Free'}
+                                {formatTenantPlanLabel(currentTenant?.plan)}
                             </span>
-                            <button className="text-[10px] text-primary hover:underline font-bold uppercase tracking-widest">Upgrade</button>
+                            <button
+                                type="button"
+                                onClick={() =>
+                                    openAssistedUpgradeChannel({
+                                        tenantName: currentTenant?.name || profile.shop_name,
+                                        currentPlan: currentTenant?.plan,
+                                        contextReason: 'Configurações da Unidade',
+                                    })
+                                }
+                                className="text-[10px] text-primary hover:underline font-bold uppercase tracking-widest cursor-pointer"
+                            >
+                                Upgrade
+                            </button>
                         </div>
                     </div>
                 </div>

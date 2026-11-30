@@ -146,6 +146,7 @@ const OnlineBookingSettings: React.FC = () => {
   const [startHour, setStartHour] = useState<number>(7);
   const [endHour, setEndHour] = useState<number>(20);
   const [appointmentIntervalMinutes, setAppointmentIntervalMinutes] = useState<number>(30);
+  const [bookingBufferMinutes, setBookingBufferMinutes] = useState<number>(0);
   const [minBookingNoticeMinutes, setMinBookingNoticeMinutes] = useState<number>(30);
   const [bookingHorizonDays, setBookingHorizonDays] = useState<number>(30);
   const [instagramInput, setInstagramInput] = useState<string>('');
@@ -228,6 +229,12 @@ const OnlineBookingSettings: React.FC = () => {
           legacyData.appointment_interval_minutes > 0
         ) {
           setAppointmentIntervalMinutes(legacyData.appointment_interval_minutes);
+        }
+        if (
+          typeof legacyData.booking_buffer_minutes === 'number' &&
+          legacyData.booking_buffer_minutes >= 0
+        ) {
+          setBookingBufferMinutes(legacyData.booking_buffer_minutes);
         }
         if (
           typeof legacyData.min_booking_notice_minutes === 'number' &&
@@ -449,6 +456,7 @@ const OnlineBookingSettings: React.FC = () => {
         work_start_time: workStartTime,
         work_end_time: workEndTime,
         appointment_interval_minutes: appointmentIntervalMinutes,
+        booking_buffer_minutes: bookingBufferMinutes,
         min_booking_notice_minutes: minBookingNoticeMinutes,
         booking_horizon_days: bookingHorizonDays,
       });
@@ -1157,6 +1165,57 @@ const OnlineBookingSettings: React.FC = () => {
               </div>
             </div>
 
+            {/* Intervalo de Respiro / Buffer entre Agendamentos */}
+            <div className="pt-5 border-t border-slate-100 dark:border-white/5 space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <label className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                    <span className="material-symbols-outlined text-primary text-lg">hourglass_bottom</span>
+                    Intervalo de Respiro / Buffer entre Agendamentos
+                  </label>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Tempo invisível adicionado 1x ao final do atendimento para limpeza e recepção, mantendo a duração real visível para o cliente.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5 p-1 bg-slate-100 dark:bg-surface-dark border border-slate-200 dark:border-border-dark rounded-xl">
+                  {[
+                    { value: 0, label: '0 min (Desativado)' },
+                    { value: 5, label: '5 min' },
+                    { value: 10, label: '10 min' },
+                    { value: 15, label: '15 min' },
+                    { value: 20, label: '20 min' },
+                    { value: 30, label: '30 min' },
+                  ].map((option) => {
+                    const isSelected = bookingBufferMinutes === option.value;
+                    return (
+                      <button
+                        key={option.value}
+                        type="button"
+                        onClick={() => setBookingBufferMinutes(option.value)}
+                        disabled={saving}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                          isSelected
+                            ? 'bg-primary text-white shadow-sm'
+                            : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-white/50 dark:hover:bg-white/5'
+                        }`}
+                      >
+                        {option.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-white/[0.02] p-3 rounded-xl border border-slate-200/60 dark:border-white/5 flex items-start gap-2">
+                <span className="material-symbols-outlined text-amber-500 text-sm mt-0.5 shrink-0">info</span>
+                <span>
+                  {bookingBufferMinutes === 0
+                    ? 'Sem buffer global ativo (0 min). O sistema usará apenas o buffer individual configurado em cada serviço, caso exista.'
+                    : `O cliente continua vendo a duração real do serviço, mas o sistema bloqueia automaticamente +${bookingBufferMinutes} min ao final de cada atendimento (ou combo) para proteger a grade âncora.`}
+                </span>
+              </div>
+            </div>
+
             {/* Antecedência Mínima para Reserva */}
             <div className="pt-5 border-t border-slate-100 dark:border-white/5 space-y-3">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -1201,8 +1260,8 @@ const OnlineBookingSettings: React.FC = () => {
                 <span className="material-symbols-outlined text-amber-500 text-sm mt-0.5 shrink-0">info</span>
                 <span>
                   {minBookingNoticeMinutes === 0
-                    ? 'No modo imediato (0 min), se o profissional estiver livre antes do próximo ponto da grade fixa, o sistema injeta o próximo horário arredondado de 5 em 5 min mantendo a grade futura intacta.'
-                    : `O cliente só verá horários com pelo menos ${minBookingNoticeMinutes} minutos de antecedência a partir do momento da consulta (com encaixe imediato de 5 em 5 min quando livre antes da grade fixa).`}
+                    ? 'No modo imediato (0 min), o cliente poderá reservar a partir do próximo ponto disponível da grade âncora sem janela mínima adicional.'
+                    : `O cliente só verá horários da grade âncora com pelo menos ${minBookingNoticeMinutes} minutos de antecedência a partir do momento da consulta.`}
                 </span>
               </div>
             </div>

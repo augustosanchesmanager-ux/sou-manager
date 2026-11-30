@@ -29,8 +29,8 @@ import { comandaRepository } from '../domain/comanda/repository';
 import { comandaItemRepository } from '../domain/comanda/item-repository';
 import { comandaPaymentRepository } from '../domain/comanda/comandaPaymentRepository';
 import { serviceExecutionParticipantRepository } from '../domain/comanda/participant-repository';
-import { createSupabaseClient } from '../domain/shared/supabase-client-factory';
-import type { DatabaseClient } from '../domain/shared/database-client';
+import { comandaSettlementRepository } from '../domain/comanda/settlement-repository';
+import { chefClubRpcRepository } from '../domain/chefClub/rpc-repository';
 import { settleCheckoutComandaAndEnqueue } from '../src/lib/finance/settlement';
 import type { OutboxEnqueueData } from '../src/lib/finance/settlement';
 import {
@@ -41,17 +41,6 @@ import {
 import { appEventBus } from '../domain/events/app-bus';
 import { createEvent } from '../domain/events/types';
 import type { CheckoutCompletedEvent } from '../domain/events/types';
-
-// ─── RPC Client (for legacy functions not yet in repositories) ──
-
-let rpcClient: DatabaseClient | null = null;
-
-function getRpcClient(): DatabaseClient {
-    if (!rpcClient) {
-        rpcClient = createSupabaseClient('comandas', 'barber');
-    }
-    return rpcClient;
-}
 
 // ─── Types ───────────────────────────────────────────────────────
 
@@ -169,6 +158,11 @@ export interface FinishRequest {
         amountTendered: number;
         changeReturned: number;
     } | null;
+
+    // ADR-059: Competência explícita, origem e PIN gerencial para caixa fechado
+    paymentDateReal?: string;
+    auditPin?: string | null;
+    settlementSource?: string;
 }
 
 export interface FinishResult {
@@ -304,7 +298,7 @@ class CheckoutApplicationServiceImpl {
 
         const shouldSettleViaRpc = req.paymentStatus === 'paid' && !req.isLegacyClubSettlement && !req.shouldSettleZeroWithAudit;
         const shouldCloseAfterComandaSync = shouldSettleViaRpc || req.shouldSettleZeroWithAudit;
-        const paymentDateReal = new Date().toISOString();
+        const paymentDateReal = req.paymentDateReal || new Date().toISOString();
 
         const legacyClosureAuditNote = req.isLegacyClubSettlement
             ? buildZeroCloseAuditNote({
@@ -317,7 +311,7 @@ class CheckoutApplicationServiceImpl {
             : null;
 
         return {
-            client_id: req.client.id,
+            client_id: req.client.id || null,
             staff_id: comandaStaffId,
             appointment_id: req.relatedAppointmentId || null,
             status: shouldCloseAfterComandaSync ? 'open' : (req.paymentStatus === 'paid' ? 'paid' : 'open'),
@@ -397,7 +391,7 @@ class CheckoutApplicationServiceImpl {
                 existingComanda = comandas.length > 0 ? { id: comandas[0].id } : null;
             }
 
-            if (!existingComanda && req.paymentStatus === 'pending') {
+            if (!existingComanda && req.paymentStatus === 'pending' && req.client.id) {
                 const comandas = await comandaRepository.list(req.tenantId, {
                     clientId: req.client.id,
                     status: 'open',
@@ -623,7 +617,7 @@ class CheckoutApplicationServiceImpl {
         comandaId: string,
         idempotencyKey: string,
     ): Promise<void> {
-        const paymentDateReal = new Date().toISOString();
+        const paymentDateReal = req.paymentDateReal || new Date().toISOString();
 
         const settlementNotes = [
             req.paymentMethod === 'other' && req.paymentDescription
@@ -673,14 +667,15 @@ class CheckoutApplicationServiceImpl {
                 comandaId,
                 appointmentId: req.relatedAppointmentId,
                 tenantId: req.tenantId,
-                supabase: getRpcClient() as any,
-                clientDb: getRpcClient() as any,
+                supabase: comandaSettlementRepository.getClient() as any,
+                clientDb: comandaSettlementRepository.getClient() as any,
                 paymentMethod: req.paymentMethod,
                 paidAmount: req.total,
                 paymentDateReal,
-                source: 'checkout',
+                source: req.settlementSource || 'checkout',
                 notes: settlementNotes,
                 idempotencyKey: `finance-settle-${comandaId}-${idempotencyKey}`,
+                ...(req.auditPin ? { auditPin: req.auditPin } : {}),
                 // ADR-018: o fechamento normal de comanda no balcao e
                 // quitacao em dinheiro e deve gerar linha em
                 // comanda_payments. Baixa de clube e rotinas
@@ -741,7 +736,7 @@ class CheckoutApplicationServiceImpl {
         await closeZeroAmountComanda({
             comandaId,
             tenantId,
-            supabase: getRpcClient() as any,
+            supabase: comandaSettlementRepository.getClient() as any,
             origin: req.zeroCloseOrigin || 'house_courtesy',
             source: 'checkout',
             authorizedBy: req.userId,
@@ -766,11 +761,11 @@ class CheckoutApplicationServiceImpl {
     ): Promise<void> {
         const results = await Promise.allSettled(
             creditItems.map(creditItem =>
-                getRpcClient().rpc('deduct_chef_club_credits', {
-                    p_subscription_id: chefClubInfo.id,
-                    p_service_id: creditItem.service_id,
-                    p_amount: 1,
-                    p_reference: `Comanda #${comandaId} - ${creditItem.name}`,
+                chefClubRpcRepository.deductCredits({
+                    subscriptionId: chefClubInfo.id,
+                    serviceId: creditItem.service_id || '',
+                    amount: 1,
+                    reference: `Comanda #${comandaId} - ${creditItem.name}`,
                 })
             )
         );
@@ -840,7 +835,7 @@ class CheckoutApplicationServiceImpl {
             aggregateType: 'comanda',
             payload: {
                 comandaId,
-                clientId: req.client.id,
+                clientId: req.client.id || '',
                 staffId: req.cart[0]?.staff_id,
                 total: req.total,
                 paymentMethod: req.paymentMethod,

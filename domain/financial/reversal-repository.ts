@@ -23,6 +23,32 @@ export interface ReversalRow {
   created_at: string;
 }
 
+const REVERSAL_SELECT =
+  'original_transaction_id, reversal_transaction_id, reversal_type, amount, reason_type, created_at';
+const MAX_IDS_PER_QUERY = 50;
+
+function chunkUniqueIds(ids: string[], size: number): string[][] {
+  const unique = Array.from(new Set(ids.filter(Boolean)));
+  const chunks: string[][] = [];
+  for (let i = 0; i < unique.length; i += size) {
+    chunks.push(unique.slice(i, i + size));
+  }
+  return chunks;
+}
+
+function deduplicateReversals(rows: ReversalRow[]): ReversalRow[] {
+  const seen = new Set<string>();
+  const result: ReversalRow[] = [];
+  for (const row of rows) {
+    const key = `${row.original_transaction_id}:${row.reversal_transaction_id}:${row.created_at}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      result.push(row);
+    }
+  }
+  return result;
+}
+
 class FinancialReversalRepositoryImpl extends SupabaseRepository {
   constructor(db?: DatabaseClient, appSlug: AppSlug = 'barber') {
     super('financial_reversals', db ?? createSupabaseClient('financial_reversals', appSlug));
@@ -31,7 +57,7 @@ class FinancialReversalRepositoryImpl extends SupabaseRepository {
   async list(tenantId: string): Promise<ReversalRow[]> {
     try {
       const result = await this.from()
-        .select('original_transaction_id, reversal_transaction_id, reversal_type, amount, reason_type, created_at')
+        .select(REVERSAL_SELECT)
         .eq('tenant_id', tenantId);
       return this.extractData<ReversalRow[]>(result, 'list reversals');
     } catch (error) {
@@ -49,12 +75,18 @@ class FinancialReversalRepositoryImpl extends SupabaseRepository {
 
   async listByTransactionIds(transactionIds: string[], tenantId: string): Promise<ReversalRow[]> {
     try {
-      if (transactionIds.length === 0) return [];
-      const result = await this.from()
-        .select('original_transaction_id, reversal_transaction_id, reversal_type, amount, reason_type, created_at')
-        .eq('tenant_id', tenantId)
-        .in('reversal_transaction_id', transactionIds);
-      return this.extractData<ReversalRow[]>(result, 'list reversals by transaction ids');
+      const chunks = chunkUniqueIds(transactionIds, MAX_IDS_PER_QUERY);
+      if (chunks.length === 0) return [];
+
+      const merged: ReversalRow[] = [];
+      for (const chunk of chunks) {
+        const result = await this.from()
+          .select(REVERSAL_SELECT)
+          .eq('tenant_id', tenantId)
+          .in('reversal_transaction_id', chunk);
+        merged.push(...this.extractData<ReversalRow[]>(result, 'list reversals by transaction ids'));
+      }
+      return deduplicateReversals(merged);
     } catch (error) {
       this.throwOnError(error, 'list reversals by transaction ids');
     }
@@ -62,16 +94,31 @@ class FinancialReversalRepositoryImpl extends SupabaseRepository {
 
   async listByOriginalOrReversalIds(transactionIds: string[], tenantId: string): Promise<ReversalRow[]> {
     try {
-      if (transactionIds.length === 0) return [];
-      const result = await this.from()
-        .select('original_transaction_id, reversal_transaction_id, reversal_type, amount, reason_type, created_at')
-        .eq('tenant_id', tenantId)
-        .or(`original_transaction_id.in.(${transactionIds}),reversal_transaction_id.in.(${transactionIds})`);
-      return this.extractData<ReversalRow[]>(result, 'list reversals by original or reversal ids');
+      const chunks = chunkUniqueIds(transactionIds, MAX_IDS_PER_QUERY);
+      if (chunks.length === 0) return [];
+
+      const merged: ReversalRow[] = [];
+      for (const chunk of chunks) {
+        const result = await this.from()
+          .select(REVERSAL_SELECT)
+          .eq('tenant_id', tenantId)
+          .or(`original_transaction_id.in.(${chunk}),reversal_transaction_id.in.(${chunk})`);
+        merged.push(
+          ...this.extractData<ReversalRow[]>(result, 'list reversals by original or reversal ids'),
+        );
+      }
+      return deduplicateReversals(merged);
     } catch (error) {
       this.throwOnError(error, 'list reversals by original or reversal ids');
     }
   }
+}
+
+export function createFinancialReversalRepository(
+  db?: DatabaseClient,
+  appSlug: AppSlug = 'barber',
+): FinancialReversalRepository {
+  return new FinancialReversalRepositoryImpl(db, appSlug);
 }
 
 export interface FinancialReversalRepository {

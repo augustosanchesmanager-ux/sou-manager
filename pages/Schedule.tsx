@@ -75,13 +75,22 @@ import { BarberChairQueue } from '../components/schedule/BarberChairQueue';
 import { QuickWalkInModal, type QuickWalkInPayload } from '../components/schedule/QuickWalkInModal';
 import { AppointmentActionMenu } from '../components/schedule/AppointmentActionMenu';
 import { DailyReconciliationBar } from '../components/schedule/DailyReconciliationBar';
+import { QuickCheckoutModal } from '../components/checkout/QuickCheckoutModal';
+import { ChairSelfCheckoutModal } from '../components/checkout/ChairSelfCheckoutModal';
+import { QuickRegisterAndSettleModal } from '../components/checkout/QuickRegisterAndSettleModal';
+import {
+  findOpenComandaForAppointment,
+  type HydratedQuickComanda,
+  type QuickPdvCatalogItem,
+} from '../application/checkout/quickPdv';
+import { stockRepository } from '../domain/stock/stockRepository';
 import { type QueueAppointment } from '../src/utils/barberQueue';
 import { triggerHapticFeedback } from '../src/utils/feedbackSensory';
-import { comandaScheduleSyncService } from '../services/comandaScheduleSyncService';
 import {
+  comandaScheduleSyncService,
   appointmentComandaSyncService,
   AppointmentComandaSyncError,
-} from '../services/appointmentComandaSyncService';
+} from '../application/appointment/comandaSync';
 import { canModifyLinkedComanda, type CascadingCancelEvaluation } from '@/src/utils/comandaScheduleSync';
 import {
   DURATION_PRESETS,
@@ -105,293 +114,43 @@ import {
   type FamilyEnrichedClient,
 } from '../src/utils/clientFamilySearch';
 
-interface DBStaff {
-  id: string;
-  name: string;
-  role: string;
-  avatar: string;
-  commission_rate?: number | string | null;
-}
-
-interface DBService {
-  id: string;
-  name: string;
-  duration: number;
-  buffer?: number;
-  price?: number;
-}
-
-interface DBClient {
-  id: string;
-  name: string;
-  phone: string;
-  parent_client_id?: string | null;
-  is_shared_phone?: boolean | null;
-}
-
-interface CalendarAppointment {
-  id: string;
-  clientId?: string | null;
-  staffId: string;
-  serviceId?: string | null;
-  start: number;
-  duration: number;
-  client: string;
-  service: string;
-  status: string;
-  color: string;
-  staffName: string;
-  clientPhone: string;
-  price: number;
-  startTime: string;
-  notes: string;
-  date: string;
-  source?: string | null;
-  channel?: string | null;
-  isOverbooked?: boolean;
-  isRecurring?: boolean;
-  attendedAt?: string | null;
-  attendedAtSource?: string | null;
-  duration_minutes?: number;
-}
-
-type DisplayMode = 'calendar' | 'list' | 'chair';
-type ListPeriod = 'today' | 'tomorrow' | 'week' | 'month' | 'custom';
-type QuickChip = 'all' | 'today' | 'pending' | 'confirmed' | 'in_progress' | 'overdue' | 'without_comanda';
-
-const SCHEDULE_START_HOUR = 7;
-const SCHEDULE_END_HOUR = 24;
-const SCHEDULE_SLOT_DURATION = 0.5;
-const SCHEDULE_TOTAL_HOURS = SCHEDULE_END_HOUR - SCHEDULE_START_HOUR;
-
-const isMissingColumnError = (error: any, columnName: string) => (
-  error?.code === '42703' && String(error?.message || '').includes(columnName)
-);
-
-const isHiddenFromScheduleMissingError = (error: any) => (
-  isMissingColumnError(error, 'hidden_from_schedule')
-);
-
-interface AppointmentFiltersState {
-  date: string;
-  period: ListPeriod;
-  professional: string;
-  status: string;
-  service: string;
-  origin: string;
-  search: string;
-  quickChip: QuickChip;
-}
-
-interface EnrichedAppointment extends CalendarAppointment {
-  normalizedStatus: string;
-  statusLabel: string;
-  statusIcon: string;
-  statusBadgeClassName: string;
-  originLabel: string;
-  isOverdue: boolean;
-  shortNotes: string;
-  searchIndex: string;
-  hasOpenComanda: boolean;
-  comandaId: string | null;
-  comandaStatus: string | null;
-  comandaTotal: number | null;
-  isAwaitingCheckout: boolean;
-}
-
-interface NewAppointmentForm {
-  client: string;
-  clientPhone?: string;
-  service: string;
-  serviceIds: string[];
-  staffId: string;
-  date: string;
-  start: number;
-  duration: number;
-  notes: string;
-  isRecurring?: boolean;
-  recurrenceFrequency?: RecurrenceFrequency;
-  recurrenceOccurrences?: number;
-  recurrenceCustomDays?: number;
-  recurrenceEndDate?: string;
-}
-
-interface ScheduleBlockForm {
-  type: 'full_day' | 'time_range';
-  professionalScope: 'all' | 'specific';
-  professionalId: string;
-  startDate: string;
-  endDate: string;
-  startTime: string;
-  endTime: string;
-  reason: string;
-  notes: string;
-  recurrence: 'none' | 'weekly';
-  recurrenceUntil: string;
-  actionForExisting: ExistingAppointmentsAction;
-}
-
-type ScheduleConfirmIntent =
-  | { type: 'deleteBlock'; block: ScheduleBlock }
-  | { type: 'saveImpactedBlock'; payload: ScheduleBlockInput; impacted: CalendarAppointment[] }
-  | { type: 'statusChange'; appointment: CalendarAppointment; nextStatus: string; confirmationLabel: string };
-
-const roleLabels: Record<string, string> = { Manager: 'Gerente', Barber: 'Barbeiro', Receptionist: 'Recepcionista' };
-
-const statusColors: Record<string, string> = appointmentDotColors;
-
-const getAtelierAppointmentStyle = (status: string, comandaStatus?: string | null) => {
-  const normalizedStatus = normalizeAppointmentStatus(status);
-  if (normalizedStatus === 'completed') {
-    if (comandaStatus === 'open') {
-      return {
-        card: 'bg-amber-500/15 border-l-4 border-l-amber-500 border-t border-r border-b border-amber-500/40 ring-1 ring-amber-500/30',
-        clientText: 'text-amber-100 font-black',
-        serviceText: 'text-amber-300 font-semibold',
-        timeBadge: 'bg-amber-500 text-slate-950 font-black',
-      };
-    }
-
-    if (comandaStatus === 'paid' || !comandaStatus) {
-      return {
-        card: 'bg-emerald-950/40 border-l-4 border-l-emerald-500 border-t border-r border-b border-emerald-500/30 opacity-85',
-        clientText: 'text-emerald-100 font-bold',
-        serviceText: 'text-emerald-300/80',
-        timeBadge: 'bg-emerald-600 text-white font-bold',
-      };
-    }
-
-    return {
-      card: 'bg-zinc-950/90 border-l-2 border-l-stone-700 border-t border-r border-b border-zinc-900 opacity-50',
-      clientText: 'text-stone-400 font-medium',
-      serviceText: 'text-stone-500',
-      timeBadge: 'bg-zinc-900 text-stone-500',
-    };
-  }
-
-  switch (normalizedStatus) {
-    case 'in_progress':
-      return {
-        card: 'bg-[#B88A44]/15 border-l-4 border-l-[#B88A44] border-t border-r border-b border-[#B88A44]/30',
-        clientText: 'text-stone-50 font-black',
-        serviceText: 'text-[#F3D9A4] font-medium',
-        timeBadge: 'bg-[#B88A44] text-stone-950 font-bold',
-      };
-    case 'pending':
-      return {
-        card: 'bg-zinc-900 border-l-4 border-l-red-800 border-t border-r border-b border-zinc-800',
-        clientText: 'text-stone-200 font-bold',
-        serviceText: 'text-stone-400',
-        timeBadge: 'bg-red-950/80 text-red-300 border border-red-800/40',
-      };
-    case 'confirmed':
-    default:
-      return {
-        card: 'bg-zinc-900 border-l-4 border-l-[#B88A44] border-t border-r border-b border-zinc-800 hover:border-l-[#D99A2B]',
-        clientText: 'text-stone-300 font-bold',
-        serviceText: 'text-stone-400',
-        timeBadge: 'bg-zinc-950 text-stone-300 border border-[#B88A44]/30',
-      };
-  }
-};
-
-const getComandaStatusDisplay = (
-  comandaStatus: string | null | undefined,
-  isEsteticaApp = false,
-): { label: string; toneClassName: string } => {
-  switch (comandaStatus) {
-    case 'open':
-      return {
-        label: isEsteticaApp ? 'Aberto' : 'Aberta',
-        toneClassName: 'text-amber-600 dark:text-amber-400',
-      };
-    case 'paid':
-      return {
-        label: isEsteticaApp ? 'Finalizado' : 'Paga',
-        toneClassName: 'text-emerald-600 dark:text-emerald-400',
-      };
-    case 'blocked':
-      return {
-        label: isEsteticaApp ? 'Bloqueado' : 'Bloqueada',
-        toneClassName: 'text-teal-600 dark:text-teal-400',
-      };
-    case 'cancelled':
-      return {
-        label: isEsteticaApp ? 'Cancelado' : 'Cancelada',
-        toneClassName: 'text-slate-500 dark:text-slate-400',
-      };
-    default:
-      return {
-        label: 'Sem comanda',
-        toneClassName: 'text-slate-500 dark:text-slate-400',
-      };
-  }
-};
-
-const getOriginLabel = (source?: string | null, channel?: string | null, isEsteticaApp = false) => {
-  const normalizedSource = `${source || ''}`.toLowerCase();
-  const normalizedChannel = `${channel || ''}`.toLowerCase();
-
-  if (normalizedChannel === 'whatsapp') return 'WhatsApp';
-  if (normalizedChannel === 'admin') return 'Admin';
-  if (normalizedSource === 'kiosk' && normalizedChannel === 'totem') return isEsteticaApp ? 'Autoatendimento' : 'Totem';
-  if (normalizedSource === 'kiosk' && normalizedChannel === 'qr') return 'QR';
-  if (normalizedSource === 'kiosk') return isEsteticaApp ? 'Autoatendimento' : 'Totem';
-  return 'App';
-};
-
-const getShortNotes = (notes: string) => {
-  const clean = (notes || '').trim();
-  if (clean.length <= 60) return clean;
-  return `${clean.slice(0, 57)}...`;
-};
-
-const isAppointmentOverdue = (appointment: CalendarAppointment) => {
-  const status = normalizeAppointmentStatus(appointment.status);
-  if (status === 'in_progress' || status === 'completed' || status === 'cancelled') return false;
-  const startDate = new Date(appointment.startTime);
-  return !Number.isNaN(startDate.getTime()) && startDate.getTime() < Date.now();
-};
-
-const getDecimalTimeLabel = (value: number) => {
-  const hours = Math.floor(value);
-  const minutes = Math.round((value % 1) * 60);
-  return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
-};
-
-const getTimelinePercent = (value: number) => {
-  const clamped = Math.max(SCHEDULE_START_HOUR, Math.min(SCHEDULE_START_HOUR + SCHEDULE_TOTAL_HOURS, value));
-  return ((clamped - SCHEDULE_START_HOUR) / SCHEDULE_TOTAL_HOURS) * 100;
-};
-
-const getAppointmentEndLabel = (appointment: CalendarAppointment) =>
-  getDecimalTimeLabel(appointment.start + appointment.duration);
-
-const getDateInputValue = (date: Date) => {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-};
-
-const parseDateInputValue = (value: string, endOfDay = false) => {
-  if (!value) return null;
-  const [year, month, day] = value.split('-').map(Number);
-  if (!year || !month || !day) return null;
-  return new Date(year, month - 1, day, endOfDay ? 23 : 0, endOfDay ? 59 : 0, endOfDay ? 59 : 0, endOfDay ? 999 : 0);
-};
-
-const toLocalDatetimeInput = (iso: string) => {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return '';
-  const pad = (value: number) => String(value).padStart(2, '0');
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
-};
+import {
+  type DBStaff,
+  type DBService,
+  type DBClient,
+  type CalendarAppointment,
+  type DisplayMode,
+  type ListPeriod,
+  type QuickChip,
+  type AppointmentFiltersState,
+  type EnrichedAppointment,
+  type NewAppointmentForm,
+  type ScheduleBlockForm,
+  type ScheduleConfirmIntent,
+  SCHEDULE_START_HOUR,
+  SCHEDULE_END_HOUR,
+  SCHEDULE_SLOT_DURATION,
+  SCHEDULE_TOTAL_HOURS,
+  isHiddenFromScheduleMissingError,
+  roleLabels,
+  statusColors,
+  getAtelierAppointmentStyle,
+  getComandaStatusDisplay,
+  getOriginLabel,
+  getShortNotes,
+  isAppointmentOverdue,
+  getDecimalTimeLabel,
+  getTimelinePercent,
+  getAppointmentEndLabel,
+  getDateInputValue,
+  parseDateInputValue,
+  toLocalDatetimeInput,
+} from './schedule/scheduleHelpers';
 
 const Schedule: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
-  const { appSlug, tenantId, tenantSlug, tenant, user, accessRole } = useAuth();
+  const { appSlug, tenantId, tenantSlug, tenant, user, accessRole, canAccessSuperAdmin } = useAuth();
   const [isBookingQrModalOpen, setIsBookingQrModalOpen] = useState(false);
   const businessLabels = getBusinessLabels(appSlug);
   const isEsteticaApp = appSlug === 'estetica';
@@ -432,6 +191,16 @@ const Schedule: React.FC = () => {
   const [selectedQueueStaffId, setSelectedQueueStaffId] = useState<string>('all');
   const [showQuickWalkInModal, setShowQuickWalkInModal] = useState(false);
   const [isWalkInSubmitting, setIsWalkInSubmitting] = useState(false);
+  const [productsList, setProductsList] = useState<Array<{ id: string; name: string; price: number; stock?: number }>>([]);
+  const [showQuickRegisterModal, setShowQuickRegisterModal] = useState(false);
+  const [quickRegisterPrefillClient, setQuickRegisterPrefillClient] = useState<{
+    id?: string | null;
+    name: string;
+    phone?: string | null;
+  } | null>(null);
+  const [quickCheckoutComanda, setQuickCheckoutComanda] = useState<HydratedQuickComanda | null>(null);
+  const [quickCheckoutOpen, setQuickCheckoutOpen] = useState(false);
+  const [chairCheckoutOpen, setChairCheckoutOpen] = useState(false);
 
   useEffect(() => {
     if (isBarberRole && currentUserStaff?.id) {
@@ -801,7 +570,7 @@ const Schedule: React.FC = () => {
 
     const scheduleAppSlug = ensureAppSupportsModule(appSlug, 'schedule', ['barber']);
 
-    const [loadedStaff, loadedServices, loadedClients, activePromos] = await Promise.all([
+    const [loadedStaff, loadedServices, loadedClients, activePromos, loadedProducts] = await Promise.all([
       staffRepository.list(tenantId).catch(() => []),
       serviceRepository.listFull(tenantId).catch((err) => {
         console.error('Erro ao buscar serviços:', err);
@@ -809,6 +578,7 @@ const Schedule: React.FC = () => {
       }),
       clientRepository.list(tenantId).catch(() => [] as DBClient[]),
       promotionRepository.listActive(tenantId, scheduleAppSlug).catch(() => []),
+      stockRepository.listProducts(tenantId).catch(() => []),
     ]);
 
     setStaffList(
@@ -835,6 +605,18 @@ const Schedule: React.FC = () => {
     if (loadedClients) {
       setClientsList(loadedClients);
       setFilteredClients(enrichClientsWithFamilyContext(loadedClients));
+    }
+    if (Array.isArray(loadedProducts)) {
+      setProductsList(
+        loadedProducts
+          .filter((p) => p.active !== false && p.purpose !== 'internal_use' && Number(p.sale_price) > 0)
+          .map((p) => ({
+            id: p.id,
+            name: p.name,
+            price: Number(p.sale_price) || 0,
+            stock: Number(p.stock_quantity) || 0,
+          })),
+      );
     }
     if (activePromos) {
       const now = new Date();
@@ -1954,10 +1736,10 @@ const Schedule: React.FC = () => {
   };
 
   const executeDeleteBlock = async (block: ScheduleBlock) => {
-    if (deletingBlockId) return;
+    if (!tenantId || deletingBlockId) return;
     setDeletingBlockId(block.id);
     try {
-      await scheduleBlocksApi.remove(block.id, user?.id || null);
+      await scheduleBlocksApi.remove(tenantId, block.id, user?.id || null);
       setToast({ message: 'Bloqueio removido com sucesso.', type: 'success' });
       fetchScheduleBlocks();
     } catch (err) {
@@ -1976,7 +1758,7 @@ const Schedule: React.FC = () => {
     setBlockSaving(true);
     try {
       if (editingBlockId) {
-        await scheduleBlocksApi.update(editingBlockId, payload);
+        await scheduleBlocksApi.update(tenantId, editingBlockId, payload);
       } else {
         await scheduleBlocksApi.create(tenantId, user?.id || null, payload);
       }
@@ -2937,6 +2719,71 @@ const Schedule: React.FC = () => {
     await handleNavigateToCheckout(appointment);
   };
 
+  const quickCatalogItems = React.useMemo<QuickPdvCatalogItem[]>(() => {
+    const srvItems: QuickPdvCatalogItem[] = servicesList.map((s) => ({
+      id: s.id,
+      type: 'service',
+      name: s.name,
+      price: Number(s.price) || 0,
+      duration: s.duration,
+    }));
+    const prdItems: QuickPdvCatalogItem[] = productsList.map((p) => ({
+      id: p.id,
+      type: 'product',
+      name: p.name,
+      price: Number(p.price) || 0,
+    }));
+    return [...srvItems, ...prdItems];
+  }, [servicesList, productsList]);
+
+  const handleQuickCheckoutFromSchedule = async (apt: QueueAppointment) => {
+    if (!tenantId) return;
+    const calApt = appointments.find((a) => a.id === apt.id);
+    const scheduleAppSlug = ensureAppSupportsModule(appSlug, 'schedule', ['barber']);
+
+    try {
+      const lookup = await findOpenComandaForAppointment(tenantId, apt.id, scheduleAppSlug, {
+        clientId: calApt?.clientId || null,
+        clientName: calApt?.client || apt.client,
+        clientPhone: calApt?.clientPhone || apt.clientPhone || null,
+        staffId: calApt?.staffId || apt.staffId || null,
+        price: calApt?.price ?? apt.price ?? 0,
+        serviceName: calApt?.service || apt.service,
+      });
+
+      if (lookup.status === 'open' && lookup.comanda) {
+        setQuickCheckoutComanda(lookup.comanda);
+        setQuickCheckoutOpen(true);
+        return;
+      }
+
+      if (lookup.status === 'paid') {
+        setToast({ message: `A ${orderLabelLower} deste atendimento já foi liquidada.`, type: 'info' });
+        return;
+      }
+
+      if (lookup.status === 'blocked') {
+        setToast({
+          message: `${orderLabel} bloqueada para data futura. Abra o atendimento para desbloquear antes da baixa.`,
+          type: 'info',
+        });
+        return;
+      }
+
+      setQuickRegisterPrefillClient({
+        id: calApt?.clientId || null,
+        name: calApt?.client || apt.client,
+        phone: calApt?.clientPhone || apt.clientPhone || null,
+      });
+      setShowQuickRegisterModal(true);
+    } catch (err: any) {
+      setToast({
+        message: err?.message || `Falha ao abrir fechamento rápido da ${orderLabelLower}.`,
+        type: 'error',
+      });
+    }
+  };
+
   // Retorna a URL do WhatsApp (ou null quando o telefone é inválido).
   // O fechamento em nova aba é feito via <a target="_blank">, nunca via window.open
   // (window.open é bloqueado por popup blockers; links <a> não são).
@@ -3226,6 +3073,20 @@ Podemos confirmar? 😄`;
               <ChevronDown size={12} className="text-stone-500 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
             </div>
 
+            {/* Ação: Lançar + Baixar (PDV Rápido Simultâneo) */}
+            <button
+              type="button"
+              onClick={() => {
+                setQuickRegisterPrefillClient(null);
+                setShowQuickRegisterModal(true);
+              }}
+              className="px-2.5 py-1.5 text-xs font-bold bg-[#B88A44]/15 border border-[#B88A44]/40 text-[#B88A44] rounded-lg hover:bg-[#B88A44]/25 transition-all cursor-pointer hidden sm:inline-flex items-center gap-1"
+              title="Lançar agendamento, comanda e baixa financeira em um fluxo rápido"
+            >
+              <span className="material-symbols-outlined text-[14px]">bolt</span>
+              <span>Lançar + Baixar</span>
+            </button>
+
             {/* Ação: Encaixe */}
             <button
               type="button"
@@ -3385,9 +3246,14 @@ Podemos confirmar? 😄`;
           onCancelAppointment={handleCancelAppointmentFromQueue}
           onOpenClient={handleOpenClient}
           onOpenComanda={handleOpenComanda}
+          onQuickCheckout={handleQuickCheckoutFromSchedule}
           onStatusChange={handleAppointmentStatusChange}
           onWhatsApp={handleSendWhatsAppDirect}
           onOpenQuickWalkIn={() => setShowQuickWalkInModal(true)}
+          onOpenQuickRegisterAndSettle={() => {
+            setQuickRegisterPrefillClient(null);
+            setShowQuickRegisterModal(true);
+          }}
           orderLabel={orderLabel}
         />
       ) : displayMode === 'calendar' ? (
@@ -4105,6 +3971,9 @@ Podemos confirmar? 😄`;
                           <button onClick={() => handleEditAppointment(apt)} className="p-2 rounded-lg text-slate-500 hover:text-primary-dark hover:bg-primary/10" title="Reagendar"><span className="material-symbols-outlined text-[18px]">update</span></button>
                           <button onClick={() => handleCancelAppointment(apt.id)} className="p-2 rounded-lg text-slate-500 hover:text-red-500 hover:bg-red-500/10" title="Cancelar"><span className="material-symbols-outlined text-[18px]">cancel</span></button>
                           <button onClick={() => handleOpenClient(apt)} className="p-2 rounded-lg text-slate-500 hover:text-primary-dark hover:bg-primary/10" title="Abrir cliente"><span className="material-symbols-outlined text-[18px]">person</span></button>
+                          {apt.status !== 'completed' && apt.status !== 'cancelled' && apt.status !== 'no_show' && (
+                            <button onClick={() => void handleQuickCheckoutFromSchedule(apt)} className="p-2 rounded-lg text-amber-500 hover:text-amber-600 hover:bg-amber-500/10" title="Fechar Rápido (1 Toque)"><span className="material-symbols-outlined text-[18px]">bolt</span></button>
+                          )}
                           <button onClick={() => handleOpenComanda(apt)} className="p-2 rounded-lg text-slate-500 hover:text-emerald-500 hover:bg-emerald-500/10" title={`Abrir ${orderLabelLower}`}><span className="material-symbols-outlined text-[18px]">receipt_long</span></button>
                         </div>
                       </td>
@@ -4187,6 +4056,7 @@ Podemos confirmar? 😄`;
                     onCancel={(a) => openCancelModal(a as CalendarAppointment)}
                     onOpenClient={handleOpenClient}
                     onOpenComanda={handleOpenComanda}
+                    onQuickCheckout={handleQuickCheckoutFromSchedule}
                     onWhatsApp={handleSendWhatsAppDirect}
                     orderLabel={orderLabel}
                   />
@@ -5512,6 +5382,21 @@ Podemos confirmar? 😄`;
                   buttonClassName="w-full px-3 py-3 rounded-xl text-sm"
                 />
                 <button onClick={() => { if (selectedAppointmentDetails) handleOpenClient(selectedAppointmentDetails); }} className="px-3 py-3 rounded-xl bg-slate-100 dark:bg-white/5 text-sm font-bold">Cliente</button>
+                {selectedAppointmentDetails.status !== 'completed' && selectedAppointmentDetails.status !== 'cancelled' && selectedAppointmentDetails.status !== 'no_show' && (
+                  <button
+                    onClick={() => {
+                      if (selectedAppointmentDetails) {
+                        const target = selectedAppointmentDetails;
+                        closeDetailDrawer();
+                        void handleQuickCheckoutFromSchedule(target);
+                      }
+                    }}
+                    className="px-3 py-3 rounded-xl bg-amber-400/20 text-amber-700 dark:text-amber-300 text-sm font-bold inline-flex items-center justify-center gap-1"
+                  >
+                    <span className="material-symbols-outlined text-base">bolt</span>
+                    Fechar Rápido
+                  </button>
+                )}
                 <button onClick={() => { if (selectedAppointmentDetails) handleOpenComanda(selectedAppointmentDetails); }} className="px-3 py-3 rounded-xl bg-slate-100 dark:bg-white/5 text-sm font-bold">{orderLabel}</button>
                 <button onClick={() => { if (selectedAppointmentDetails) openCancelModal(selectedAppointmentDetails); }} className="px-3 py-3 rounded-xl border border-red-500 text-red-500 text-sm font-bold">Cancelar</button>
               </div>
@@ -6056,6 +5941,106 @@ Podemos confirmar? 😄`;
           } else {
             setToast({ message: 'Erro ao liberar horário.', type: 'error' });
           }
+        }}
+      />
+
+      {/* Modal A (ADR-059): Express 1-Toque direto da Agenda */}
+      <QuickCheckoutModal
+        isOpen={quickCheckoutOpen}
+        onClose={() => setQuickCheckoutOpen(false)}
+        comanda={quickCheckoutComanda}
+        tenantId={tenantId || ''}
+        userId={user?.id || null}
+        userRole={accessRole}
+        isSuperAdmin={canAccessSuperAdmin}
+        appSlug={appSlug || 'barber'}
+        schema="barber"
+        catalogItems={quickCatalogItems}
+        onSuccess={(comandaId, method) => {
+          setToast({
+            message: `${orderLabel} #${comandaId.slice(0, 8)} liquidada (${method.toUpperCase()})!`,
+            type: 'success',
+          });
+          void fetchAppointments();
+        }}
+        onOpenChairQrCode={() => setChairCheckoutOpen(true)}
+        onOpenFullPdv={(comandaId) => navigate(`/checkout/${comandaId}`)}
+      />
+
+      <ChairSelfCheckoutModal
+        isOpen={chairCheckoutOpen}
+        onClose={() => setChairCheckoutOpen(false)}
+        comanda={
+          quickCheckoutComanda
+            ? {
+                id: quickCheckoutComanda.id,
+                total: quickCheckoutComanda.total,
+                client_name: quickCheckoutComanda.client_name,
+              }
+            : null
+        }
+        tenantId={tenantId || ''}
+        tenantName={tenant?.name || 'SMG BARBER'}
+        onSuccess={(comandaId) => {
+          setToast({
+            message: `Pagamento recebido na cadeira! ${orderLabel} #${comandaId.slice(0, 8)} liquidada.`,
+            type: 'success',
+          });
+          void fetchAppointments();
+        }}
+      />
+
+      {/* Modal B (ADR-059): Lançamento & Baixa Simultânea (Fim de Dia / Retroativo / Lote) */}
+      <QuickRegisterAndSettleModal
+        isOpen={showQuickRegisterModal}
+        onClose={() => {
+          setShowQuickRegisterModal(false);
+          setQuickRegisterPrefillClient(null);
+        }}
+        tenantId={tenantId || ''}
+        userId={user?.id || null}
+        userRole={accessRole}
+        isSuperAdmin={canAccessSuperAdmin}
+        appSlug={appSlug || 'barber'}
+        schema="barber"
+        staffList={staffList.map((s) => ({ id: s.id, name: s.name, role: s.role }))}
+        servicesList={servicesList.map((s) => ({
+          id: s.id,
+          name: s.name,
+          price: Number(s.price ?? 0),
+          duration: s.duration,
+        }))}
+        productsList={productsList}
+        clientsList={clientsList}
+        defaultStaffId={
+          selectedQueueStaffId !== 'all'
+            ? selectedQueueStaffId
+            : currentUserStaff?.id || staffList[0]?.id
+        }
+        initialClient={quickRegisterPrefillClient}
+        onClientCreated={(created) => {
+          setClientsList((prev) => [
+            ...prev,
+            {
+              id: created.id,
+              name: created.name,
+              phone: created.phone,
+              email: '',
+              last_visit: '',
+              last_service: '',
+              total_spent: 0,
+              status: 'active',
+              avatar: '',
+              birthday: '',
+            } as DBClient,
+          ]);
+        }}
+        onSuccess={(result) => {
+          setToast({
+            message: `Lançado e liquidado: ${result.clientName} (${result.paymentLabel})!`,
+            type: 'success',
+          });
+          void fetchAppointments();
         }}
       />
     </div >

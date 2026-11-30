@@ -29,6 +29,7 @@ export interface TenantSettings {
   timezone: string;
   currency: string;
   appointment_interval_minutes: number;
+  booking_buffer_minutes?: number | null;
   min_booking_notice_minutes?: number | null;
   default_appointment_duration_minutes: number;
   booking_horizon_days: number;
@@ -104,6 +105,7 @@ export interface UpsertOnlineBookingSettingsInput {
   work_start_time?: string;
   work_end_time?: string;
   appointment_interval_minutes?: number | null;
+  booking_buffer_minutes?: number | null;
   min_booking_notice_minutes?: number | null;
   booking_horizon_days?: number | null;
 }
@@ -163,6 +165,7 @@ export interface CreateTenantSettingsInput {
   timezone?: string | null;
   currency?: string | null;
   appointment_interval_minutes?: number | null;
+  booking_buffer_minutes?: number | null;
   default_appointment_duration_minutes?: number | null;
   booking_horizon_days?: number | null;
   staff_owned_schedule?: boolean | null;

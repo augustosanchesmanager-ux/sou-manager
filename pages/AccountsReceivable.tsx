@@ -16,11 +16,12 @@ import { getTodayDateKey } from '../src/utils/dateTimezone';
 import {
     settleCheckoutComanda,
     settleCheckoutComandaAndEnqueue,
-    type OutboxEnqueueData,
 } from '../src/lib/finance/settlement';
 import { clientWalletRepository } from '../domain/clientWallet/walletRepository';
 import type { ClientWallet } from '../domain/clientWallet/types';
 import { comandaRepository } from '../domain/comanda/repository';
+import { comandaPaymentRepository } from '../domain/comanda/comandaPaymentRepository';
+import { deriveComandaPaymentState } from '../src/lib/finance/businessRules';
 import { comandaItemRepository } from '../domain/comanda/item-repository';
 import { serviceExecutionParticipantRepository } from '../domain/comanda/participant-repository';
 import { receivableRepository } from '../domain/receivable/repository';
@@ -65,205 +66,32 @@ import {
     getShortId,
 } from './AccountsReceivable/index';
 
-interface ComandaRecord {
-    id: string;
-    client_id?: string | null;
-    appointment_id?: string | null;
-    status: string;
-    total: number;
-    discount?: number | null;
-    created_at: string;
-    staff_id?: string | null;
-    payment_method?: string | null;
-    clients?: { name: string; phone?: string | null } | { name: string; phone?: string | null }[] | null;
-    appointments?: { start_time: string } | { start_time: string }[] | null;
-}
-
-const getAppointmentStartTime = (appointments: any): string | null => {
-    if (!appointments) return null;
-    if (Array.isArray(appointments)) {
-        return appointments[0]?.start_time || null;
-    }
-    return appointments.start_time || null;
-};
-
-interface ClientLookupRecord {
-    id: string;
-    name?: string | null;
-    phone?: string | null;
-}
-
-interface ComandaItemRecord {
-    id: string;
-    comanda_id: string;
-    service_id?: string | null;
-    product_id?: string | null;
-    product_name?: string | null;
-    quantity?: number | string | null;
-    unit_price?: number | string | null;
-    staff_id?: string | null;
-}
-
-interface ExecutionParticipantRecord {
-    id: string;
-    comanda_item_id: string;
-    staff_id?: string | null;
-    role?: string | null;
-    payout_type?: string | null;
-    payout_value?: number | string | null;
-}
-
-interface ClubReceivableRecord {
-    id: string;
-    customer_id: string;
-    subscription_id: string;
-    plan_id: string;
-    due_date: string;
-    amount: number;
-    status: string;
-    transaction_id: string | null;
-}
-
-interface ReceiptRecord {
-    id: string;
-    number: string;
-    date: string;
-    type: string;
-    name: string;
-    amount: number;
-    paymentMethod: string;
-    status: string;
-}
-
-type ActiveTab = 'fiado' | 'creditos' | 'todos' | 'comandas' | 'clube' | 'recibos' | 'historico';
-
-interface ARListEntry extends AREntry {
-    listId: string;
-    reference: string;
-    receivable?: AREntry;
-    settlement?: PaidComandaSettlement;
-    actionKind: 'settle' | 'reverse' | 'none';
-    reversalStatus?: ReversalStatus;
-}
-const CLIENT_FALLBACK_LABEL = 'Cliente não identificado';
-const SOURCE_LABELS: Record<ARSource, string> = {
-    comanda: 'Comanda',
-    clube: 'Club dos Chefes',
-    recibo: 'Recibo',
-};
-const EMPTY_STATE_COPY: Record<ActiveTab, { title: string; description: string }> = {
-    fiado: {
-        title: 'Nenhum fiado pendente',
-        description: 'Não há clientes devedores ou comandas em fiado em aberto no momento.',
-    },
-    creditos: {
-        title: 'Nenhum crédito positivo em carteira',
-        description: 'Clientes com saldo pré-pago ou limite de crédito aparecerão nesta aba (separados dos devedores de fiado).',
-    },
-    todos: {
-        title: 'Nenhuma conta a receber pendente',
-        description: 'Não há comandas abertas, recebíveis do Clube ou recibos pendentes neste período.',
-    },
-    comandas: {
-        title: 'Nenhuma comanda aberta',
-        description: 'As comandas em aberto deste período aparecerão aqui para baixa financeira.',
-    },
-    clube: {
-        title: 'Nenhum recebível do Clube pendente',
-        description: 'Cobranças pendentes ou atrasadas do Club dos Chefes aparecerão nesta aba.',
-    },
-    recibos: {
-        title: 'Nenhum recibo pendente',
-        description: 'Recibos pendentes de pagamento aparecerão aqui quando existirem.',
-    },
-    historico: {
-        title: 'Nenhum histórico de baixa',
-        description: 'Não há baixas de comanda ou estornos registrados neste período.',
-    },
-};
-interface FinancialReversalRecord {
-    original_transaction_id: string | null;
-    reversal_transaction_id?: string | null;
-    reversal_type?: string | null;
-    amount: number | string | null;
-    reason_type?: string | null;
-    created_at?: string | null;
-}
-
-const toDateTimeInputValue = (date: Date) => {
-    const offsetMs = date.getTimezoneOffset() * 60000;
-    return new Date(date.getTime() - offsetMs).toISOString().slice(0, 16);
-};
-
-const createSettlementKey = (comandaId: string) => {
-    const randomId = window.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-    return `finance-settle-${comandaId}-${randomId}`;
-};
-
-const createFiadoOutboxData = (
-    tenantId: string,
-    comandaId: string,
-    clientId: string | null | undefined,
-    staffId: string | null | undefined,
-    paidAmount: number,
-    paymentMethod: string,
-    origin: string,
-): OutboxEnqueueData => {
-    const eventId = `evt_fiado_settle_${comandaId}_${Date.now()}`;
-    return {
-        eventId,
-        eventType: 'CheckoutCompleted',
-        payload: {
-            operationType: 'create_commission_record',
-            operationData: {
-                tenantId,
-                comandaId,
-                clientId: clientId || null,
-                staffId: staffId || null,
-                receivedValue: paidAmount,
-                paymentMethod,
-                hasClubCredit: false,
-            },
-            sourceEvent: 'CheckoutCompleted',
-            idempotencyKey: `${eventId}_create_commission_record`,
-        },
-        metadata: {
-            tenantId,
-            source: 'accounts_receivable',
-            origin,
-        },
-        targets: [{ provider: 'finance', config: {} }],
-    };
-};
-
-const normalizePaymentMethod = (value?: string | null): PaymentMethod => {
-    const normalized = String(value || '').trim().toLowerCase();
-
-    if (['pix', 'cash', 'credit', 'debit', 'other'].includes(normalized)) {
-        return normalized as PaymentMethod;
-    }
-    if (normalized.includes('dinheiro') || normalized.includes('cash')) return 'cash';
-    if (normalized.includes('credito') || normalized.includes('credit') || normalized.includes('cartao')) return 'credit';
-    if (normalized.includes('debito') || normalized.includes('debit')) return 'debit';
-    if (normalized.includes('pix')) return 'pix';
-
-    return 'pix';
-};
-
-const getClientData = (clients?: ComandaRecord['clients']) => {
-    const client = Array.isArray(clients) ? clients[0] : clients;
-    return {
-        name: client?.name || CLIENT_FALLBACK_LABEL,
-        phone: client?.phone || null,
-    };
-};
-
-const extractClientNameFromTransactionDescription = (description?: string | null) => {
-    const rawDescription = String(description || '').trim();
-    const clientMatch = rawDescription.match(/Cliente:\s*([^()\n|]+)/i);
-    const clientName = clientMatch?.[1]?.trim();
-    return clientName || CLIENT_FALLBACK_LABEL;
-};
+import {
+    type ComandaRecord,
+    type ClientLookupRecord,
+    type ComandaItemRecord,
+    type ExecutionParticipantRecord,
+    type ClubReceivableRecord,
+    type ReceiptRecord,
+    type ActiveTab,
+    type AgingFilter,
+    type ARListEntry,
+    type FinancialReversalRecord,
+    CLIENT_FALLBACK_LABEL,
+    SOURCE_LABELS,
+    EMPTY_STATE_COPY,
+    getAppointmentStartTime,
+    toDateTimeInputValue,
+    createSettlementKey,
+    createFiadoOutboxData,
+    normalizePaymentMethod,
+    getClientData,
+    getDaysOverdue,
+    matchesAgingFilter,
+    extractClientNameFromTransactionDescription,
+    isOpenOrOverdueComandaStatus,
+    isSettleableComandaEntry,
+} from './AccountsReceivable/receivablesHelpers';
 
 const AccountsReceivable: React.FC = () => {
     const { tenantId, accessRole, canAccessSuperAdmin, user } = useAuth();
@@ -317,6 +145,7 @@ const AccountsReceivable: React.FC = () => {
     const [loadError, setLoadError] = useState<string | null>(null);
 
     const [openComandas, setOpenComandas] = useState<ComandaRecord[]>([]);
+    const [paidByComandaId, setPaidByComandaId] = useState<Record<string, number>>({});
     const [openComandaDetails, setOpenComandaDetails] = useState<Record<string, OpenComandaDetail>>({});
     const [markingPaid, setMarkingPaid] = useState<string | null>(null);
     const [settlementEntry, setSettlementEntry] = useState<AREntry | null>(null);
@@ -339,7 +168,7 @@ const AccountsReceivable: React.FC = () => {
     const [paidComandaSettlements, setPaidComandaSettlements] = useState<PaidComandaSettlement[]>([]);
     const [clubReceivables, setClubReceivables] = useState<ClubReceivableRecord[]>([]);
     const [pendingReceipts, setPendingReceipts] = useState<ReceiptRecord[]>([]);
-    const [agingFilter, setAgingFilter] = useState<'all' | '1_7' | '8_30' | '30_plus'>('all');
+    const [agingFilter, setAgingFilter] = useState<AgingFilter>('all');
     const [quickClubEntry, setQuickClubEntry] = useState<AREntry | null>(null);
     const [clubSettling, setClubSettling] = useState(false);
     const clubSettlementLockRef = React.useRef(false);
@@ -403,6 +232,15 @@ const AccountsReceivable: React.FC = () => {
             setOpenComandas(comandasData);
 
             const comandaIds = comandasData.map((comanda) => comanda.id).filter(Boolean);
+            // ADR-059 D-1/D-4: carrega pagamentos parciais válidos (comanda_payments) para exibir Saldo Restante real
+            const partialPayments = comandaIds.length > 0
+                ? await comandaPaymentRepository.getPaymentsByComandaIds(comandaIds, tenantId).catch(() => [])
+                : [];
+            const paidMap: Record<string, number> = {};
+            for (const p of partialPayments) {
+                paidMap[p.comanda_id] = (paidMap[p.comanda_id] || 0) + Number(p.amount || 0);
+            }
+            setPaidByComandaId(paidMap);
             const clientIds = Array.from(new Set(comandasData.map((comanda) => comanda.client_id).filter(Boolean))) as string[];
             let clientById: Record<string, { name: string; phone: string | null }> = {};
             if (clientIds.length > 0) {
@@ -499,7 +337,7 @@ const AccountsReceivable: React.FC = () => {
 
             const paidComandaTransactions = (txData || []).filter((tx: any) => {
                 const normalizedStatus = tx.status || 'paid';
-                return tx.source_type === 'comanda'
+                return (tx.source_type === 'comanda' || tx.source_type === 'comanda_payment')
                     && tx.type === 'income'
                     && (normalizedStatus === 'paid' || normalizedStatus === 'Pago' || !tx.status)
                     && Number(tx.amount || 0) > 0;
@@ -789,7 +627,7 @@ const AccountsReceivable: React.FC = () => {
     };
 
     const openCancelModal = (entry: AREntry) => {
-        if (entry.source !== 'comanda' || entry.status !== 'open') {
+        if (!isSettleableComandaEntry(entry)) {
             setToast({ message: 'Somente comandas abertas podem ser canceladas por esta visão.', type: 'error' });
             return;
         }
@@ -811,7 +649,7 @@ const AccountsReceivable: React.FC = () => {
             setToast({ message: 'Contexto inválido para cancelar a comanda. Atualize a página e tente novamente.', type: 'error' });
             return;
         }
-        if (cancelEntry.source !== 'comanda' || cancelEntry.status !== 'open') {
+        if (!isSettleableComandaEntry(cancelEntry)) {
             setToast({ message: 'Não é permitido cancelar comanda já baixada ou já cancelada.', type: 'error' });
             return;
         }
@@ -894,20 +732,47 @@ const AccountsReceivable: React.FC = () => {
     const allEntries: AREntry[] = useMemo(() => {
         const entries: AREntry[] = [];
 
+        const todayBrt = getTodayDateKey();
         openComandas.forEach(c => {
             const detail = openComandaDetails[c.id];
             const client = detail ? { name: detail.clientName, phone: detail.clientPhone } : getClientData(c.clients);
             const targetDate = getAppointmentStartTime(c.appointments) || c.created_at;
+            const totalAmount = Number(c.total || 0);
+            const alreadyPaid = paidByComandaId[c.id] || 0;
+            const remainingAmount = Math.max(0, Math.round((totalAmount - alreadyPaid) * 100) / 100);
+            const derivedState = deriveComandaPaymentState({
+                status: c.status,
+                isFiado: (c as any).is_fiado,
+                total: totalAmount,
+                totalPaid: alreadyPaid,
+                serviceDate: targetDate,
+                todayDateKeyBrt: todayBrt,
+                paymentPendingSince: (c as any).payment_pending_since,
+            });
+            const stateTag =
+                derivedState === 'pending_payment'
+                    ? 'Pagamento Pendente'
+                    : derivedState === 'partially_paid'
+                        ? 'Parcialmente Pago'
+                        : derivedState === 'fiado'
+                            ? 'Fiado'
+                            : 'Em aberto';
+            const partialInfo = alreadyPaid > 0.01
+                ? ` · Pago ${formatCurrency(alreadyPaid)} de ${formatCurrency(totalAmount)}`
+                : '';
+            const missingClientWarning = !c.client_id && derivedState === 'pending_payment'
+                ? ' · ⚠ Sem cliente identificado'
+                : '';
             entries.push({
                 id: c.id,
                 source: 'comanda',
                 clientId: c.client_id || null,
                 clientName: client.name,
                 clientPhone: client.phone,
-                description: `Comanda #${getShortId(c.id)} · em aberto`,
+                description: `Comanda #${getShortId(c.id)} · ${stateTag}${partialInfo}${missingClientWarning}`,
                 dateValue: targetDate,
-                amount: Number(c.total || 0),
-                status: 'open',
+                amount: remainingAmount,
+                status: derivedState === 'pending_payment' ? 'overdue' : 'open',
                 originPath: '/comandas',
             });
         });
@@ -943,7 +808,7 @@ const AccountsReceivable: React.FC = () => {
         });
 
         return entries;
-    }, [openComandas, openComandaDetails, clubReceivables, pendingReceipts, clubClients, clubPlans]);
+    }, [openComandas, openComandaDetails, paidByComandaId, clubReceivables, pendingReceipts, clubClients, clubPlans]);
 
     const receivables = useMemo<ARListEntry[]>(() => {
         return allEntries.map((entry): ARListEntry => ({
@@ -951,7 +816,7 @@ const AccountsReceivable: React.FC = () => {
             listId: `receivable-${entry.source}-${entry.id}`,
             reference: `${SOURCE_LABELS[entry.source]} ${getShortId(entry.id)} ${entry.description}`,
             receivable: entry,
-            actionKind: entry.source === 'comanda' && entry.status === 'open' ? 'settle' : 'none',
+            actionKind: isSettleableComandaEntry(entry) ? 'settle' : 'none',
         }));
     }, [allEntries]);
 
@@ -1001,7 +866,7 @@ const AccountsReceivable: React.FC = () => {
             return settledComandas;
         }
         if (activeTab === 'fiado') {
-            return receivables.filter(e => e.source === 'comanda' && e.status === 'open');
+            return receivables.filter(isSettleableComandaEntry);
         }
         if (activeTab === 'creditos') {
             return [];
@@ -1050,12 +915,8 @@ const AccountsReceivable: React.FC = () => {
                 if (!haystack.includes(searchTerm)) return false;
             }
 
-            if (agingFilter !== 'all') {
-                const days = getDaysOverdue(entry.dateValue);
-                if (days <= 0) return false;
-                if (agingFilter === '1_7' && (days < 1 || days > 7)) return false;
-                if (agingFilter === '8_30' && (days < 8 || days > 30)) return false;
-                if (agingFilter === '30_plus' && days <= 30) return false;
+            if (!matchesAgingFilter(entry.dateValue, agingFilter)) {
+                return false;
             }
 
             return true;
@@ -1072,16 +933,6 @@ const AccountsReceivable: React.FC = () => {
             return secondDate - firstDate;
         });
     }, [tabbedEntries, listFilters, sortKey, agingFilter]);
-
-    const getDaysOverdue = (rawDate?: string | null): number => {
-        if (!rawDate) return 0;
-        const targetStr = String(rawDate).slice(0, 10);
-        const todayStr = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
-        const targetMs = new Date(`${targetStr}T12:00:00-03:00`).getTime();
-        const todayMs = new Date(`${todayStr}T12:00:00-03:00`).getTime();
-        if (!Number.isFinite(targetMs) || !Number.isFinite(todayMs)) return 0;
-        return Math.round((todayMs - targetMs) / (1000 * 60 * 60 * 24));
-    };
 
     const buildWhatsAppChargeLink = (
         phone: string | null | undefined,
@@ -1283,7 +1134,7 @@ const AccountsReceivable: React.FC = () => {
             entries: ARListEntry[];
         }>();
 
-        receivables.filter(e => e.source === 'comanda' && e.status === 'open').forEach((entry) => {
+        receivables.filter(isSettleableComandaEntry).forEach((entry) => {
             const groupKey = entry.clientId || `${entry.clientName || CLIENT_FALLBACK_LABEL}|${entry.clientPhone || ''}`;
             const current = groups.get(groupKey);
             const createdAt = entry.dateValue || new Date().toISOString();
@@ -1391,7 +1242,7 @@ const AccountsReceivable: React.FC = () => {
         const firstName = group.clientName.trim().split(' ')[0] || 'Cliente';
         const formattedTotal = formatCurrency(group.total);
         const shop = tenantContext?.tenant?.name || 'sua barbearia';
-        const openComandasCount = group.entries.filter(e => e.status === 'open').length;
+        const openComandasCount = group.entries.filter(e => isOpenOrOverdueComandaStatus(e.status)).length;
 
         let msg = `Olá, *${firstName}*! Tudo bem? 💈\n\n`;
         msg += `Passando para enviar o resumo da sua conta em aberto na *${shop}*.\n`;
@@ -1412,9 +1263,7 @@ const AccountsReceivable: React.FC = () => {
 
     const handleConsolidatedSettlement = async () => {
         if (!consolidatedModalGroup || !tenantId) return;
-        const openComandasToSettle = consolidatedModalGroup.entries.filter(
-            e => e.source === 'comanda' && e.status === 'open'
-        );
+        const openComandasToSettle = consolidatedModalGroup.entries.filter(isSettleableComandaEntry);
         const parsedDate = new Date(consolidatedPaymentDate);
         if (!consolidatedPaymentDate || Number.isNaN(parsedDate.getTime())) {
             setToast({ message: 'Informe uma data real de recebimento válida.', type: 'error' });
@@ -1771,24 +1620,26 @@ const AccountsReceivable: React.FC = () => {
 
                 {/* Sub-filtro de Faixas de Atraso (Aging) */}
                 {executiveCards.overdueCount > 0 && activeTab !== 'creditos' && activeTab !== 'historico' && (
-                    <div className="flex flex-wrap items-center gap-1.5 bg-[#141210] border border-[#2D2A26] rounded-xl p-1">
-                        <span className="text-[10px] font-semibold uppercase tracking-wider text-stone-400 px-2">
+                    <div className="flex flex-wrap items-center gap-1.5 bg-card border border-line rounded-xl p-1">
+                        <span className="text-[10px] font-semibold uppercase tracking-wider text-ink-soft px-2">
                             Atrasos:
                         </span>
-                        {[
-                            { key: 'all', label: 'Todos Atrasos' },
-                            { key: '1_7', label: '1 a 7 dias' },
-                            { key: '8_30', label: '8 a 30 dias' },
-                            { key: '30_plus', label: '+30 dias (Crítico)' },
-                        ].map((ag) => (
+                        {(
+                            [
+                                { key: 'all', label: 'Todos Atrasos' },
+                                { key: '1_7', label: '1 a 7 dias' },
+                                { key: '8_30', label: '8 a 30 dias' },
+                                { key: '30_plus', label: '+30 dias (Crítico)' },
+                            ] as const
+                        ).map((ag) => (
                             <button
                                 key={ag.key}
                                 type="button"
-                                onClick={() => setAgingFilter(ag.key as any)}
+                                onClick={() => setAgingFilter(ag.key)}
                                 className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold transition-colors ${
                                     agingFilter === ag.key
-                                        ? 'bg-red-500/20 text-red-300 border border-red-500/40'
-                                        : 'text-stone-400 hover:text-[#F5F5F0]'
+                                        ? 'bg-danger/15 text-danger dark:text-red-300 border border-danger/40'
+                                        : 'text-ink-soft hover:text-ink'
                                 }`}
                             >
                                 {ag.label}
@@ -2003,7 +1854,7 @@ const AccountsReceivable: React.FC = () => {
                                     {fiadoDebtorClients.map((client) => {
                                         const days = getDaysOverdue(client.oldestDate);
                                         const urgency = getUrgencyBadge(days);
-                                        const openComandasCount = client.entries.filter(e => e.status === 'open').length;
+                                        const openComandasCount = client.entries.filter(e => isOpenOrOverdueComandaStatus(e.status)).length;
 
                                         return (
                                             <div
@@ -2488,7 +2339,7 @@ const AccountsReceivable: React.FC = () => {
                             <div className="flex justify-between items-center text-xs">
                                 <span className="text-slate-500">Comandas a Baixar:</span>
                                 <span className="font-semibold text-slate-700 dark:text-slate-300">
-                                    {consolidatedModalGroup.entries.filter(e => e.source === 'comanda' && e.status === 'open').length} comanda(s)
+                                    {consolidatedModalGroup.entries.filter(isSettleableComandaEntry).length} comanda(s)
                                 </span>
                             </div>
                             <div className="flex justify-between items-center text-sm pt-2 border-t border-slate-200 dark:border-white/10">

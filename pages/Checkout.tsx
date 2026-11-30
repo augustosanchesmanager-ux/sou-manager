@@ -3,6 +3,7 @@ import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
     ensureAppSupportsModule,
     getScopedClient,
+    getSharedClient,
     requireTenantContext,
     supabase,
 } from '../services/supabaseClient';
@@ -26,7 +27,13 @@ import type { ParticipantRow } from '../domain/commission/types';
 import Toast from '../components/Toast';
 import Modal from '../components/ui/Modal';
 import { useAuth } from '../context/AuthContext';
-import { settleCheckoutComanda } from '../src/lib/finance/settlement';
+import { settleCheckoutComanda, settleComandaSplit } from '../src/lib/finance/settlement';
+import {
+    getTenantBusinessRules,
+    DEFAULT_TENANT_BUSINESS_RULES,
+    type TenantBusinessRules,
+} from '../src/lib/finance/businessRules';
+import { SplitPaymentPanel, type SplitPaymentDraft } from '../components/checkout/SplitPaymentPanel';
 import {
     getComandaPaymentSummary,
     registerComandaPayment,
@@ -79,204 +86,36 @@ import { comandaItemRepository } from '../domain/comanda/item-repository';
 import { serviceExecutionParticipantRepository } from '../domain/comanda/participant-repository';
 import { appointmentRepository } from '../domain/appointment';
 
-type ExecutionRole = 'primary' | 'assistant' | 'co_executor';
-type PayoutType = 'percentage' | 'fixed';
-type ClosureMode = 'standard' | 'legacy_membership';
-
-interface CartParticipant {
-  id: string;
-  professional_id: string;
-  professional_name?: string;
-  role: ExecutionRole;
-  payout_type: PayoutType;
-  payout_value: number;
-  affects_revenue: boolean;
-  affects_commission: boolean;
-}
-
-// Types
-interface CartItem {
-    id: string; // for UI tracking
-    dbId?: string; // from database if editing
-    type: 'service' | 'product';
-    name: string;
-    internal_name?: string;
-    display_name?: string;
-    description?: string;
-    price: number;
-    quantity: number;
-    service_id?: string;
-    product_id?: string;
-    staff_id?: string;
-    usedCredit?: boolean;
-    execution_participants?: CartParticipant[];
-}
-
-interface PendingCreditItem {
-    item: any;
-    type: 'service' | 'product';
-    finalPrice: number;
-}
-
-interface Client {
-    id: string;
-    name: string;
-    avatar: string;
-    phone?: string;
-}
-
-interface QuickOpenComanda {
-    id: string;
-    client_id?: string | null;
-    created_at: string;
-    status: string;
-    total?: number | string | null;
-    clients?: { name?: string | null; phone?: string | null } | { name?: string | null; phone?: string | null }[] | null;
-}
-
-interface Promotion {
-    id: string;
-    title: string;
-    target_type: 'service' | 'product' | 'all';
-    target_id: string | null;
-    discount_type: 'percentage' | 'fixed';
-    discount_value: number;
-    start_date: string;
-    end_date: string;
-    active: boolean;
-}
-
-interface Staff {
-    id: string;
-    name: string;
-    role?: string | null;
-    commission_rate?: number | string | null;
-}
-
-interface QuickProductForm {
-    name: string;
-    commercial_name: string;
-    description: string;
-    cost_price: string;
-    sale_price: string;
-    stock_quantity: string;
-    minimum_stock: string;
-    auto_generate_purchase_order: boolean;
-}
-
-interface QuickServiceForm {
-    name: string;
-    commercial_name: string;
-    description: string;
-    category: string;
-    price: string;
-    duration: string;
-    active: boolean;
-}
-
-interface CheckoutLocationState {
-    fromAppointment?: boolean;
-    appointmentId?: string;
-    clientId?: string;
-    clientName?: string;
-    serviceName?: string;
-    staffId?: string;
-    price?: number;
-}
-
-type CheckoutEntryMode = 'edit_comanda' | 'open_comanda' | 'pdv';
-
-const generateIdempotencyKey = (prefix = 'req') => {
-    const randomPart = window.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-    return `${prefix}-${randomPart}`;
-};
-
-const createInitialQuickProductForm = (): QuickProductForm => ({
-    name: '',
-    commercial_name: '',
-    description: '',
-    cost_price: '0',
-    sale_price: '0',
-    stock_quantity: '0',
-    minimum_stock: '0',
-    auto_generate_purchase_order: false,
-});
-
-const createInitialQuickServiceForm = (serviceName = ''): QuickServiceForm => ({
-    name: serviceName,
-    commercial_name: '',
-    description: '',
-    category: 'Cabelo',
-    price: '0',
-    duration: '30',
-    active: true,
-});
-
-const toMonthInputValue = (value?: string | null) => {
-    if (!value) return '';
-
-    const parsed = new Date(value);
-    if (Number.isNaN(parsed.getTime())) return '';
-
-    return `${parsed.getFullYear()}-${String(parsed.getMonth() + 1).padStart(2, '0')}`;
-};
-
-const normalizePercentageValue = normalizePercentage;
-
-const formatPayoutValue = (participant: Pick<CartParticipant, 'payout_type' | 'payout_value'>) => {
-    return domainFormatParticipantPayout(participant as ParticipantRow, '');
-};
-
-const isSharedExecution = (item: Pick<CartItem, 'staff_id' | 'execution_participants'>) => {
-    const participants = (item.execution_participants || []) as unknown as ParticipantRow[];
-    return domainIsSharedExecution(
-        { service_id: undefined },
-        participants.filter((p) => p.affects_commission),
-    );
-};
-
-const getParticipantStaffId = (participant: any) => participant?.staff_id || participant?.professional_id || '';
-
-const getDirectSettlementBlockMessage = (orderLabelLower: string, isMasculineOrder: boolean) =>
-    `${isMasculineOrder ? 'Este' : 'Esta'} ${orderLabelLower} pertence a um atendimento anterior ou foi ${isMasculineOrder ? 'cadastrado' : 'cadastrada'} fora da data do agendamento. Para proteger o caixa e os relatórios, a baixa deve ser feita pelo financeiro.`;
-
-const getQuickComandaClient = (comanda: QuickOpenComanda) => {
-    const client = Array.isArray(comanda.clients) ? comanda.clients[0] : comanda.clients;
-    return {
-        name: client?.name || 'Cliente não identificado',
-        phone: client?.phone || null,
-    };
-};
-
-const startOfLocalDay = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate());
-
-const isBeforeTodayLocal = (value?: string | null) => {
-    if (!value) return false;
-    const parsed = new Date(value);
-    if (Number.isNaN(parsed.getTime())) return false;
-    return startOfLocalDay(parsed).getTime() < startOfLocalDay(new Date()).getTime();
-};
-
-const isCreatedAfterAppointmentDay = (createdAt?: string | null, appointmentStartTime?: string | null) => {
-    if (!createdAt || !appointmentStartTime) return false;
-    const created = new Date(createdAt);
-    const appointment = new Date(appointmentStartTime);
-    if (Number.isNaN(created.getTime()) || Number.isNaN(appointment.getTime())) return false;
-    return startOfLocalDay(created).getTime() > startOfLocalDay(appointment).getTime();
-};
-
-const serviceCategories = ['Cabelo', 'Barba', 'Combo', 'Quimica', 'Acabamento', 'Outros'];
-const esteticaServiceCategoryDisplay: Record<string, string> = {
-    Cabelo: 'Facial',
-    Barba: 'Sobrancelhas',
-    Combo: 'Protocolos',
-    Quimica: 'Peelings',
-    Acabamento: 'Finalização',
-    Outros: 'Outros',
-};
-
-const getServiceCategoryDisplay = (category: string, isEsteticaApp: boolean) =>
-    isEsteticaApp ? esteticaServiceCategoryDisplay[category] || category : category;
+import {
+    type ExecutionRole,
+    type PayoutType,
+    type ClosureMode,
+    type CartParticipant,
+    type CartItem,
+    type PendingCreditItem,
+    type Client,
+    type QuickOpenComanda,
+    type Promotion,
+    type Staff,
+    type QuickProductForm,
+    type QuickServiceForm,
+    type CheckoutLocationState,
+    type CheckoutEntryMode,
+    generateIdempotencyKey,
+    createInitialQuickProductForm,
+    createInitialQuickServiceForm,
+    toMonthInputValue,
+    normalizePercentageValue,
+    formatPayoutValue,
+    isSharedExecution,
+    getParticipantStaffId,
+    getDirectSettlementBlockMessage,
+    getQuickComandaClient,
+    isBeforeTodayLocal,
+    isCreatedAfterAppointmentDay,
+    serviceCategories,
+    getServiceCategoryDisplay,
+} from './checkout/checkoutHelpers';
 
 const Checkout: React.FC = () => {
     const { id: comandaId } = useParams<{ id: string }>();
@@ -378,6 +217,10 @@ const Checkout: React.FC = () => {
     const [paymentStatus, setPaymentStatus] = useState<'paid' | 'pending'>('paid');
     const [paymentMethod, setPaymentMethod] = useState<'credit' | 'debit' | 'cash' | 'pix' | 'other'>('credit');
     const [paymentDescription, setPaymentDescription] = useState<string>('');
+    // ADR-059: Split Payment (múltiplas formas) + Regras de Negócio do tenant
+    const [tenantRules, setTenantRules] = useState<TenantBusinessRules>(DEFAULT_TENANT_BUSINESS_RULES);
+    const [isSplitMode, setIsSplitMode] = useState(false);
+    const [splitPayments, setSplitPayments] = useState<SplitPaymentDraft[]>([]);
     // P7: registro de pagamento parcial/antecipado (comanda_payments)
     const [loadedComandaStatus, setLoadedComandaStatus] = useState<string | null>(null);
     const [isUnlockModalOpen, setIsUnlockModalOpen] = useState(false);
@@ -453,6 +296,8 @@ const Checkout: React.FC = () => {
     const [relatedAppointmentId, setRelatedAppointmentId] = useState<string | null>(checkoutState?.appointmentId || null);
     const [loading, setLoading] = useState(true);
     const finishLockRef = React.useRef(false);
+    const registerPaymentLockRef = React.useRef(false);
+    const unlockComandaLockRef = React.useRef(false);
     const comandaRequestKeyRef = React.useRef(generateIdempotencyKey('comanda'));
     const supportsOpenComandaState = true;
     const incomeCategory = checkoutEntryMode === 'pdv'
@@ -463,6 +308,26 @@ const Checkout: React.FC = () => {
     const subtotal = React.useMemo(() => cart.reduce((acc, item) => acc + (item.price * item.quantity), 0), [cart]);
     const discountValue = React.useMemo(() => parseFloat(discount) || 0, [discount]);
     const total = React.useMemo(() => Math.max(0, subtotal - discountValue), [subtotal, discountValue]);
+    const remainingToPay = React.useMemo(
+        () => Math.max(0, Math.round((total - (paymentSummary?.totalPaid || 0)) * 100) / 100),
+        [total, paymentSummary?.totalPaid],
+    );
+
+    // ADR-059: carrega regras de negócio do tenant (allow_split_payment, etc.)
+    useEffect(() => {
+        if (!tenantId) return;
+        let cancelled = false;
+        void getTenantBusinessRules({ tenantId, supabase: getSharedClient() })
+            .then((rules) => {
+                if (!cancelled) setTenantRules(rules);
+            })
+            .catch(() => {
+                // fallback seguro para DEFAULT_TENANT_BUSINESS_RULES
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, [tenantId]);
     const assignedStaffIds = useMemo(
         () => Array.from(new Set(cart.map(item => item.staff_id).filter(Boolean))) as string[],
         [cart],
@@ -1330,12 +1195,14 @@ const Checkout: React.FC = () => {
     };
 
     const handleManualUnlockComanda = async () => {
+        if (unlockComandaLockRef.current) return;
         if (!comandaId || !tenantId) return;
         const trimmedReason = unlockReason.trim();
         if (!trimmedReason) {
             setToast({ message: 'Informe o motivo para desbloquear a comanda.', type: 'error' });
             return;
         }
+        unlockComandaLockRef.current = true;
         setIsUnlockingComanda(true);
         try {
             await unblockComanda({
@@ -1353,6 +1220,7 @@ const Checkout: React.FC = () => {
         } catch (err: any) {
             setToast({ message: err?.message || 'Não foi possível desbloquear a comanda.', type: 'error' });
         } finally {
+            unlockComandaLockRef.current = false;
             setIsUnlockingComanda(false);
         }
     };
@@ -1406,10 +1274,124 @@ const Checkout: React.FC = () => {
             }
             : null;
 
-        // Frente 1.D: Bloqueio estrito de liquidação em dinheiro com valor entregue insuficiente
-        if (paymentMethod === 'cash' && paymentStatus === 'paid' && cashTendered < total) {
+        // ADR-059 D-2: Validação de parcelas quando em modo Split Payment (múltiplas formas)
+        if (isSplitMode && paymentStatus === 'paid' && shouldShowPaymentMethod) {
+            const parsedSplits = splitPayments.map((row) => ({
+                amount: parseFloat(row.amount.replace(',', '.')) || 0,
+                paymentMethod: row.paymentMethod === 'other' && row.description?.trim()
+                    ? row.description.trim()
+                    : row.paymentMethod,
+                description: row.description?.trim() || null,
+            }));
+            if (parsedSplits.length < 2 || parsedSplits.some((p) => p.amount <= 0)) {
+                setToast({ message: 'Informe ao menos 2 formas de pagamento com valores maiores que zero.', type: 'error' });
+                finishLockRef.current = false;
+                return;
+            }
+            const splitSum = parsedSplits.reduce((acc, p) => acc + p.amount, 0);
+            if (splitSum > remainingToPay + 0.01) {
+                setToast({
+                    message: `Soma das parcelas (${formatBrlCurrency(splitSum)}) excede o saldo restante (${formatBrlCurrency(remainingToPay)}).`,
+                    type: 'error',
+                });
+                finishLockRef.current = false;
+                return;
+            }
+
+            setLoading(true);
+            try {
+                // Garante persistência da comanda + itens antes de liquidar as parcelas (funciona para venda nova e comanda existente)
+                const baseOpenRequest: FinishRequest = {
+                    tenantId: tenantId || '',
+                    appSlug,
+                    schema,
+                    userId: user?.id || null,
+                    comandaId,
+                    cart: cart as any,
+                    client: selectedClient as any,
+                    total,
+                    discountValue,
+                    paymentStatus: 'pending' as any,
+                    paymentMethod: 'other',
+                    paymentDescription: 'Split Payment (ADR-059)',
+                    closureMode: closureMode as any,
+                    closureNote,
+                    relatedAppointmentId,
+                    shouldApplyFinancialEffects: false,
+                    shouldDeductMembershipCredits,
+                    isLegacyClubSettlement: false,
+                    legacyReferenceMonth,
+                    canCloseWithAdministrativeOrigin: false,
+                    shouldSettleZeroWithAudit: false,
+                    zeroCloseOrigin: zeroCloseOrigin as any,
+                    zeroCloseReason,
+                    zeroClosePin,
+                    creditItems: creditItems as any,
+                    chefClubInfo: checkoutBenefits ? { id: checkoutBenefits.subscriptionId } : null,
+                    shouldCollectDiscountAudit,
+                    discountAuditDraft,
+                    voucherId: appliedVoucher?.id || null,
+                    voucherCode: appliedVoucher?.voucher_code || null,
+                    voucherDiscount: appliedVoucher ? discountValue : 0,
+                    discountBearer: appliedVoucher?.discount_bearer || (discountType === 'barber_discount' ? 'barber' : 'split'),
+                    internalSettlementTitle,
+                    incomeCategory,
+                    terminalSnapshot: null,
+                    cashAudit: null,
+                };
+                const saved = await checkoutApplicationService.finish(baseOpenRequest, comandaRequestKeyRef.current);
+                const splitRes = await settleComandaSplit({
+                    tenantId: tenantId || '',
+                    comandaId: saved.comandaId,
+                    supabase: getSharedClient(),
+                    payments: parsedSplits,
+                    source: 'checkout_split',
+                    notes: closureNote || null,
+                    idempotencyKey: `${comandaRequestKeyRef.current}::split`,
+                });
+
+                if (splitRes.status === 'paid') {
+                    playCheckoutSuccessChime();
+                    triggerHapticFeedback([40, 60, 40]);
+                    setToast({ message: 'Comanda quitada com múltiplas formas de pagamento!', type: 'success' });
+                    navigate('/operation-success', {
+                        state: {
+                            operationType: 'comanda',
+                            comanda: {
+                                id: saved.comandaId,
+                                client: selectedClient?.name || '',
+                                clientPhone: selectedClient?.phone || undefined,
+                                total,
+                                paymentMethod: 'split',
+                                itemsCount: cart.length,
+                                status: 'paid',
+                            },
+                        },
+                        replace: true,
+                    });
+                } else {
+                    setToast({
+                        message: `Pagamento parcial registrado no Caixa! Saldo restante: ${formatBrlCurrency(splitRes.remaining)}.`,
+                        type: 'success',
+                    });
+                    setIsSplitMode(false);
+                    setSplitPayments([]);
+                    navigate(checkoutCopy.redirectPath, { replace: true });
+                }
+            } catch (err: any) {
+                console.error('Split settlement error:', err);
+                setToast({ message: err?.message ? `Erro: ${err.message}` : 'Erro ao liquidar parcelas.', type: 'error' });
+            } finally {
+                finishLockRef.current = false;
+                setLoading(false);
+            }
+            return;
+        }
+
+        // Frente 1.D + ADR-059: Bloqueio estrito de liquidação em dinheiro sobre o saldo restante
+        if (paymentMethod === 'cash' && paymentStatus === 'paid' && cashTendered < remainingToPay) {
             setToast({
-                message: `Valor em dinheiro insuficiente. Faltam ${formatBrlCurrency(total - cashTendered)}.`,
+                message: `Valor em dinheiro insuficiente. Faltam ${formatBrlCurrency(remainingToPay - cashTendered)}.`,
                 type: 'error',
             });
             finishLockRef.current = false;
@@ -1523,6 +1505,7 @@ const Checkout: React.FC = () => {
     };
 
     const handleRegisterComandaPayment = async () => {
+        if (registerPaymentLockRef.current) return;
         const amount = parseFloat(registerAmount);
         if (!Number.isFinite(amount) || amount <= 0) {
             setToast({ message: 'Informe um valor maior que zero.', type: 'error' });
@@ -1541,6 +1524,7 @@ const Checkout: React.FC = () => {
             return;
         }
 
+        registerPaymentLockRef.current = true;
         setIsRegisteringPayment(true);
         try {
             // F-10 / ADR-036: Snapshot contábil da maquininha em pagamentos parciais/antecipados
@@ -1589,6 +1573,7 @@ const Checkout: React.FC = () => {
             console.error('Save error details:', err);
             setToast({ message: err?.message ? `Erro: ${err.message}` : 'Não foi possível registrar o pagamento.', type: 'error' });
         } finally {
+            registerPaymentLockRef.current = false;
             setIsRegisteringPayment(false);
         }
     };
@@ -2255,64 +2240,79 @@ const Checkout: React.FC = () => {
 
                         {shouldShowPaymentMethod && (
                             <div className="mb-8 animate-fade-in">
-                                {/* Frente 1.D: Presets de Pagamento Expresso no Balcão */}
-                                <QuickPayPresets
-                                    onSelectPreset={handleSelectQuickPreset}
-                                    activeMethod={paymentMethod}
+                                {!isSplitMode && (
+                                    <>
+                                        {/* Frente 1.D: Presets de Pagamento Expresso no Balcão */}
+                                        <QuickPayPresets
+                                            onSelectPreset={handleSelectQuickPreset}
+                                            activeMethod={paymentMethod}
+                                            disabled={loading || cart.length === 0}
+                                        />
+
+                                        <label className="text-xs font-bold text-slate-500 uppercase mb-3 block">Forma de Pagamento</label>
+                                        <div className="grid grid-cols-2 gap-3">
+                                            {[
+                                                { id: 'credit', icon: 'credit_card', label: 'Crédito' },
+                                                { id: 'debit', icon: 'payments', label: 'Débito' },
+                                                { id: 'pix', icon: 'qr_code_2', label: 'Pix' },
+                                                { id: 'cash', icon: 'attach_money', label: 'Dinheiro' },
+                                                { id: 'other', icon: 'more_horiz', label: 'Outros' }
+                                            ].map(method => (
+                                                <button
+                                                    key={method.id}
+                                                    onClick={() => setPaymentMethod(method.id as any)}
+                                                    className={`p-3 rounded-xl border flex flex-col items-center gap-2 transition-all ${paymentMethod === method.id ? 'bg-primary text-night border-primary shadow-[0_10px_24px_rgba(217,154,43,0.22)]' : 'bg-slate-50 dark:bg-background-dark border-slate-200 dark:border-border-dark text-slate-500 hover:border-primary/50'}`}
+                                                >
+                                                    <span className="material-symbols-outlined">{method.icon}</span>
+                                                    <span className="text-xs font-bold">{method.label}</span>
+                                                </button>
+                                            ))}
+                                        </div>
+
+                                        {paymentMethod === 'other' && (
+                                            <div className="mt-3 animate-fade-in">
+                                                <input
+                                                    type="text"
+                                                    placeholder="Descreva a forma de pagamento..."
+                                                    value={paymentDescription}
+                                                    onChange={(e) => setPaymentDescription(e.target.value)}
+                                                    className="w-full bg-slate-50 dark:bg-background-dark border border-slate-200 dark:border-border-dark rounded-lg px-4 py-2.5 text-sm focus:ring-1 focus:ring-primary outline-none"
+                                                />
+                                            </div>
+                                        )}
+
+                                        {/* F-10 / ADR-036: Seletor Rápido de Maquininha e Snapshot de Taxas */}
+                                        {(paymentMethod === 'credit' || paymentMethod === 'debit') && (
+                                            <PaymentTerminalSelector
+                                                terminals={terminals}
+                                                selectedTerminalId={selectedTerminalId}
+                                                onSelectTerminal={setSelectedTerminalId}
+                                                method={paymentMethod}
+                                                amount={remainingToPay}
+                                            />
+                                        )}
+
+                                        {/* Frente 1.D: Calculadora Inteligente de Cédulas e Troco para Dinheiro */}
+                                        {paymentMethod === 'cash' && (
+                                            <QuickCashCalculator
+                                                total={remainingToPay}
+                                                tenderedAmount={cashTendered > 0 ? cashTendered : remainingToPay}
+                                                onTenderedChange={(val) => setCashTendered(val)}
+                                            />
+                                        )}
+                                    </>
+                                )}
+
+                                {/* ADR-059 D-2: Múltiplas Formas de Pagamento (Split Payment) */}
+                                <SplitPaymentPanel
+                                    enabled={tenantRules.allow_split_payment}
+                                    isSplitMode={isSplitMode}
+                                    onToggleSplitMode={setIsSplitMode}
+                                    remainingTotal={remainingToPay}
+                                    splits={splitPayments}
+                                    onChangeSplits={setSplitPayments}
                                     disabled={loading || cart.length === 0}
                                 />
-
-                                <label className="text-xs font-bold text-slate-500 uppercase mb-3 block">Forma de Pagamento</label>
-                                <div className="grid grid-cols-2 gap-3">
-                                    {[
-                                        { id: 'credit', icon: 'credit_card', label: 'Crédito' },
-                                        { id: 'debit', icon: 'payments', label: 'Débito' },
-                                        { id: 'pix', icon: 'qr_code_2', label: 'Pix' },
-                                        { id: 'cash', icon: 'attach_money', label: 'Dinheiro' },
-                                        { id: 'other', icon: 'more_horiz', label: 'Outros' }
-                                    ].map(method => (
-                                        <button
-                                            key={method.id}
-                                            onClick={() => setPaymentMethod(method.id as any)}
-                                            className={`p-3 rounded-xl border flex flex-col items-center gap-2 transition-all ${paymentMethod === method.id ? 'bg-primary text-night border-primary shadow-[0_10px_24px_rgba(217,154,43,0.22)]' : 'bg-slate-50 dark:bg-background-dark border-slate-200 dark:border-border-dark text-slate-500 hover:border-primary/50'}`}
-                                        >
-                                            <span className="material-symbols-outlined">{method.icon}</span>
-                                            <span className="text-xs font-bold">{method.label}</span>
-                                        </button>
-                                    ))}
-                                </div>
-
-                                {paymentMethod === 'other' && (
-                                    <div className="mt-3 animate-fade-in">
-                                        <input
-                                            type="text"
-                                            placeholder="Descreva a forma de pagamento..."
-                                            value={paymentDescription}
-                                            onChange={(e) => setPaymentDescription(e.target.value)}
-                                            className="w-full bg-slate-50 dark:bg-background-dark border border-slate-200 dark:border-border-dark rounded-lg px-4 py-2.5 text-sm focus:ring-1 focus:ring-primary outline-none"
-                                        />
-                                    </div>
-                                )}
-
-                                {/* F-10 / ADR-036: Seletor Rápido de Maquininha e Snapshot de Taxas */}
-                                {(paymentMethod === 'credit' || paymentMethod === 'debit') && (
-                                    <PaymentTerminalSelector
-                                        terminals={terminals}
-                                        selectedTerminalId={selectedTerminalId}
-                                        onSelectTerminal={setSelectedTerminalId}
-                                        method={paymentMethod}
-                                        amount={total}
-                                    />
-                                )}
-
-                                {/* Frente 1.D: Calculadora Inteligente de Cédulas e Troco para Dinheiro */}
-                                {paymentMethod === 'cash' && (
-                                    <QuickCashCalculator
-                                        total={total}
-                                        tenderedAmount={cashTendered > 0 ? cashTendered : total}
-                                        onTenderedChange={(val) => setCashTendered(val)}
-                                    />
-                                )}
                             </div>
                         )}
 

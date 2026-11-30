@@ -7,6 +7,8 @@ import { useTheme } from '../context/ThemeContext';
 import { useSearchParams } from 'react-router-dom';
 import { useBusinessInsights } from '../src/hooks/useBusinessInsights';
 import { useAuth } from '../context/AuthContext';
+import { useTenantOptional } from '../src/context/TenantContext';
+import { businessDateInTimeZone } from '../shared/dates/timezone';
 import { RevenueAreaChart, ExpenseChart, StaffPerformanceCard, ProductSalesChart, AppointmentTimeline } from '../components/charts';
 import MetricCard from '../components/ui/MetricCard';
 import { biService } from '../services/biService';
@@ -20,6 +22,8 @@ import { ScheduleHeatmap } from '../components/bi/ScheduleHeatmap';
 import { StaffProfitabilityTable } from '../components/bi/StaffProfitabilityTable';
 import { LiquidityWaterfallCard } from '../components/bi/LiquidityWaterfallCard';
 import { StrategicForecastCard } from '../components/bi/StrategicForecastCard';
+import { ServiceMatrixCard } from '../components/bi/ServiceMatrixCard';
+import { AiIntelligencePanel } from '../components/bi/AiIntelligencePanel';
 import { fetchBiCockpitData, type BiCockpitData, type BiPeriod } from '../src/modules/bi/biCockpitService';
 import {
     ScheduleHeatmapCell,
@@ -41,6 +45,8 @@ type ActiveBiTab = 'cockpit' | 'forecast' | 'executive' | 'staff' | 'heatmap' | 
 const BusinessIntelligence: React.FC = () => {
     const { theme } = useTheme();
     const { tenantId } = useAuth();
+    const tenantContext = useTenantOptional();
+    const unitName = tenantContext?.tenant?.name || 'sua unidade';
     const [searchParams] = useSearchParams();
 
     const initialPeriod = (searchParams.get('period') as any) || '30d';
@@ -206,7 +212,7 @@ const BusinessIntelligence: React.FC = () => {
                 });
                 setHeatmapCells(cells);
 
-                // 2. Produtividade por Barbeiro (Rubens, Heron, Lucas)
+                // 2. Produtividade real por profissional
                 const staffMap: Record<
                     string,
                     { name: string; appointments: number; revenue: number }
@@ -224,12 +230,18 @@ const BusinessIntelligence: React.FC = () => {
                     }
                 });
 
-                // Comissões teóricas (50% de média padrão na barbearia, salvo rateio customizado)
-                const staffList: StaffProductivityDetail[] = Object.entries(staffMap).map(
+                const staffRows = await staffRepository.list(tenantId).catch(() => []);
+                const commissionRateByStaff = new Map<string, number>();
+                staffRows.forEach((st: any) => {
+                    commissionRateByStaff.set(st.id, Number(st.commission_rate) || 0);
+                });
+
+                const staffProductivityList: StaffProductivityDetail[] = Object.entries(staffMap).map(
                     ([staffId, info]) => {
                         const totalGrossRevenue = info.revenue;
                         const avgTicket = info.appointments > 0 ? totalGrossRevenue / info.appointments : 0;
-                        const totalCommission = totalGrossRevenue * 0.5; // taxa base padrão
+                        const rate = (commissionRateByStaff.get(staffId) ?? 0) / 100;
+                        const totalCommission = totalGrossRevenue * rate;
                         const netShopMargin = totalGrossRevenue - totalCommission;
                         const netMarginPercent = totalGrossRevenue > 0 ? (netShopMargin / totalGrossRevenue) * 100 : 0;
 
@@ -245,10 +257,10 @@ const BusinessIntelligence: React.FC = () => {
                         };
                     }
                 );
-                setStaffDetails(staffList);
+                setStaffDetails(staffProductivityList);
 
                 // 3. Liquidez Real e Conciliação Bancária
-                const txData = await biService.fetchBiTransactions(tenantId, fromIso.split('T')[0]);
+                const txData = await biService.fetchBiTransactions(tenantId, businessDateInTimeZone(fromDate));
 
                 let totalGross = 0;
                 let bankingFees = 0;
@@ -268,12 +280,8 @@ const BusinessIntelligence: React.FC = () => {
                     }
                 });
 
-                // Se o faturamento em transactions for menor que nos agendamentos, usar a maior base real
-                const effectiveGross = Math.max(
-                    totalGross,
-                    staffList.reduce((acc, s) => acc + s.totalGrossRevenue, 0)
-                );
-                const totalCommissions = staffList.reduce((acc, s) => acc + s.totalCommission, 0);
+                const effectiveGross = totalGross;
+                const totalCommissions = staffProductivityList.reduce((acc, s) => acc + s.totalCommission, 0);
 
                 // Buscar contagem de transações conciliadas
                 const stmtTxs = await biService.fetchBankStatementStatuses(tenantId);
@@ -281,9 +289,8 @@ const BusinessIntelligence: React.FC = () => {
                 const reconciledCount = stmtTxs.filter((s) => s.status === 'reconciled').length;
                 const unreconciledCount = stmtTxs.filter((s) => s.status === 'pending').length;
 
-                // Estimar taxa de maquininha em ~2.5% do bruto caso ainda não haja taxa lançada
-                const effectiveBankingFees = bankingFees > 0 ? bankingFees : effectiveGross * 0.025;
-                const netOperatingCash = effectiveGross - totalCommissions - effectiveBankingFees;
+                const effectiveBankingFees = bankingFees;
+                const netOperatingCash = effectiveGross - totalCommissions - effectiveBankingFees - otherExpenses;
                 const netMarginPercent = effectiveGross > 0 ? (netOperatingCash / effectiveGross) * 100 : 0;
 
                 setLiquidity({
@@ -360,7 +367,7 @@ const BusinessIntelligence: React.FC = () => {
                             Painel de Decisão Estratégica
                         </h1>
                         <p className="mt-1 max-w-2xl text-xs sm:text-sm text-ink-soft">
-                            DRE gerencial de liquidez, produtividade dos barbeiros e mapas de calor de ociosidade da grade da Sanchez Barber.
+                            DRE gerencial de liquidez, produtividade da equipe e mapas de calor de ociosidade da grade da {unitName}.
                         </p>
                     </div>
 
@@ -411,6 +418,18 @@ const BusinessIntelligence: React.FC = () => {
             {/* ABA 0: Cockpit Executivo Atelier Tech (Visão Geral) */}
             {activeTab === 'cockpit' && (
                 <div className="space-y-6">
+                    <AiIntelligencePanel
+                        unitName={unitName}
+                        biContext={{
+                            revenue: data.financial.revenue,
+                            avgTicket: data.financial.avgTicket,
+                            profitMargin: data.financial.profitMargin,
+                            inactiveClients60Days: data.clients.inactiveClients60Days,
+                            retentionRate: data.clients.retentionRate,
+                            topServices: data.analytics.topServices.slice(0, 6),
+                            staffCount: staffList.length,
+                        }}
+                    />
                     {cockpitData ? (
                         <BiExecutiveCockpit data={cockpitData} loading={cockpitLoading} />
                     ) : (
@@ -477,7 +496,7 @@ const BusinessIntelligence: React.FC = () => {
                 </div>
             )}
 
-            {/* ABA 2: Produtividade dos Barbeiros (Rubens, Heron, Lucas) */}
+            {/* ABA 2: Produtividade da Equipe */}
             {activeTab === 'staff' && (
                 <div className="space-y-6">
                     <StaffProfitabilityTable staffDetails={staffDetails} />
@@ -495,14 +514,19 @@ const BusinessIntelligence: React.FC = () => {
             {activeTab === 'legacy_charts' && (
                 <div className="space-y-6">
                     {/* Charts Row */}
-                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                        <div className="lg:col-span-2 bg-card p-6 rounded-xl border border-line shadow-sm">
-                            <div className="flex justify-between items-center mb-6">
-                                <h3 className="text-base font-bold text-ink flex items-center gap-2">
-                                    <span className="material-symbols-outlined text-gold-deep text-base bg-gold-soft p-1.5 rounded-lg">show_chart</span>
-                                    Evolução do Faturamento
-                                </h3>
-                                <span className="text-[10px] font-bold text-ink-soft uppercase">Últimos Meses</span>
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                        <div className="bg-card p-6 rounded-xl border border-line shadow-sm space-y-4">
+                            <div className="flex justify-between items-start gap-3">
+                                <div>
+                                    <h3 className="text-base font-bold text-ink flex items-center gap-2">
+                                        <span className="material-symbols-outlined text-primary-dark dark:text-primary text-base bg-gold-soft p-1.5 rounded-lg">show_chart</span>
+                                        Evolução do Faturamento (Últimos 6 Meses)
+                                    </h3>
+                                    <p className="text-xs text-ink-soft mt-1">
+                                        Compara entradas reais vs despesas mês a mês no fuso de Brasília, sem somar anos diferentes.
+                                    </p>
+                                </div>
+                                <span className="text-[10px] font-bold text-ink-soft uppercase shrink-0">Receita × Despesa</span>
                             </div>
                             <div className="h-[280px] w-full min-w-0">
                                 <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
@@ -510,7 +534,10 @@ const BusinessIntelligence: React.FC = () => {
                                         <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E8DFC9" />
                                         <XAxis dataKey="month" stroke="#6B6252" fontSize={11} tickLine={false} />
                                         <YAxis stroke="#6B6252" fontSize={11} tickLine={false} tickFormatter={(v) => `R$${v}`} />
-                                        <Tooltip contentStyle={tooltipStyle} />
+                                        <Tooltip
+                                            formatter={(value: number | string) => formatCurrency(Number(value) || 0)}
+                                            contentStyle={tooltipStyle}
+                                        />
                                         <Bar dataKey="income" name="Receita" fill="#D99A2B" radius={[4, 4, 0, 0]} />
                                         <Bar dataKey="expense" name="Despesa" fill="#C92A2A" radius={[4, 4, 0, 0]} />
                                     </BarChart>
@@ -518,30 +545,8 @@ const BusinessIntelligence: React.FC = () => {
                             </div>
                         </div>
 
-                        {/* Top Serviços */}
-                        <div className="bg-card p-6 rounded-xl border border-line shadow-sm">
-                            <h3 className="text-base font-bold text-ink flex items-center gap-2 mb-4">
-                                <span className="material-symbols-outlined text-gold-deep text-base bg-gold-soft p-1.5 rounded-lg">content_cut</span>
-                                Serviços Mais Vendidos
-                            </h3>
-                            {data.analytics.topServices.length > 0 ? (
-                                <div className="space-y-3">
-                                    {data.analytics.topServices.slice(0, 5).map((srv, idx) => (
-                                        <div key={idx} className="flex items-center justify-between p-2 rounded-lg bg-gold-pale/40">
-                                            <div>
-                                                <p className="text-xs font-bold text-ink">{srv.name}</p>
-                                                <p className="text-[10px] text-ink-soft">{srv.count} realizados</p>
-                                            </div>
-                                            <span className="text-xs font-bold text-[#178A50]">
-                                                {formatCurrency(srv.revenue)}
-                                            </span>
-                                        </div>
-                                    ))}
-                                </div>
-                            ) : (
-                                <p className="text-xs text-ink-soft">Sem dados de serviços.</p>
-                            )}
-                        </div>
+                        {/* Matriz Estratégica 2×2 de Serviços (ADR-057) */}
+                        <ServiceMatrixCard services={data.analytics.topServices} />
                     </div>
                 </div>
             )}
