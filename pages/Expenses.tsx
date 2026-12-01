@@ -6,6 +6,11 @@ import { transactionRepository } from '../domain/transaction';
 import { useAuth } from '../context/AuthContext';
 import AccountsPayableWidget from '../components/AccountsPayableWidget';
 import { getTodayDateKey } from '../src/utils/dateTimezone';
+import {
+    ExpenseScopeFilter,
+    isPersonalExpenseCategory,
+    matchesExpenseScopeFilter,
+} from '../domain/expenses/expensesAnalytics';
 
 interface Expense {
     id: string;
@@ -36,6 +41,7 @@ const Expenses: React.FC = () => {
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [searchTerm, setSearchTerm] = useState('');
     const [filterStatus, setFilterStatus] = useState<'all' | 'paid' | 'pending'>('all');
+    const [scopeFilter, setScopeFilter] = useState<ExpenseScopeFilter>('all');
     const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
     const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' | 'info' } | null>(null);
 
@@ -150,11 +156,40 @@ const Expenses: React.FC = () => {
         }
     };
 
+    const handleCreateExpenseFromReconciliation = async (input: {
+        description: string;
+        amount: number;
+        date: string;
+        category: string;
+    }) => {
+        if (!tenantId) {
+            throw new Error('Sessão inválida para lançar despesa.');
+        }
+        const dateIso = input.date.includes('T')
+            ? input.date
+            : new Date(`${input.date.slice(0, 10)}T12:00:00Z`).toISOString();
+        const created = await transactionRepository.create(
+            {
+                description: input.description,
+                category: input.category,
+                amount: input.amount,
+                date: dateIso,
+                status: 'paid',
+                type: 'expense',
+                payment_method: 'Transferência',
+            },
+            tenantId
+        );
+        fetchExpenses();
+        return created as { id?: string } | undefined;
+    };
+
     const filteredExpenses = expenses.filter(exp => {
         const matchesSearch = exp.description.toLowerCase().includes(searchTerm.toLowerCase()) ||
             exp.category.toLowerCase().includes(searchTerm.toLowerCase());
         const matchesStatus = filterStatus === 'all' || exp.status === filterStatus;
-        return matchesSearch && matchesStatus;
+        const matchesScope = matchesExpenseScopeFilter(exp.category, scopeFilter);
+        return matchesSearch && matchesStatus && matchesScope;
     });
 
     return (
@@ -183,8 +218,37 @@ const Expenses: React.FC = () => {
                 </div>
             </div>
 
+            {/* Filtro rápido de Escopo: Todas | Barbearia (Operacional) | Pessoal */}
+            <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mr-1">
+                    Visão:
+                </span>
+                {([
+                    { key: 'all', label: 'Todas' },
+                    { key: 'operational', label: 'Barbearia (Operacional)' },
+                    { key: 'personal', label: 'Pessoal' },
+                ] as const).map((item) => (
+                    <button
+                        key={item.key}
+                        type="button"
+                        onClick={() => setScopeFilter(item.key)}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                            scopeFilter === item.key
+                                ? 'bg-primary text-night shadow-sm'
+                                : 'bg-white dark:bg-card-dark border border-slate-200 dark:border-border-dark text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-white/5'
+                        }`}
+                    >
+                        {item.label}
+                    </button>
+                ))}
+            </div>
+
             {/* Módulo Principal: Contas a Pagar com Competências e Recorrências */}
-            <AccountsPayableWidget />
+            <AccountsPayableWidget
+                scopeFilter={scopeFilter}
+                onCreateExpenseTransaction={handleCreateExpenseFromReconciliation}
+                onReconciled={fetchExpenses}
+            />
 
             {/* Seção Secundária: Histórico Consolidado do Livro-Caixa */}
             <div className="bg-white dark:bg-card-dark rounded-xl border border-slate-200 dark:border-border-dark overflow-hidden shadow-sm mt-6">
@@ -253,9 +317,16 @@ const Expenses: React.FC = () => {
                                         <p className="text-xs font-bold text-slate-900 dark:text-white">{expense.description}</p>
                                     </td>
                                     <td className="px-5 py-3">
-                                        <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-white/10 text-slate-600 dark:text-slate-300 text-[11px] font-semibold">
-                                            {expense.category}
-                                        </span>
+                                        <div className="flex items-center gap-1.5 flex-wrap">
+                                            <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-white/10 text-slate-600 dark:text-slate-300 text-[11px] font-semibold">
+                                                {expense.category}
+                                            </span>
+                                            {isPersonalExpenseCategory(expense.category) && (
+                                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200/80 dark:bg-white/10 text-slate-600 dark:text-slate-300">
+                                                    Pessoal
+                                                </span>
+                                            )}
+                                        </div>
                                     </td>
                                     <td className="px-5 py-3 text-xs text-slate-600 dark:text-slate-400">
                                         {new Date(expense.date).toLocaleDateString('pt-BR')}
