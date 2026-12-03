@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
-    BarChart, Bar, PieChart, Pie, Cell,
+    BarChart, Bar, PieChart, Pie, Cell, Legend,
     XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer
 } from 'recharts';
 import { useTheme } from '../context/ThemeContext';
@@ -25,6 +25,11 @@ import { StrategicForecastCard } from '../components/bi/StrategicForecastCard';
 import { ServiceMatrixCard } from '../components/bi/ServiceMatrixCard';
 import { AiIntelligencePanel } from '../components/bi/AiIntelligencePanel';
 import { fetchBiCockpitData, type BiCockpitData, type BiPeriod } from '../src/modules/bi/biCockpitService';
+import {
+    filterProductiveStaff,
+    isPaidCashTransaction,
+    isPersonalCategory,
+} from '../src/modules/bi/biAnalyticsHelpers';
 import {
     ScheduleHeatmapCell,
     StaffProductivityDetail,
@@ -143,11 +148,10 @@ const BusinessIntelligence: React.FC = () => {
                 const futureHorizonIso = new Date(now.getTime() + 45 * 24 * 60 * 60 * 1000).toISOString();
                 const appointments = await biService.fetchBiAppointments(tenantId, fromIso, futureHorizonIso);
 
-                // Lista de profissionais para projeção via Repository
+                // Lista de profissionais produtivos (bancada) para projeção via Repository
                 const staffMembers = await staffRepository.list(tenantId);
-                if (staffMembers && staffMembers.length > 0) {
-                    setStaffList(staffMembers.map((s) => ({ id: s.id, name: s.name })));
-                }
+                const productiveStaff = filterProductiveStaff(staffMembers || []);
+                setStaffList(productiveStaff.map((s) => ({ id: s.id, name: s.name })));
 
                 // Calcular média diária histórica real recente para o modelo de previsão
                 const pastAppts = appointments.filter((a: any) => {
@@ -267,10 +271,12 @@ const BusinessIntelligence: React.FC = () => {
                 let otherExpenses = 0;
 
                 txData.forEach((t: any) => {
+                    if (!isPaidCashTransaction(t)) return;
                     const amt = Math.abs(Number(t.amount) || 0);
                     if (t.type === 'income') {
                         totalGross += amt;
                     } else if (t.type === 'expense') {
+                        if (isPersonalCategory(t.category)) return;
                         const cat = (t.category || '').toLowerCase();
                         if (cat.includes('taxa') || cat.includes('tarifa') || cat.includes('banco') || cat.includes('cartao')) {
                             bankingFees += amt;
@@ -323,6 +329,7 @@ const BusinessIntelligence: React.FC = () => {
                     if (expenses && expenses.length > 0) {
                         const categoryTotals: Record<string, number> = {};
                         expenses.forEach((e: any) => {
+                            if (!isPaidCashTransaction(e) || isPersonalCategory(e.category)) return;
                             const cat = e.category || 'Outros';
                             categoryTotals[cat] = (categoryTotals[cat] || 0) + Math.abs(e.amount || 0);
                         });
@@ -533,11 +540,20 @@ const BusinessIntelligence: React.FC = () => {
                                     <BarChart data={data.analytics.revenueEvolution}>
                                         <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E8DFC9" />
                                         <XAxis dataKey="month" stroke="#6B6252" fontSize={11} tickLine={false} />
-                                        <YAxis stroke="#6B6252" fontSize={11} tickLine={false} tickFormatter={(v) => `R$${v}`} />
+                                        <YAxis
+                                            stroke="#6B6252"
+                                            fontSize={11}
+                                            tickLine={false}
+                                            tickFormatter={(v) => {
+                                                const n = Number(v) || 0;
+                                                return n >= 1000 ? `R$${(n / 1000).toFixed(0)}k` : `R$${n}`;
+                                            }}
+                                        />
                                         <Tooltip
                                             formatter={(value: number | string) => formatCurrency(Number(value) || 0)}
                                             contentStyle={tooltipStyle}
                                         />
+                                        <Legend wrapperStyle={{ fontSize: '12px', paddingTop: '8px' }} />
                                         <Bar dataKey="income" name="Receita" fill="#D99A2B" radius={[4, 4, 0, 0]} />
                                         <Bar dataKey="expense" name="Despesa" fill="#C92A2A" radius={[4, 4, 0, 0]} />
                                     </BarChart>

@@ -376,7 +376,8 @@ BEGIN
       'duration', s.duration,
       'active', s.active,
       'category', s.category,
-      'description', s.description
+      'description', s.description,
+      'image_url', s.image_url
     ) ORDER BY s.name ASC
   ), '[]'::jsonb) INTO v_services
     FROM public.services s
