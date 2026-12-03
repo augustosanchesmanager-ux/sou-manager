@@ -20,6 +20,7 @@ import {
 import { formatCurrency } from '../../shared/format/currency';
 import { useAuth } from '../../context/AuthContext';
 import type { BiCockpitData } from '../../src/modules/bi/biCockpitService';
+import { TopSellingItemsGrid } from './TopSellingItemsGrid';
 import {
   TrendingUp,
   TrendingDown,
@@ -97,7 +98,7 @@ export const BiExecutiveCockpit: React.FC<BiExecutiveCockpitProps> = ({ data, lo
     );
   }
 
-  const { metrics, timeline, composition, goals, radar } = data;
+  const { metrics, timeline, composition, compositionNote, goals, radar } = data;
 
   return (
     <div className="space-y-6">
@@ -120,6 +121,24 @@ export const BiExecutiveCockpit: React.FC<BiExecutiveCockpitProps> = ({ data, lo
               {metrics.netProfitMargin}%
             </span>
           </div>
+          {(metrics.personalExpenses > 0 || metrics.pendingIncome > 0 || metrics.pendingExpenses > 0) && (
+            <div className="mt-2 space-y-0.5 text-[10px] text-stone-400">
+              {metrics.personalExpenses > 0 && (
+                <div className="flex items-center justify-between">
+                  <span>Retiradas / Pessoal (fora op.):</span>
+                  <span className="text-stone-300 font-medium">{formatCurrency(metrics.personalExpenses)}</span>
+                </div>
+              )}
+              {(metrics.pendingIncome > 0 || metrics.pendingExpenses > 0) && (
+                <div className="flex items-center justify-between">
+                  <span>Pendências em aberto:</span>
+                  <span className="text-amber-400/90 font-medium">
+                    +{formatCurrency(metrics.pendingIncome)} / -{formatCurrency(metrics.pendingExpenses)}
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Card 2: Ticket Médio */}
@@ -180,7 +199,7 @@ export const BiExecutiveCockpit: React.FC<BiExecutiveCockpitProps> = ({ data, lo
           <div className="flex items-center justify-between mt-3 pt-2.5 border-t border-zinc-800/60 text-xs">
             <span className="text-stone-400">Despesas & Repasses:</span>
             <span className="font-bold text-red-400">
-              -{formatCurrency(metrics.totalExpenses + metrics.grossRevenue - metrics.netRevenue)}
+              -{formatCurrency(metrics.totalExpenses)}
             </span>
           </div>
         </div>
@@ -231,9 +250,9 @@ export const BiExecutiveCockpit: React.FC<BiExecutiveCockpitProps> = ({ data, lo
                   </linearGradient>
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#27272a" />
-                <XAxis dataKey="label" stroke="#71717a" fontSize={11} tickLine={false} />
+                <XAxis dataKey="label" stroke="#a1a1aa" fontSize={11} tickLine={false} />
                 <YAxis
-                  stroke="#71717a"
+                  stroke="#a1a1aa"
                   fontSize={11}
                   tickLine={false}
                   tickFormatter={(val) => `R$${val >= 1000 ? `${(val / 1000).toFixed(0)}k` : val}`}
@@ -327,6 +346,11 @@ export const BiExecutiveCockpit: React.FC<BiExecutiveCockpitProps> = ({ data, lo
                 </div>
               </div>
             ))}
+            {compositionNote && (
+              <p className="text-[10px] text-stone-400 pt-1.5 border-t border-zinc-800/60 leading-snug">
+                {compositionNote}
+              </p>
+            )}
           </div>
         </div>
       </div>
@@ -342,7 +366,7 @@ export const BiExecutiveCockpit: React.FC<BiExecutiveCockpitProps> = ({ data, lo
                 Metas Mensais — {unitName}
               </h3>
               <p className="text-xs text-stone-400 mt-0.5">
-                Atingimento real e projeção de fechamento (*run-rate*) com base na cadência atual.
+                Atingimento real no mês corrente e projeção de fechamento (run-rate) com base na cadência atual.
               </p>
             </div>
           </div>
@@ -391,7 +415,7 @@ export const BiExecutiveCockpit: React.FC<BiExecutiveCockpitProps> = ({ data, lo
                 <div className="flex items-center justify-between text-[11px] text-stone-400 pt-0.5">
                   <span className="flex items-center gap-1">
                     <Clock size={12} className="text-[#B88A44]" />
-                    Projeção de fechamento:
+                    {goal.isMonthInProgress === false ? 'Fechamento do mês:' : 'Projeção de fechamento:'}
                   </span>
                   <span className="font-semibold text-stone-300">
                     {goal.unit === 'currency'
@@ -422,8 +446,17 @@ export const BiExecutiveCockpit: React.FC<BiExecutiveCockpitProps> = ({ data, lo
             <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
               <RadarChart data={radar.points} margin={{ top: 10, right: 20, left: 20, bottom: 10 }}>
                 <PolarGrid stroke="#27272a" />
-                <PolarAngleAxis dataKey="subject" stroke="#a1a1aa" fontSize={11} />
-                <PolarRadiusAxis stroke="#3f3f46" fontSize={9} angle={30} domain={[0, 100]} />
+                <PolarAngleAxis dataKey="subject" stroke="#d4d4d8" fontSize={11} />
+                <PolarRadiusAxis stroke="#71717a" fontSize={10} angle={30} domain={[0, 100]} />
+                <Tooltip
+                  contentStyle={{
+                    backgroundColor: '#18181b',
+                    borderColor: '#3f3f46',
+                    borderRadius: '10px',
+                    fontSize: '12px',
+                    color: '#f4f4f5',
+                  }}
+                />
                 {radar.staffProfiles.map((staff) => (
                   <Radar
                     key={staff.id}
@@ -447,6 +480,9 @@ export const BiExecutiveCockpit: React.FC<BiExecutiveCockpitProps> = ({ data, lo
           </div>
         </div>
       </div>
+
+      {/* 4. RANKINGS VISUAIS: TOP SERVIÇOS E TOP PRODUTOS MAIS VENDIDOS (COMANDAS PAGAS) */}
+      <TopSellingItemsGrid paidComandaItems={data.paidComandaItems || []} />
     </div>
   );
 };

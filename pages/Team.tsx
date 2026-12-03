@@ -734,11 +734,11 @@ const Team: React.FC = () => {
                 <div className="flex flex-wrap items-center gap-2.5">
                     <button
                         type="button"
-                        onClick={() => setShowGoalTemplatesModal(true)}
+                        onClick={() => navigate('/goals?tab=team')}
                         className="flex items-center gap-2 px-4 py-2.5 bg-white dark:bg-[#141210] border border-slate-200 dark:border-[#2D2A26] text-slate-800 dark:text-[#F5F5F0] rounded-xl text-sm font-bold hover:border-[#B88A44] transition-all"
                     >
                         <span className="material-symbols-outlined text-lg text-[#B88A44]">emoji_events</span>
-                        Metas de Produtos
+                        Gerenciar Metas
                     </button>
                     <button onClick={openNewModal}
                         className="flex items-center gap-2 px-5 py-2.5 bg-primary text-night rounded-xl text-sm font-bold hover:bg-primary-dark shadow-lg shadow-primary/20 transition-all">

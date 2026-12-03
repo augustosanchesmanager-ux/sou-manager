@@ -1,15 +1,22 @@
 import React, { useMemo } from 'react';
-import type { PaymentTerminalWithRates } from '../../domain/paymentTerminal/types';
-import { calculateTerminalFee, findMatchingRate } from '../../domain/paymentTerminal/calculateFee';
+import type { PaymentTerminalWithRates, TerminalRateMethod } from '../../domain/paymentTerminal/types';
+import { computePaymentFeeSnapshot, resolvePaymentTerms } from '../../domain/paymentTerminal/paymentTerms';
+
+export type CheckoutTerminalMethod = 'credit' | 'debit' | 'credit_installment' | 'pix' | 'payment_link';
 
 interface PaymentTerminalSelectorProps {
   terminals: PaymentTerminalWithRates[];
   selectedTerminalId: string | null;
   onSelectTerminal: (terminalId: string | null) => void;
-  method: 'credit' | 'debit';
+  method: CheckoutTerminalMethod;
   amount: number;
   className?: string;
 }
+
+const toRateMethod = (method: CheckoutTerminalMethod): TerminalRateMethod => {
+  if (method === 'credit') return 'credit_sight';
+  return method;
+};
 
 export const PaymentTerminalSelector: React.FC<PaymentTerminalSelectorProps> = ({
   terminals,
@@ -24,20 +31,16 @@ export const PaymentTerminalSelector: React.FC<PaymentTerminalSelectorProps> = (
     return null;
   }
 
-  const rateMethod = method === 'debit' ? 'debit' : 'credit_sight';
+  const rateMethod = toRateMethod(method);
 
   const selectedTerminal = useMemo(() => {
     return terminals.find((t) => t.id === selectedTerminalId) || null;
   }, [terminals, selectedTerminalId]);
 
-  const feeCalculation = useMemo(() => {
+  const feeSnapshot = useMemo(() => {
     if (!selectedTerminal) return null;
-    const rate = findMatchingRate(selectedTerminal.rates, rateMethod);
-    return calculateTerminalFee({
-      amount,
-      rate,
-      paymentDate: new Date(),
-    });
+    const terms = resolvePaymentTerms(selectedTerminal, rateMethod);
+    return computePaymentFeeSnapshot(amount, terms, new Date());
   }, [selectedTerminal, rateMethod, amount]);
 
   return (
@@ -64,7 +67,7 @@ export const PaymentTerminalSelector: React.FC<PaymentTerminalSelectorProps> = (
       <div className="flex flex-wrap gap-2">
         {terminals.map((terminal) => {
           const isSelected = selectedTerminalId === terminal.id;
-          const terminalRate = findMatchingRate(terminal.rates, rateMethod);
+          const terms = resolvePaymentTerms(terminal, rateMethod);
 
           return (
             <button
@@ -82,7 +85,7 @@ export const PaymentTerminalSelector: React.FC<PaymentTerminalSelectorProps> = (
                 <span
                   className={`text-[9px] font-black px-1.5 py-0.5 rounded uppercase tracking-wider ${
                     isSelected
-                      ? 'bg-white/20 text-white'
+                      ? 'bg-black/15 text-night'
                       : 'bg-slate-100 dark:bg-white/10 text-slate-500 dark:text-slate-400'
                   }`}
                 >
@@ -90,39 +93,34 @@ export const PaymentTerminalSelector: React.FC<PaymentTerminalSelectorProps> = (
                 </span>
               </div>
 
-              {terminalRate && (
-                <div
-                  className={`text-[10px] font-medium ${
-                    isSelected ? 'text-white/80' : 'text-slate-500 dark:text-slate-400'
-                  }`}
-                >
-                  Taxa {terminalRate.rate_percentage}% (D+{terminalRate.settlement_days})
-                </div>
-              )}
+              <div
+                className={`text-[10px] font-medium ${
+                  isSelected ? 'text-night/80' : 'text-slate-500 dark:text-slate-400'
+                }`}
+              >
+                Taxa {terms.feePercent}% (D+{terms.settlementDays})
+              </div>
             </button>
           );
         })}
       </div>
 
       {/* Snapshot informativo de cálculo de taxas e líquido previsto */}
-      {selectedTerminal && feeCalculation && feeCalculation.feeAmount > 0 && (
-        <div className="mt-3 pt-2.5 border-t border-slate-200/60 dark:border-white/5 flex items-center justify-between text-xs">
+      {selectedTerminal && feeSnapshot && (
+        <div className="mt-3 pt-2.5 border-t border-slate-200/60 dark:border-white/5 flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="text-slate-500 dark:text-slate-400">
-            <span>Taxa estimada: </span>
-            <span className="font-bold text-rose-500">
-              -{feeCalculation.feeAmount.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })} ({feeCalculation.feePercentage}%)
+            <span>Taxa ({feeSnapshot.feePercent}% · D+{feeSnapshot.settlementDays}): </span>
+            <span className={`font-bold ${feeSnapshot.feeAmount > 0 ? 'text-rose-500' : 'text-slate-600 dark:text-slate-300'}`}>
+              {feeSnapshot.feeAmount > 0
+                ? `-${feeSnapshot.feeAmount.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}`
+                : 'R$ 0,00'}
             </span>
           </div>
           <div className="text-right">
             <span className="text-slate-500 dark:text-slate-400">Líquido previsto: </span>
             <span className="font-bold text-emerald-600 dark:text-emerald-400">
-              {feeCalculation.netAmount.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+              {feeSnapshot.netAmount.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
             </span>
-            {feeCalculation.estimatedSettlementDate && (
-              <span className="text-[10px] text-slate-400 ml-1">
-                (D+{feeCalculation.settlementDays})
-              </span>
-            )}
           </div>
         </div>
       )}
