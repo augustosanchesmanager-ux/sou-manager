@@ -8,6 +8,7 @@ import {
   Award,
   RefreshCw,
   AlertTriangle,
+  Scale,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTenantOptional } from '../src/context/TenantContext';
@@ -55,11 +56,25 @@ import {
   type FinancialSubTab,
 } from '../components/reports/ReportsFinancialTab';
 import { ReportsChefClubTab } from '../components/reports/ReportsChefClubTab';
+import { ReportsExternalComparisonTab } from '../components/reports/ReportsExternalComparisonTab';
 import MetricCard from '../components/ui/MetricCard';
 
-export type ReportsTabKey = 'sales' | 'appointments' | 'products' | 'financial' | 'chefclub';
+export type ReportsTabKey =
+  | 'sales'
+  | 'appointments'
+  | 'products'
+  | 'financial'
+  | 'chefclub'
+  | 'comparison';
 
-const VALID_TABS: ReportsTabKey[] = ['sales', 'appointments', 'products', 'financial', 'chefclub'];
+const VALID_TABS: ReportsTabKey[] = [
+  'sales',
+  'appointments',
+  'products',
+  'financial',
+  'chefclub',
+  'comparison',
+];
 
 const formatLocalYMD = (date: Date): string => {
   const y = date.getFullYear();
@@ -470,6 +485,7 @@ const Reports: React.FC = () => {
     { key: 'products', label: 'Produtos & Estoque', icon: <Package className="w-4 h-4" /> },
     { key: 'financial', label: 'Financeiro & Comissões', icon: <Wallet className="w-4 h-4" /> },
     { key: 'chefclub', label: 'Clube dos Chefes', icon: <Award className="w-4 h-4" /> },
+    { key: 'comparison', label: 'Conferência Externa', icon: <Scale className="w-4 h-4" /> },
   ];
 
   const totalRevenue = useMemo(() => paidComandas.reduce((s, c) => s + Number(c.appliedTotal || 0), 0), [paidComandas]);
@@ -680,6 +696,22 @@ const Reports: React.FC = () => {
 
         {activeTab === 'chefclub' && (
           <ReportsChefClubTab stats={chefClubStats} loading={loading} />
+        )}
+
+        {activeTab === 'comparison' && (
+          <ReportsExternalComparisonTab
+            allocatedItems={allocatedItems}
+            appointments={appointments}
+            availableBarbers={availableBarbersForCommissions}
+            selectedBarberId={selectedBarberId}
+            onSelectBarberId={setSelectedBarberId}
+            dateFrom={dateFrom}
+            dateTo={dateTo}
+            periodLabel={periodLabel}
+            tenantName={tenantName}
+            onChangeDateRange={setDateRange}
+            loading={loading}
+          />
         )}
       </div>
     </div>
