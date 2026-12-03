@@ -1,5 +1,6 @@
-import React, { Suspense, lazy } from 'react';
+import React, { Suspense } from 'react';
 import { HashRouter, Navigate, Outlet, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { lazyWithRetry as lazy } from './src/lib/routing/lazyWithRetry';
 import { AuthProvider, isManagerAccessRole, useAuth } from './context/AuthContext';
 import { LoadingProvider } from './context/LoadingContext';
 import { ThemeProvider } from './context/ThemeContext';
@@ -404,7 +405,7 @@ const App: React.FC = () => {
                   AMBIENTE DEMO LOCAL — dados fictícios armazenados apenas neste navegador
                 </div>
               )}
-              <HashRouter>
+              <HashRouter useTransitions={false}>
                 <PasswordRecoveryRedirect />
                 <AppRoutes />
               </HashRouter>
