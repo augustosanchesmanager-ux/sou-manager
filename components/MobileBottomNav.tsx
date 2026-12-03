@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { getBusinessLabels } from '../src/lib/apps/businessLabels';
 import { isAppModuleEnabled } from '../src/lib/apps/modules';
+import { getMobileBottomNavConfig, type BottomNavItemConfig } from '../src/lib/navigation/mobileBottomNav';
 import type { AppModuleSlug } from '../domain/shared/app';
 
 type QuickActionRole = 'all' | 'manager' | 'operational';
@@ -17,14 +18,14 @@ interface QuickActionItem {
   hideFromEsteticaNav?: boolean;
 }
 
-interface NavItem {
-  key: string;
-  label: string;
-  icon: string;
-  path?: string;
-  onClick?: () => void;
-  module?: AppModuleSlug;
-}
+const GRID_COLS_CLASS: Record<number, string> = {
+  1: 'grid-cols-1',
+  2: 'grid-cols-2',
+  3: 'grid-cols-3',
+  4: 'grid-cols-4',
+  5: 'grid-cols-5',
+  6: 'grid-cols-6',
+};
 
 interface MobileBottomNavProps {
   onOpenMenu?: () => void;
@@ -87,16 +88,15 @@ const MobileBottomNav: React.FC<MobileBottomNavProps> = ({ onOpenMenu }) => {
     return moduleActions.filter((item) => item.role !== 'manager');
   }, [appSlug, isEsteticaApp, isManager, isOperational, labels.client, labels.order, labels.professional, labels.service]);
 
-  const navItems = useMemo<NavItem[]>(() => {
-    const items: NavItem[] = [
-      { key: 'home', label: 'Início', icon: 'home', path: '/dashboard', module: 'dashboard' },
-      { key: 'agenda', label: 'Agenda', icon: 'calendar_month', path: '/schedule', module: 'schedule' },
-      { key: 'orders', label: labels.orderPlural, icon: 'receipt_long', path: '/comandas', module: 'comandas' },
-      { key: 'menu', label: 'Menu', icon: 'menu', onClick: onOpenMenu },
-    ];
-
-    return items;
-  }, [labels.orderPlural, onOpenMenu]);
+  const navConfig = useMemo(
+    () =>
+      getMobileBottomNavConfig({
+        accessRole,
+        canAccessSuperAdmin,
+        appSlug,
+      }),
+    [accessRole, canAccessSuperAdmin, appSlug]
+  );
 
   const isActive = (path?: string): boolean => {
     if (!path) return false;
@@ -109,11 +109,47 @@ const MobileBottomNav: React.FC<MobileBottomNavProps> = ({ onOpenMenu }) => {
     navigate(path, state ? { state } : undefined);
   };
 
+  const handleItemClick = (item: BottomNavItemConfig) => {
+    if (item.isMenu) {
+      setIsQuickMenuOpen(false);
+      onOpenMenu?.();
+      return;
+    }
+    if (item.path) {
+      handleNavigate(item.path);
+    }
+  };
+
   if (!shouldRender) return null;
+
+  const gridColsClass = GRID_COLS_CLASS[navConfig.totalSlots] || 'grid-cols-5';
+
+  const renderNavButton = (item: BottomNavItemConfig) => {
+    const active = isActive(item.path);
+    return (
+      <button
+        key={item.key}
+        type="button"
+        onClick={() => handleItemClick(item)}
+        aria-label={item.label}
+        aria-current={active ? 'page' : undefined}
+        className={`mx-auto flex flex-col items-center justify-center h-11 w-full min-w-0 px-0.5 transition-colors cursor-pointer rounded-2xl ${
+          active
+            ? 'bg-gold-soft text-primary-dark shadow-smg-glow'
+            : 'text-ink-soft hover:bg-gold-pale hover:text-ink'
+        }`}
+      >
+        <span className="material-symbols-outlined text-[18px] leading-none">{item.icon}</span>
+        <span className="text-[9px] font-semibold leading-none tracking-tight mt-0.5 truncate max-w-full">
+          {item.label}
+        </span>
+      </button>
+    );
+  };
 
   return (
     <>
-      {isQuickMenuOpen && (
+      {navConfig.hasQuickAdd && isQuickMenuOpen && (
         <div className="lg:hidden fixed inset-0 z-40 bg-night/40 backdrop-blur-sm" onClick={() => setIsQuickMenuOpen(false)}>
           <div className="absolute bottom-24 inset-x-4 rounded-2xl border border-line bg-card p-3 shadow-smg-shell" onClick={(e) => e.stopPropagation()}>
             <p className="px-2 py-1 text-[10px] font-black uppercase text-primary-dark">Ações rápidas</p>
@@ -121,6 +157,7 @@ const MobileBottomNav: React.FC<MobileBottomNavProps> = ({ onOpenMenu }) => {
               {quickActions.map((action) => (
                 <button
                   key={action.label}
+                  type="button"
                   onClick={() => handleNavigate(action.path, action.state)}
                   className="flex items-center gap-2 rounded-xl border border-line bg-gold-pale px-3 py-3 text-left text-xs font-bold text-ink transition-colors hover:border-primary hover:bg-gold-soft"
                 >
@@ -133,57 +170,29 @@ const MobileBottomNav: React.FC<MobileBottomNavProps> = ({ onOpenMenu }) => {
         </div>
       )}
 
-      <div className="lg:hidden fixed inset-x-0 bottom-4 z-40 px-4">
-        <div className="mx-auto max-w-md rounded-full border border-line bg-card/95 px-4 py-2 shadow-smg-shell backdrop-blur-xl">
-          <div className="grid grid-cols-5 items-center">
-            {navItems.slice(0, 2).map((item) => (
-              <button
-                key={item.key}
-                onClick={() => {
-                  if (item.onClick) item.onClick();
-                  else if (item.path) handleNavigate(item.path);
-                }}
-                aria-label={item.label}
-                className={`mx-auto flex flex-col items-center justify-center size-11 transition-colors ${
-                  isActive(item.path)
-                    ? 'bg-gold-soft text-primary-dark shadow-smg-glow rounded-full'
-                    : 'text-ink-soft hover:bg-gold-pale hover:text-ink rounded-full'
-                }`}
-              >
-                <span className="material-symbols-outlined text-lg">{item.icon}</span>
-                <span className="text-[9px] font-medium leading-none mt-0.5">{item.label}</span>
-              </button>
-            ))}
+      <nav
+        aria-label="Navegação inferior mobile"
+        className="lg:hidden fixed inset-x-0 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 px-2.5 sm:px-4"
+      >
+        <div className="mx-auto max-w-md rounded-full border border-line bg-card/95 px-2 sm:px-3 py-1.5 shadow-smg-shell backdrop-blur-xl">
+          <div className={`grid ${gridColsClass} items-center gap-0.5`}>
+            {navConfig.leftItems.map(renderNavButton)}
 
-            <button
-              onClick={() => setIsQuickMenuOpen((prev) => !prev)}
-              className="mx-auto -mt-8 flex size-14 items-center justify-center rounded-full border-4 border-white bg-gradient-to-br from-primary to-primary-dark text-night shadow-smg-glow transition-transform active:scale-95 cursor-pointer"
-              aria-label={isQuickMenuOpen ? 'Fechar ações rápidas' : 'Abrir ações rápidas'}
-            >
-              <span className="material-symbols-outlined text-xl">add</span>
-            </button>
-
-            {navItems.slice(2).map((item) => (
+            {navConfig.hasQuickAdd && (
               <button
-                key={item.key}
-                onClick={() => {
-                  if (item.onClick) item.onClick();
-                  else if (item.path) handleNavigate(item.path);
-                }}
-                aria-label={item.label}
-                className={`mx-auto flex flex-col items-center justify-center size-11 transition-colors cursor-pointer ${
-                  isActive(item.path)
-                    ? 'bg-gold-soft text-primary-dark shadow-smg-glow rounded-full'
-                    : 'text-ink-soft hover:bg-gold-pale hover:text-ink rounded-full'
-                }`}
+                type="button"
+                onClick={() => setIsQuickMenuOpen((prev) => !prev)}
+                className="mx-auto -mt-6 sm:-mt-8 flex size-12 sm:size-14 items-center justify-center rounded-full border-4 border-white bg-gradient-to-br from-primary to-primary-dark text-night shadow-smg-glow transition-transform active:scale-95 cursor-pointer"
+                aria-label={isQuickMenuOpen ? 'Fechar ações rápidas' : 'Abrir ações rápidas'}
               >
-                <span className="material-symbols-outlined text-lg">{item.icon}</span>
-                <span className="text-[9px] font-medium leading-none mt-0.5">{item.label}</span>
+                <span className="material-symbols-outlined text-xl">add</span>
               </button>
-            ))}
+            )}
+
+            {navConfig.rightItems.map(renderNavButton)}
           </div>
         </div>
-      </div>
+      </nav>
     </>
   );
 };

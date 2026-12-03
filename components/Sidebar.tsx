@@ -43,6 +43,7 @@ import {
   Eye,
   Building2,
   Star,
+  Target,
   type LucideIcon,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -157,6 +158,7 @@ export const buildRawSidebarMenu = ({
     items: [
       { name: labels.clientPlural, icon: Users, path: '/clients', module: 'clients' },
       { name: 'Profissionais', icon: UserCheck, path: '/team', module: 'team' },
+      { name: 'Metas', icon: Target, path: '/goals', operationalAllowed: true },
       { name: labels.servicePlural, icon: Scissors, path: '/services', module: 'services' },
       { name: 'Promoções', icon: Gift, path: '/promotions', module: 'products', hideFromEsteticaMenu: true },
     ],

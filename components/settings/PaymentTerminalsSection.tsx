@@ -1,7 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { usePaymentTerminals } from '../../src/hooks/usePaymentTerminals';
-import type { TerminalAcquirer, TerminalRateMethod } from '../../domain/paymentTerminal/types';
+import type { PaymentTerminalWithRates, TerminalAcquirer, TerminalRateMethod } from '../../domain/paymentTerminal/types';
+import {
+  parseLocalizedPercent,
+  parseSettlementDays,
+  resolvePaymentTerms,
+  SETTLEMENT_DAY_PRESETS,
+} from '../../domain/paymentTerminal/paymentTerms';
 import { cardFeeRepository } from '../../domain/paymentTerminal/cardFeeRepository';
 import type { CardFeePolicy } from '../../domain/paymentTerminal/cardFeeSplitEngine';
 import ConfirmDialog from '../ui/ConfirmDialog';
@@ -24,6 +30,7 @@ export const PaymentTerminalsSection: React.FC = () => {
     loading,
     error,
     createTerminal,
+    updateTerminal,
     setDefaultTerminal,
     deleteTerminal,
   } = usePaymentTerminals();
@@ -51,6 +58,7 @@ export const PaymentTerminalsSection: React.FC = () => {
   };
 
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingTerminalId, setEditingTerminalId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -59,26 +67,62 @@ export const PaymentTerminalsSection: React.FC = () => {
   const [acquirer, setAcquirer] = useState<TerminalAcquirer>('Stone');
   const [isDefault, setIsDefault] = useState(terminals.length === 0);
 
-  // Taxas padrão do formulário
-  const [debitRate, setDebitRate] = useState('1.25');
+  // Taxas e prazos editáveis por modalidade
+  const [debitRate, setDebitRate] = useState('1,25');
   const [debitDays, setDebitDays] = useState('1');
 
-  const [creditSightRate, setCreditSightRate] = useState('2.89');
+  const [creditSightRate, setCreditSightRate] = useState('2,89');
   const [creditSightDays, setCreditSightDays] = useState('30');
 
-  const [creditInstallmentRate, setCreditInstallmentRate] = useState('4.49');
+  const [creditInstallmentRate, setCreditInstallmentRate] = useState('4,49');
   const [creditInstallmentDays, setCreditInstallmentDays] = useState('30');
 
+  const [pixRate, setPixRate] = useState('0');
+  const [pixDays, setPixDays] = useState('0');
+
+  const [linkRate, setLinkRate] = useState('0');
+  const [linkDays, setLinkDays] = useState('30');
+
   const handleOpenModal = () => {
+    setEditingTerminalId(null);
     setName('');
     setAcquirer('Stone');
     setIsDefault(terminals.length === 0);
-    setDebitRate('1.25');
+    setDebitRate('1,25');
     setDebitDays('1');
-    setCreditSightRate('2.89');
+    setCreditSightRate('2,89');
     setCreditSightDays('30');
-    setCreditInstallmentRate('4.49');
+    setCreditInstallmentRate('4,49');
     setCreditInstallmentDays('30');
+    setPixRate('0');
+    setPixDays('0');
+    setLinkRate('0');
+    setLinkDays('30');
+    setFormError(null);
+    setIsModalOpen(true);
+  };
+
+  const handleOpenEditModal = (terminal: PaymentTerminalWithRates) => {
+    const debit = resolvePaymentTerms(terminal, 'debit');
+    const creditSight = resolvePaymentTerms(terminal, 'credit_sight');
+    const creditInst = resolvePaymentTerms(terminal, 'credit_installment');
+    const pix = resolvePaymentTerms(terminal, 'pix');
+    const link = resolvePaymentTerms(terminal, 'payment_link');
+
+    setEditingTerminalId(terminal.id);
+    setName(terminal.name);
+    setAcquirer((terminal.acquirer as TerminalAcquirer) || 'Outro');
+    setIsDefault(terminal.is_default);
+    setDebitRate(String(debit.feePercent).replace('.', ','));
+    setDebitDays(String(debit.settlementDays));
+    setCreditSightRate(String(creditSight.feePercent).replace('.', ','));
+    setCreditSightDays(String(creditSight.settlementDays));
+    setCreditInstallmentRate(String(creditInst.feePercent).replace('.', ','));
+    setCreditInstallmentDays(String(creditInst.settlementDays));
+    setPixRate(String(pix.feePercent).replace('.', ','));
+    setPixDays(String(pix.settlementDays));
+    setLinkRate(String(link.feePercent).replace('.', ','));
+    setLinkDays(String(link.settlementDays));
     setFormError(null);
     setIsModalOpen(true);
   };
@@ -90,38 +134,66 @@ export const PaymentTerminalsSection: React.FC = () => {
       return;
     }
 
+    const methodFields: Array<{
+      label: string;
+      method: TerminalRateMethod;
+      rateStr: string;
+      daysStr: string;
+      defaultDays: number;
+      minInst: number;
+      maxInst: number;
+    }> = [
+      { label: 'Débito', method: 'debit', rateStr: debitRate, daysStr: debitDays, defaultDays: 1, minInst: 1, maxInst: 1 },
+      { label: 'Crédito à Vista', method: 'credit_sight', rateStr: creditSightRate, daysStr: creditSightDays, defaultDays: 30, minInst: 1, maxInst: 1 },
+      { label: 'Crédito Parcelado', method: 'credit_installment', rateStr: creditInstallmentRate, daysStr: creditInstallmentDays, defaultDays: 30, minInst: 2, maxInst: 12 },
+      { label: 'Pix', method: 'pix', rateStr: pixRate, daysStr: pixDays, defaultDays: 0, minInst: 1, maxInst: 1 },
+      { label: 'Link de Pagamento', method: 'payment_link', rateStr: linkRate, daysStr: linkDays, defaultDays: 30, minInst: 1, maxInst: 1 },
+    ];
+
+    const parsedRates: Array<{
+      method: TerminalRateMethod;
+      installments_min: number;
+      installments_max: number;
+      rate_percentage: number;
+      settlement_days: number;
+    }> = [];
+
+    for (const field of methodFields) {
+      const pct = parseLocalizedPercent(field.rateStr);
+      if (!pct.valid) {
+        setFormError(`${field.label}: ${pct.error}`);
+        return;
+      }
+      const days = parseSettlementDays(field.daysStr, field.defaultDays);
+      if (!days.valid) {
+        setFormError(`${field.label}: ${days.error}`);
+        return;
+      }
+      parsedRates.push({
+        method: field.method,
+        installments_min: field.minInst,
+        installments_max: field.maxInst,
+        rate_percentage: pct.value,
+        settlement_days: days.value,
+      });
+    }
+
     try {
       setSubmitting(true);
       setFormError(null);
 
-      await createTerminal({
+      const payload = {
         name: name.trim(),
         acquirer,
         is_default: isDefault,
-        rates: [
-          {
-            method: 'debit',
-            installments_min: 1,
-            installments_max: 1,
-            rate_percentage: parseFloat(debitRate.replace(',', '.')) || 0,
-            settlement_days: parseInt(debitDays, 10) || 1,
-          },
-          {
-            method: 'credit_sight',
-            installments_min: 1,
-            installments_max: 1,
-            rate_percentage: parseFloat(creditSightRate.replace(',', '.')) || 0,
-            settlement_days: parseInt(creditSightDays, 10) || 30,
-          },
-          {
-            method: 'credit_installment',
-            installments_min: 2,
-            installments_max: 12,
-            rate_percentage: parseFloat(creditInstallmentRate.replace(',', '.')) || 0,
-            settlement_days: parseInt(creditInstallmentDays, 10) || 30,
-          },
-        ],
-      });
+        rates: parsedRates,
+      };
+
+      if (editingTerminalId) {
+        await updateTerminal(editingTerminalId, payload);
+      } else {
+        await createTerminal(payload);
+      }
 
       setIsModalOpen(false);
     } catch (err: any) {
@@ -261,9 +333,11 @@ export const PaymentTerminalsSection: React.FC = () => {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {terminals.map((terminal) => {
-            const debit = getMethodRate(terminal.rates, 'debit');
-            const creditSight = getMethodRate(terminal.rates, 'credit_sight');
-            const creditInst = getMethodRate(terminal.rates, 'credit_installment');
+            const debit = resolvePaymentTerms(terminal, 'debit');
+            const creditSight = resolvePaymentTerms(terminal, 'credit_sight');
+            const creditInst = resolvePaymentTerms(terminal, 'credit_installment');
+            const pix = resolvePaymentTerms(terminal, 'pix');
+            const link = resolvePaymentTerms(terminal, 'payment_link');
 
             return (
               <div
@@ -276,7 +350,7 @@ export const PaymentTerminalsSection: React.FC = () => {
               >
                 <div className="flex items-start justify-between gap-3 mb-3">
                   <div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
                       <h4 className="font-bold text-slate-900 dark:text-white text-base">
                         {terminal.name}
                       </h4>
@@ -294,6 +368,7 @@ export const PaymentTerminalsSection: React.FC = () => {
                   <div className="flex items-center gap-1">
                     {!terminal.is_default && (
                       <button
+                        type="button"
                         onClick={() => setDefaultTerminal(terminal.id)}
                         title="Tornar maquininha padrão no checkout"
                         className="p-1.5 text-slate-400 hover:text-emerald-500 rounded-lg hover:bg-slate-100 dark:hover:bg-white/5 transition-colors"
@@ -302,6 +377,15 @@ export const PaymentTerminalsSection: React.FC = () => {
                       </button>
                     )}
                     <button
+                      type="button"
+                      onClick={() => handleOpenEditModal(terminal)}
+                      title="Editar taxas e prazos"
+                      className="p-1.5 text-slate-400 hover:text-primary rounded-lg hover:bg-slate-100 dark:hover:bg-white/5 transition-colors"
+                    >
+                      <span className="material-symbols-outlined text-sm">edit</span>
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => setTerminalToDelete({ id: terminal.id, name: terminal.name })}
                       title="Excluir maquininha"
                       className="p-1.5 text-slate-400 hover:text-rose-500 rounded-lg hover:bg-slate-100 dark:hover:bg-white/5 transition-colors"
@@ -311,36 +395,24 @@ export const PaymentTerminalsSection: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-3 gap-2 pt-3 border-t border-slate-100 dark:border-white/5 text-xs">
-                  <div className="p-2 rounded-lg bg-slate-50 dark:bg-white/5">
-                    <p className="text-[10px] font-bold text-slate-400 uppercase">Débito</p>
-                    <p className="font-bold text-slate-800 dark:text-slate-200 mt-0.5">
-                      {debit ? `${debit.rate_percentage}%` : '—'}
-                    </p>
-                    <p className="text-[10px] text-slate-400 mt-0.5">
-                      {debit ? `D+${debit.settlement_days}` : ''}
-                    </p>
-                  </div>
-
-                  <div className="p-2 rounded-lg bg-slate-50 dark:bg-white/5">
-                    <p className="text-[10px] font-bold text-slate-400 uppercase">Crédito à vista</p>
-                    <p className="font-bold text-slate-800 dark:text-slate-200 mt-0.5">
-                      {creditSight ? `${creditSight.rate_percentage}%` : '—'}
-                    </p>
-                    <p className="text-[10px] text-slate-400 mt-0.5">
-                      {creditSight ? `D+${creditSight.settlement_days}` : ''}
-                    </p>
-                  </div>
-
-                  <div className="p-2 rounded-lg bg-slate-50 dark:bg-white/5">
-                    <p className="text-[10px] font-bold text-slate-400 uppercase">Parcelado</p>
-                    <p className="font-bold text-slate-800 dark:text-slate-200 mt-0.5">
-                      {creditInst ? `${creditInst.rate_percentage}%` : '—'}
-                    </p>
-                    <p className="text-[10px] text-slate-400 mt-0.5">
-                      {creditInst ? `D+${creditInst.settlement_days}` : ''}
-                    </p>
-                  </div>
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-3 border-t border-slate-100 dark:border-white/5 text-xs">
+                  {[
+                    { label: 'Débito', term: debit },
+                    { label: 'Créd. à vista', term: creditSight },
+                    { label: 'Parcelado', term: creditInst },
+                    { label: 'Pix', term: pix },
+                    { label: 'Link Pagto', term: link },
+                  ].map((item) => (
+                    <div key={item.label} className="p-2 rounded-lg bg-slate-50 dark:bg-white/5">
+                      <p className="text-[10px] font-bold text-slate-400 uppercase truncate">{item.label}</p>
+                      <p className="font-bold text-slate-800 dark:text-slate-200 mt-0.5">
+                        {item.term.feePercent}%
+                      </p>
+                      <p className="text-[10px] text-slate-400 mt-0.5">
+                        D+{item.term.settlementDays}
+                      </p>
+                    </div>
+                  ))}
                 </div>
               </div>
             );
@@ -348,24 +420,31 @@ export const PaymentTerminalsSection: React.FC = () => {
         </div>
       )}
 
-      {/* Modal Adicionar Maquininha */}
+      {/* Modal Adicionar / Editar Maquininha */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
-          <div className="bg-white dark:bg-card-dark rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 dark:border-border-dark relative">
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in overflow-y-auto">
+          <div className="bg-white dark:bg-card-dark rounded-2xl max-w-2xl w-full p-6 shadow-2xl border border-slate-200 dark:border-border-dark relative my-8">
             <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-white/5 mb-5">
               <div className="flex items-center gap-2">
                 <span className="material-symbols-outlined text-primary">point_of_sale</span>
                 <h3 className="font-bold text-slate-900 dark:text-white text-base">
-                  Nova Maquininha de Cartão
+                  {editingTerminalId ? 'Editar Maquininha de Cartão' : 'Nova Maquininha de Cartão'}
                 </h3>
               </div>
               <button
+                type="button"
                 onClick={() => setIsModalOpen(false)}
                 className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
               >
                 <span className="material-symbols-outlined">close</span>
               </button>
             </div>
+
+            {editingTerminalId && (
+              <div className="mb-4 p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-800 dark:text-amber-200 text-xs">
+                Alterações de taxa ou prazo valem apenas para <strong>futuras vendas</strong>. Transações já fechadas preservam o snapshot histórico original.
+              </div>
+            )}
 
             {formError && (
               <div className="mb-4 p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs">
@@ -404,46 +483,74 @@ export const PaymentTerminalsSection: React.FC = () => {
               </div>
 
               <div className="p-4 rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-100 dark:border-white/5 space-y-3">
-                <h5 className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
-                  Taxas Contratadas & Prazos
-                </h5>
+                <div className="flex items-center justify-between gap-2">
+                  <h5 className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
+                    Taxas Contratadas (%) & Prazos Editáveis (D+N)
+                  </h5>
+                  <span className="text-[10px] text-slate-400">Aceita vírgula ou ponto (ex.: 1,25)</span>
+                </div>
 
-                <div className="grid grid-cols-3 gap-3">
-                  <div className="space-y-1">
-                    <label className="text-[11px] font-bold text-slate-500">Débito (%)</label>
-                    <input
-                      type="text"
-                      placeholder="1.25"
-                      value={debitRate}
-                      onChange={(e) => setDebitRate(e.target.value)}
-                      className="w-full bg-white dark:bg-surface-dark border border-slate-200 dark:border-border-dark rounded-lg py-1.5 px-2 text-sm text-center font-bold focus:ring-1 focus:ring-primary outline-none"
-                    />
-                    <span className="text-[10px] text-slate-400 block text-center">Prazo D+1</span>
-                  </div>
+                <div className="space-y-2.5">
+                  {[
+                    { key: 'debit', label: 'Débito', rate: debitRate, setRate: setDebitRate, days: debitDays, setDays: setDebitDays, placeholder: '1,25' },
+                    { key: 'credit_sight', label: 'Crédito à Vista', rate: creditSightRate, setRate: setCreditSightRate, days: creditSightDays, setDays: setCreditSightDays, placeholder: '2,89' },
+                    { key: 'credit_installment', label: 'Crédito Parcelado (taxa média)', rate: creditInstallmentRate, setRate: setCreditInstallmentRate, days: creditInstallmentDays, setDays: setCreditInstallmentDays, placeholder: '4,49' },
+                    { key: 'pix', label: 'Pix', rate: pixRate, setRate: setPixRate, days: pixDays, setDays: setPixDays, placeholder: '0,00' },
+                    { key: 'payment_link', label: 'Link de Pagamento', rate: linkRate, setRate: setLinkRate, days: linkDays, setDays: setLinkDays, placeholder: '0,00' },
+                  ].map((row) => (
+                    <div
+                      key={row.key}
+                      className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center p-2.5 rounded-xl bg-white dark:bg-surface-dark border border-slate-200/80 dark:border-border-dark"
+                    >
+                      <div className="sm:col-span-4 text-xs font-bold text-slate-700 dark:text-slate-200">
+                        {row.label}
+                      </div>
 
-                  <div className="space-y-1">
-                    <label className="text-[11px] font-bold text-slate-500">Crédito à Vista (%)</label>
-                    <input
-                      type="text"
-                      placeholder="2.89"
-                      value={creditSightRate}
-                      onChange={(e) => setCreditSightRate(e.target.value)}
-                      className="w-full bg-white dark:bg-surface-dark border border-slate-200 dark:border-border-dark rounded-lg py-1.5 px-2 text-sm text-center font-bold focus:ring-1 focus:ring-primary outline-none"
-                    />
-                    <span className="text-[10px] text-slate-400 block text-center">Prazo D+30</span>
-                  </div>
+                      <div className="sm:col-span-3 flex items-center gap-1">
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          placeholder={row.placeholder}
+                          value={row.rate}
+                          onChange={(e) => row.setRate(e.target.value)}
+                          aria-label={`${row.label} taxa (%)`}
+                          className="w-full bg-slate-50 dark:bg-background-dark border border-slate-200 dark:border-border-dark rounded-lg py-1.5 px-2 text-xs text-center font-bold focus:ring-1 focus:ring-primary outline-none"
+                        />
+                        <span className="text-[11px] font-bold text-slate-400">%</span>
+                      </div>
 
-                  <div className="space-y-1">
-                    <label className="text-[11px] font-bold text-slate-500">Crédito Parcelado (%)</label>
-                    <input
-                      type="text"
-                      placeholder="4.49"
-                      value={creditInstallmentRate}
-                      onChange={(e) => setCreditInstallmentRate(e.target.value)}
-                      className="w-full bg-white dark:bg-surface-dark border border-slate-200 dark:border-border-dark rounded-lg py-1.5 px-2 text-sm text-center font-bold focus:ring-1 focus:ring-primary outline-none"
-                    />
-                    <span className="text-[10px] text-slate-400 block text-center">Prazo D+30</span>
-                  </div>
+                      <div className="sm:col-span-5 flex items-center gap-1.5 flex-wrap">
+                        <div className="flex items-center gap-1 w-20 shrink-0">
+                          <span className="text-[11px] font-bold text-slate-400">D+</span>
+                          <input
+                            type="number"
+                            min={0}
+                            max={365}
+                            value={row.days}
+                            onChange={(e) => row.setDays(e.target.value)}
+                            aria-label={`${row.label} prazo em dias`}
+                            className="w-full bg-slate-50 dark:bg-background-dark border border-slate-200 dark:border-border-dark rounded-lg py-1.5 px-1.5 text-xs text-center font-bold focus:ring-1 focus:ring-primary outline-none"
+                          />
+                        </div>
+                        <div className="flex items-center gap-1">
+                          {SETTLEMENT_DAY_PRESETS.map((preset) => (
+                            <button
+                              key={preset}
+                              type="button"
+                              onClick={() => row.setDays(String(preset))}
+                              className={`px-1.5 py-0.5 rounded text-[10px] font-bold border transition-colors ${
+                                String(preset) === String(row.days).trim()
+                                  ? 'bg-primary text-night border-primary'
+                                  : 'bg-slate-50 dark:bg-background-dark text-slate-500 border-slate-200 dark:border-border-dark hover:border-primary/50'
+                              }`}
+                            >
+                              D+{preset}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
                 </div>
               </div>
 
@@ -474,7 +581,7 @@ export const PaymentTerminalsSection: React.FC = () => {
                   disabled={submitting}
                   className="px-5 py-2 text-xs font-bold text-night bg-primary hover:bg-primary-hover rounded-xl shadow-md shadow-primary/20 transition-all flex items-center gap-1.5 disabled:opacity-50"
                 >
-                  {submitting ? 'Salvando...' : 'Cadastrar Maquininha'}
+                  {submitting ? 'Salvando...' : editingTerminalId ? 'Salvar Alterações' : 'Cadastrar Maquininha'}
                 </button>
               </div>
             </form>

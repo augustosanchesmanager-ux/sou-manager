@@ -1,13 +1,36 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useAccountsPayable } from '@/hooks/useAccountsPayable';
 import { AccountPayableWithOverdue, RecurringBill } from '@/domain/accountsPayable/types';
 import Modal from './ui/Modal';
 import Toast from './Toast';
 import { businessDateInTimeZone } from '@/shared/dates/timezone';
+import {
+  ExpenseScopeFilter,
+  computeMonthlyExpensesComparison,
+  isPersonalExpenseCategory,
+  matchesExpenseScopeFilter,
+} from '@/domain/expenses/expensesAnalytics';
+import MonthlyComparisonCard from './expenses/MonthlyComparisonCard';
+import SimpleBankReconciliationModal from './expenses/SimpleBankReconciliationModal';
 
 type TabType = 'pending' | 'paid' | 'cancelled' | 'recurring';
 
-const AccountsPayableWidget: React.FC = () => {
+export interface AccountsPayableWidgetProps {
+  scopeFilter?: ExpenseScopeFilter;
+  onCreateExpenseTransaction?: (input: {
+    description: string;
+    amount: number;
+    date: string;
+    category: string;
+  }) => Promise<{ id?: string } | void>;
+  onReconciled?: () => void;
+}
+
+const AccountsPayableWidget: React.FC<AccountsPayableWidgetProps> = ({
+  scopeFilter,
+  onCreateExpenseTransaction,
+  onReconciled,
+}) => {
   const {
     loading,
     error,
@@ -20,6 +43,8 @@ const AccountsPayableWidget: React.FC = () => {
     createOneTimeAccountPayable,
     editAccountPayable,
     payAccountPayable,
+    payAccountsPayableBatch,
+    listAccountsPayableByCompetence,
     cancelAccountPayable,
     generateRecurringForMonth,
   } = useAccountsPayable();
@@ -44,6 +69,25 @@ const AccountsPayableWidget: React.FC = () => {
     paid_at: businessDateInTimeZone(),
     payment_method: 'Dinheiro',
   });
+
+  // Batch Pay State
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [isBatchPayModalOpen, setIsBatchPayModalOpen] = useState(false);
+  const [isBatchPaying, setIsBatchPaying] = useState(false);
+  const batchPayLockRef = useRef(false);
+  const [batchPayForm, setBatchPayForm] = useState({
+    paid_at: businessDateInTimeZone(),
+    payment_method: 'PIX',
+  });
+
+  // Bank Reconciliation Modal State
+  const [isReconcileModalOpen, setIsReconcileModalOpen] = useState(false);
+  const [internalScopeFilter] = useState<ExpenseScopeFilter>('all');
+  const effectiveScope = scopeFilter ?? internalScopeFilter;
+
+  // Previous Month Comparison State
+  const [prevMonthAP, setPrevMonthAP] = useState<AccountPayableWithOverdue[]>([]);
+  const [loadingComparison, setLoadingComparison] = useState(false);
 
   // Recurring Bill Form
   const [billForm, setBillForm] = useState({
@@ -102,8 +146,52 @@ const AccountsPayableWidget: React.FC = () => {
     fetchAccountsPayable({ competence_month: selectedMonth, competence_year: selectedYear });
   }, [fetchAccountsPayable, selectedMonth, selectedYear]);
 
+  const prevCompetence = useMemo(() => {
+    if (selectedMonth === 1) return { month: 12, year: selectedYear - 1 };
+    return { month: selectedMonth - 1, year: selectedYear };
+  }, [selectedMonth, selectedYear]);
+
+  const previousMonthLabel = `${monthNames[prevCompetence.month - 1]} ${prevCompetence.year}`;
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoadingComparison(true);
+    listAccountsPayableByCompetence(prevCompetence.month, prevCompetence.year)
+      .then((items) => {
+        if (!cancelled) setPrevMonthAP(items);
+      })
+      .catch(() => {
+        if (!cancelled) setPrevMonthAP([]);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingComparison(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [listAccountsPayableByCompetence, prevCompetence.month, prevCompetence.year]);
+
+  useEffect(() => {
+    setSelectedIds(new Set());
+  }, [activeTab, selectedMonth, selectedYear, effectiveScope]);
+
+  const scopedAP = useMemo(
+    () => accountsPayable.filter((ap) => matchesExpenseScopeFilter(ap.category, effectiveScope)),
+    [accountsPayable, effectiveScope]
+  );
+
+  const scopedRecurring = useMemo(
+    () => recurringBills.filter((bill) => matchesExpenseScopeFilter(bill.category, effectiveScope)),
+    [recurringBills, effectiveScope]
+  );
+
+  const monthlyComparison = useMemo(
+    () => computeMonthlyExpensesComparison(accountsPayable, prevMonthAP, 5),
+    [accountsPayable, prevMonthAP]
+  );
+
   // Filter by tab
-  const filteredAP = accountsPayable.filter((ap) => {
+  const filteredAP = scopedAP.filter((ap) => {
     if (activeTab === 'pending') return ap.status === 'pending';
     if (activeTab === 'paid') return ap.status === 'paid';
     if (activeTab === 'cancelled') return ap.status === 'cancelled';
@@ -111,19 +199,54 @@ const AccountsPayableWidget: React.FC = () => {
   });
 
   // KPIs
-  const pendingTotal = accountsPayable
+  const pendingTotal = scopedAP
     .filter((ap) => ap.status === 'pending')
     .reduce((sum, ap) => sum + ap.amount, 0);
-  const pendingCount = accountsPayable.filter((ap) => ap.status === 'pending').length;
+  const pendingCount = scopedAP.filter((ap) => ap.status === 'pending').length;
 
-  const paidTotal = accountsPayable
+  const paidTotal = scopedAP
     .filter((ap) => ap.status === 'paid')
     .reduce((sum, ap) => sum + ap.amount, 0);
-  const paidCount = accountsPayable.filter((ap) => ap.status === 'paid').length;
+  const paidCount = scopedAP.filter((ap) => ap.status === 'paid').length;
 
-  const overdueBills = accountsPayable.filter((ap) => ap.is_overdue);
+  const overdueBills = scopedAP.filter((ap) => ap.is_overdue);
   const overdueTotal = overdueBills.reduce((sum, ap) => sum + ap.amount, 0);
   const overdueCount = overdueBills.length;
+
+  const visiblePendingIds = useMemo(
+    () => (activeTab === 'pending' ? filteredAP.map((ap) => ap.id) : []),
+    [activeTab, filteredAP]
+  );
+
+  const selectedPendingItems = useMemo(
+    () => filteredAP.filter((ap) => selectedIds.has(ap.id)),
+    [filteredAP, selectedIds]
+  );
+
+  const selectedTotal = useMemo(
+    () => selectedPendingItems.reduce((sum, ap) => sum + ap.amount, 0),
+    [selectedPendingItems]
+  );
+
+  const allVisibleSelected =
+    visiblePendingIds.length > 0 && visiblePendingIds.every((id) => selectedIds.has(id));
+
+  const toggleSelectOne = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleSelectAllVisible = () => {
+    if (allVisibleSelected) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(visiblePendingIds));
+    }
+  };
 
   const getDaysDiff = (dateStr: string) => {
     const today = new Date();
@@ -264,6 +387,51 @@ const AccountsPayableWidget: React.FC = () => {
     }
   };
 
+  const handleConfirmBatchPay = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (selectedIds.size === 0 || batchPayLockRef.current) return;
+    batchPayLockRef.current = true;
+    setIsBatchPaying(true);
+
+    try {
+      const paidAtIso = batchPayForm.paid_at
+        ? new Date(`${batchPayForm.paid_at}T12:00:00Z`).toISOString()
+        : new Date().toISOString();
+
+      const result = await payAccountsPayableBatch(
+        Array.from(selectedIds),
+        batchPayForm.payment_method,
+        paidAtIso
+      );
+
+      if (result.failed.length === 0) {
+        setToast({
+          message: `${result.succeeded.length} conta(s) baixada(s) em lote com sucesso!`,
+          type: 'success',
+        });
+        setSelectedIds(new Set());
+        setIsBatchPayModalOpen(false);
+      } else if (result.succeeded.length > 0) {
+        setToast({
+          message: `${result.succeeded.length} baixada(s), ${result.failed.length} falha(s).`,
+          type: 'info',
+        });
+        setSelectedIds(new Set(result.failed.map((f) => f.id)));
+        setIsBatchPayModalOpen(false);
+      } else {
+        setToast({
+          message: 'Não foi possível dar baixa nas contas selecionadas.',
+          type: 'error',
+        });
+      }
+    } catch {
+      setToast({ message: 'Erro ao processar baixa em lote.', type: 'error' });
+    } finally {
+      batchPayLockRef.current = false;
+      setIsBatchPaying(false);
+    }
+  };
+
   const handleCancel = async (apId: string) => {
     try {
       const result = await cancelAccountPayable(apId);
@@ -398,6 +566,15 @@ const AccountsPayableWidget: React.FC = () => {
         <div className="flex items-center gap-2 flex-wrap">
           <button
             type="button"
+            onClick={() => setIsReconcileModalOpen(true)}
+            className="bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors flex items-center gap-1.5 border border-emerald-500/20"
+            title="Conciliar extrato bancário OFX ou CSV"
+          >
+            <span className="material-symbols-outlined text-sm">account_balance_wallet</span>
+            Conciliar Extrato
+          </button>
+          <button
+            type="button"
             disabled={isGenerating}
             onClick={handleGenerateRecurring}
             className="bg-slate-100 dark:bg-white/5 hover:bg-slate-200 dark:hover:bg-white/10 text-slate-700 dark:text-slate-300 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed border border-slate-200/60 dark:border-white/10"
@@ -461,6 +638,16 @@ const AccountsPayableWidget: React.FC = () => {
             </button>
           )}
         </div>
+      </div>
+
+      {/* Monthly Comparison */}
+      <div className="mb-4">
+        <MonthlyComparisonCard
+          currentMonthLabel={currentMonthLabel}
+          previousMonthLabel={previousMonthLabel}
+          comparison={monthlyComparison}
+          loading={loadingComparison}
+        />
       </div>
 
       {/* KPIs */}
@@ -534,10 +721,10 @@ const AccountsPayableWidget: React.FC = () => {
       {/* Tabs */}
       <div className="flex gap-1 mb-4 bg-slate-100 dark:bg-white/5 p-1 rounded-lg">
         {([
-          { key: 'pending', label: 'Pendentes', count: accountsPayable.filter((ap) => ap.status === 'pending').length },
-          { key: 'paid', label: 'Pagas', count: accountsPayable.filter((ap) => ap.status === 'paid').length },
-          { key: 'cancelled', label: 'Canceladas', count: accountsPayable.filter((ap) => ap.status === 'cancelled').length },
-          { key: 'recurring', label: 'Recorrências', count: recurringBills.length },
+          { key: 'pending', label: 'Pendentes', count: scopedAP.filter((ap) => ap.status === 'pending').length },
+          { key: 'paid', label: 'Pagas', count: scopedAP.filter((ap) => ap.status === 'paid').length },
+          { key: 'cancelled', label: 'Canceladas', count: scopedAP.filter((ap) => ap.status === 'cancelled').length },
+          { key: 'recurring', label: 'Recorrências', count: scopedRecurring.length },
         ] as const).map((tab) => (
           <button
             key={tab.key}
@@ -556,13 +743,20 @@ const AccountsPayableWidget: React.FC = () => {
       {/* Content */}
       {activeTab === 'recurring' ? (
         <div className="space-y-2">
-          {recurringBills.length === 0 ? (
+          {scopedRecurring.length === 0 ? (
             <p className="text-sm text-slate-500 text-center py-4">Nenhuma recorrência cadastrada.</p>
           ) : (
-            recurringBills.map((bill) => (
+            scopedRecurring.map((bill) => (
               <div key={bill.id} className="flex items-center justify-between p-3 bg-slate-50 dark:bg-white/[0.02] rounded-lg border border-slate-100 dark:border-border-dark">
                 <div className="flex-1">
-                  <p className="text-sm font-bold text-slate-900 dark:text-white">{bill.name}</p>
+                  <div className="flex items-center gap-2">
+                    <p className="text-sm font-bold text-slate-900 dark:text-white">{bill.name}</p>
+                    {isPersonalExpenseCategory(bill.category) && (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200/80 dark:bg-white/10 text-slate-600 dark:text-slate-300">
+                        Pessoal
+                      </span>
+                    )}
+                  </div>
                   <p className="text-xs text-slate-500">
                     Dia {bill.due_day} · {bill.category} · {bill.is_active ? 'Ativa' : 'Inativa'}
                   </p>
@@ -586,40 +780,124 @@ const AccountsPayableWidget: React.FC = () => {
         </div>
       ) : (
         <div className="space-y-2">
+          {activeTab === 'pending' && filteredAP.length > 0 && (
+            <div className="flex items-center justify-between px-3 py-2 rounded-lg bg-slate-50 dark:bg-white/[0.03] border border-slate-200/70 dark:border-white/10">
+              <label className="flex items-center gap-2 cursor-pointer text-xs font-semibold text-slate-600 dark:text-slate-300">
+                <input
+                  type="checkbox"
+                  checked={allVisibleSelected}
+                  onChange={toggleSelectAllVisible}
+                  className="rounded border-slate-300 text-primary focus:ring-primary"
+                />
+                Selecionar todas visíveis ({filteredAP.length})
+              </label>
+              {selectedIds.size > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedIds(new Set())}
+                  className="text-[11px] font-bold text-slate-500 hover:text-slate-700 dark:hover:text-slate-200"
+                >
+                  Limpar seleção
+                </button>
+              )}
+            </div>
+          )}
+
           {filteredAP.length === 0 ? (
             <p className="text-sm text-slate-500 text-center py-4">Nenhuma conta nesta categoria.</p>
           ) : (
-            filteredAP.map((ap) => (
-              <div key={ap.id} className="flex items-center justify-between p-3 bg-slate-50 dark:bg-white/[0.02] rounded-lg border border-slate-100 dark:border-border-dark">
-                <div className="flex-1">
-                  <div className="flex items-center gap-2">
-                    <p className="text-sm font-bold text-slate-900 dark:text-white">{ap.name}</p>
-                    {getStatusBadge(ap)}
+            filteredAP.map((ap) => {
+              const isSelected = selectedIds.has(ap.id);
+              return (
+                <div
+                  key={ap.id}
+                  className={`flex items-center justify-between p-3 rounded-lg border transition-colors ${
+                    isSelected
+                      ? 'bg-primary/5 border-primary/40 dark:bg-primary/10'
+                      : 'bg-slate-50 dark:bg-white/[0.02] border-slate-100 dark:border-border-dark'
+                  }`}
+                >
+                  <div className="flex items-center gap-3 flex-1 min-w-0">
+                    {ap.status === 'pending' && (
+                      <input
+                        type="checkbox"
+                        checked={isSelected}
+                        onChange={() => toggleSelectOne(ap.id)}
+                        aria-label={`Selecionar ${ap.name}`}
+                        className="rounded border-slate-300 text-primary focus:ring-primary shrink-0"
+                      />
+                    )}
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <p className="text-sm font-bold text-slate-900 dark:text-white">{ap.name}</p>
+                        {getStatusBadge(ap)}
+                        {isPersonalExpenseCategory(ap.category) && (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200/80 dark:bg-white/10 text-slate-600 dark:text-slate-300">
+                            Pessoal
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-slate-500">
+                        {formatDate(ap.due_date)} · {ap.category} · Competência {ap.competence_month}/{ap.competence_year}
+                      </p>
+                    </div>
                   </div>
-                  <p className="text-xs text-slate-500">
-                    {formatDate(ap.due_date)} · {ap.category} · Competência {ap.competence_month}/{ap.competence_year}
-                  </p>
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-bold text-slate-900 dark:text-white">
+                      R$ {ap.amount.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                    </span>
+                    {ap.status === 'pending' && (
+                      <>
+                        <button onClick={() => openPayModal(ap)} className="bg-emerald-500 hover:bg-emerald-600 text-white px-2 py-1 rounded text-[10px] font-bold transition-colors" title="Dar baixa">
+                          BAIXAR
+                        </button>
+                        <button onClick={() => openEditAPModal(ap)} className="text-slate-400 hover:text-primary p-1" title="Editar">
+                          <span className="material-symbols-outlined text-sm">edit</span>
+                        </button>
+                        <button onClick={() => handleCancel(ap.id)} className="text-slate-400 hover:text-red-500 p-1" title="Cancelar">
+                          <span className="material-symbols-outlined text-sm">cancel</span>
+                        </button>
+                      </>
+                    )}
+                  </div>
                 </div>
-                <div className="flex items-center gap-2">
-                  <span className="text-sm font-bold text-slate-900 dark:text-white">
-                    R$ {ap.amount.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                  </span>
-                  {ap.status === 'pending' && (
-                    <>
-                      <button onClick={() => openPayModal(ap)} className="bg-emerald-500 hover:bg-emerald-600 text-white px-2 py-1 rounded text-[10px] font-bold transition-colors" title="Dar baixa">
-                        BAIXAR
-                      </button>
-                      <button onClick={() => openEditAPModal(ap)} className="text-slate-400 hover:text-primary p-1" title="Editar">
-                        <span className="material-symbols-outlined text-sm">edit</span>
-                      </button>
-                      <button onClick={() => handleCancel(ap.id)} className="text-slate-400 hover:text-red-500 p-1" title="Cancelar">
-                        <span className="material-symbols-outlined text-sm">cancel</span>
-                      </button>
-                    </>
-                  )}
-                </div>
+              );
+            })
+          )}
+
+          {/* Floating / Sticky Batch Action Bar */}
+          {activeTab === 'pending' && selectedIds.size > 0 && (
+            <div className="sticky bottom-3 z-20 mt-3 p-3 rounded-xl bg-slate-900 dark:bg-slate-800 text-white shadow-xl border border-white/10 flex flex-col sm:flex-row items-center justify-between gap-3">
+              <div className="flex items-center gap-2 text-xs font-bold">
+                <span className="material-symbols-outlined text-emerald-400 text-base">checklist</span>
+                <span>
+                  {selectedIds.size} conta(s) selecionada(s) • Total R${' '}
+                  {selectedTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                </span>
               </div>
-            ))
+              <div className="flex items-center gap-2 w-full sm:w-auto">
+                <button
+                  type="button"
+                  onClick={() => setSelectedIds(new Set())}
+                  className="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:bg-white/10 transition-colors"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBatchPayForm({
+                      paid_at: businessDateInTimeZone(),
+                      payment_method: 'PIX',
+                    });
+                    setIsBatchPayModalOpen(true);
+                  }}
+                  className="flex-1 sm:flex-initial bg-emerald-500 hover:bg-emerald-600 text-white px-4 py-1.5 rounded-lg text-xs font-bold transition-colors"
+                >
+                  Dar Baixa em Lote
+                </button>
+              </div>
+            </div>
           )}
         </div>
       )}
@@ -878,6 +1156,100 @@ const AccountsPayableWidget: React.FC = () => {
           </form>
         )}
       </Modal>
+
+      {/* Batch Pay Modal */}
+      <Modal
+        isOpen={isBatchPayModalOpen}
+        onClose={() => { if (!isBatchPaying) setIsBatchPayModalOpen(false); }}
+        title={`Baixa em Lote (${selectedIds.size} conta(s))`}
+        maxWidth="sm"
+      >
+        <form onSubmit={handleConfirmBatchPay} className="space-y-4">
+          <div className="p-3.5 rounded-lg bg-slate-50 dark:bg-white/[0.03] border border-slate-100 dark:border-white/10">
+            <p className="text-xs text-slate-500 uppercase font-bold">Resumo da Seleção</p>
+            <div className="flex items-center justify-between mt-2">
+              <span className="text-xs text-slate-600 dark:text-slate-300">
+                {selectedIds.size} conta(s) selecionada(s)
+              </span>
+              <span className="text-lg font-black text-emerald-600 dark:text-emerald-400">
+                R$ {selectedTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+              </span>
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold uppercase text-slate-500 mb-1.5">
+              Data do Pagamento
+            </label>
+            <input
+              type="date"
+              required
+              value={batchPayForm.paid_at}
+              onChange={(e) => setBatchPayForm({ ...batchPayForm, paid_at: e.target.value })}
+              className="w-full bg-slate-50 dark:bg-background-dark border border-slate-200 dark:border-border-dark rounded-lg p-3 text-sm text-slate-900 dark:text-white focus:ring-1 focus:ring-primary outline-none"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold uppercase text-slate-500 mb-1.5">
+              Forma de Pagamento
+            </label>
+            <select
+              value={batchPayForm.payment_method}
+              onChange={(e) => setBatchPayForm({ ...batchPayForm, payment_method: e.target.value })}
+              className="w-full bg-slate-50 dark:bg-background-dark border border-slate-200 dark:border-border-dark rounded-lg p-3 text-sm text-slate-900 dark:text-white outline-none"
+            >
+              <option value="PIX">PIX</option>
+              <option value="Transferência">Transferência / TED</option>
+              <option value="Boleto">Boleto Bancário</option>
+              <option value="Cartão de Débito">Cartão de Débito</option>
+              <option value="Cartão de Crédito">Cartão de Crédito</option>
+              <option value="Dinheiro">Dinheiro (Caixa Físico)</option>
+              <option value="Outro">Outro</option>
+            </select>
+          </div>
+
+          <div className="pt-2 flex gap-3">
+            <button
+              type="button"
+              disabled={isBatchPaying}
+              onClick={() => setIsBatchPayModalOpen(false)}
+              className="flex-1 py-3 rounded-lg text-sm font-bold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-white/5 hover:bg-slate-200 dark:hover:bg-white/10 transition-colors"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={isBatchPaying}
+              className="flex-1 py-3 rounded-lg text-sm font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow-lg shadow-emerald-600/20 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {isBatchPaying ? 'Processando lote...' : 'Confirmar Baixa em Lote'}
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Bank Reconciliation Modal */}
+      <SimpleBankReconciliationModal
+        isOpen={isReconcileModalOpen}
+        onClose={() => setIsReconcileModalOpen(false)}
+        pendingPayables={accountsPayable.filter((ap) => ap.status === 'pending')}
+        onPayPayable={payAccountPayable}
+        onCreateExpenseTransaction={
+          onCreateExpenseTransaction ??
+          (async (input) => {
+            await createOneTimeAccountPayable({
+              name: input.description,
+              amount: input.amount,
+              due_date: input.date,
+              category: input.category,
+              idempotency_key: crypto.randomUUID(),
+            });
+          })
+        }
+        onNotify={(message, type) => setToast({ message, type })}
+        onReconciled={onReconciled}
+      />
     </div>
   );
 };

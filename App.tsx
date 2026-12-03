@@ -41,6 +41,7 @@ const Expenses = lazy(() => import('./pages/Expenses'));
 const AccountsReceivable = lazy(() => import('./pages/AccountsReceivable'));
 const BankReconciliation = lazy(() => import('./pages/BankReconciliation'));
 const CashClosingPage = lazy(() => import('./pages/CashClosingPage'));
+const Goals = lazy(() => import('./pages/Goals'));
 const KioskAdmin = lazy(() => import('./pages/KioskAdmin'));
 const Landing = lazy(() => import('./pages/Landing'));
 const Login = lazy(() => import('./pages/Login'));
@@ -361,6 +362,7 @@ const AppRoutes: React.FC = () => {
             <Route path="/suppliers" element={<ManagerRoute><Suppliers /></ManagerRoute>} />
             <Route path="/promotions" element={<ManagerRoute><Promotions /></ManagerRoute>} />
             <Route path="/payment-terminals" element={<ManagerRoute><PaymentTerminals /></ManagerRoute>} />
+            <Route path="/goals" element={<Goals />} />
             <Route path="/superadmin" element={<SuperAdminRoute><SuperAdmin /></SuperAdminRoute>} />
           </Route>
         </Route>

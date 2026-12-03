@@ -101,13 +101,14 @@ export const ServiceMatrixCard: React.FC<ServiceMatrixCardProps> = ({ services }
         <>
           <div className="h-[250px] w-full min-w-0">
             <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
-              <ScatterChart margin={{ top: 14, right: 16, bottom: 8, left: 0 }}>
+              <ScatterChart margin={{ top: 16, right: 24, bottom: 8, left: 4 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="var(--color-line, #E8DFC9)" />
                 <XAxis
                   type="number"
                   dataKey="count"
                   name="Volume"
                   unit="x"
+                  domain={[0, 'dataMax + 20']}
                   stroke="var(--color-ink-soft, #6B6252)"
                   fontSize={11}
                   tickLine={false}
@@ -116,6 +117,7 @@ export const ServiceMatrixCard: React.FC<ServiceMatrixCardProps> = ({ services }
                   type="number"
                   dataKey="avgTicket"
                   name="Ticket Médio"
+                  domain={[0, 'dataMax + 15']}
                   stroke="var(--color-ink-soft, #6B6252)"
                   fontSize={11}
                   tickLine={false}
@@ -165,7 +167,7 @@ export const ServiceMatrixCard: React.FC<ServiceMatrixCardProps> = ({ services }
                     <Cell
                       key={entry.name}
                       fill={QUADRANT_META[entry.quadrant].color}
-                      fillOpacity={0.85}
+                      fillOpacity={0.9}
                     />
                   ))}
                 </Scatter>
@@ -189,9 +191,17 @@ export const ServiceMatrixCard: React.FC<ServiceMatrixCardProps> = ({ services }
                   </div>
                   <p className="text-[11px] text-ink-soft leading-snug">{meta.action}</p>
                   {items.length > 0 && (
-                    <p className="text-[11px] font-semibold text-ink truncate">
-                      {items.map((i) => `${i.name} (${i.count}x)`).join(' · ')}
-                    </p>
+                    <div className="flex flex-wrap gap-1.5 pt-1">
+                      {items.map((item) => (
+                        <span
+                          key={item.name}
+                          className="inline-flex items-center gap-1 rounded-md bg-card border border-line px-2 py-0.5 text-[11px] font-semibold text-ink leading-snug break-words"
+                        >
+                          <span>{item.name}</span>
+                          <span className="text-ink-soft font-bold">({item.count}×)</span>
+                        </span>
+                      ))}
+                    </div>
                   )}
                 </div>
               );
