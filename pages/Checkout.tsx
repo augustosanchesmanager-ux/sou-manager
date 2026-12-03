@@ -118,7 +118,7 @@ import {
 } from './checkout/checkoutHelpers';
 
 const Checkout: React.FC = () => {
-    const { id: comandaId } = useParams<{ id: string }>();
+    const { id: routeComandaId } = useParams<{ id: string }>();
     const location = useLocation();
     const navigate = useNavigate();
     const { appSlug, schema, tenantId, user, accessRole, canAccessSuperAdmin } = useAuth();
@@ -135,6 +135,7 @@ const Checkout: React.FC = () => {
     const professionalLabelLower = professionalLabel.toLowerCase();
     const checkoutState = (location.state as CheckoutLocationState | null) || null;
     const searchParams = new URLSearchParams(location.search);
+    const comandaId = routeComandaId || searchParams.get('comandaId') || undefined;
     const requestedMode = searchParams.get('mode');
     const checkoutEntryMode: CheckoutEntryMode = comandaId
         ? 'edit_comanda'
@@ -625,7 +626,22 @@ const Checkout: React.FC = () => {
             setActivePromotions([]);
         }
         setLoading(false);
-    }, [appSlug, comandaId, schema, tenantId]);
+    }, [accessRole, appSlug, comandaId, isEsteticaApp, schema, tenantId, user?.id]);
+
+    const prevComandaIdRef = React.useRef<string | undefined>(comandaId);
+
+    useEffect(() => {
+        if (prevComandaIdRef.current !== comandaId) {
+            prevComandaIdRef.current = comandaId;
+            setLoadedComandaStatus(null);
+            setPaymentSummary(null);
+            setIsSplitMode(false);
+            setSplitPayments([]);
+            if (!comandaId && !checkoutState?.fromAppointment) {
+                resetOperationalState();
+            }
+        }
+    }, [checkoutState?.fromAppointment, comandaId, resetOperationalState]);
 
     useEffect(() => {
         fetchData();

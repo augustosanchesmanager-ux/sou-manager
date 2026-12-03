@@ -159,7 +159,7 @@ const SettlementModal: React.FC<SettlementModalProps> = ({
                             onClick={() => {
                                 onClose();
                                 if (entry?.id) {
-                                    navigate(`/checkout?comandaId=${entry.id}`);
+                                    navigate(`/checkout/${entry.id}`);
                                 } else {
                                     navigate('/checkout');
                                 }

@@ -2004,7 +2004,7 @@ const AccountsReceivable: React.FC = () => {
                                                             <>
                                                                 <button
                                                                     type="button"
-                                                                    onClick={() => navigate(`/checkout?comandaId=${entry.id}`)}
+                                                                    onClick={() => navigate(`/checkout/${entry.id}`)}
                                                                     title="Abrir comanda no Checkout"
                                                                     className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[11px] font-bold text-slate-700 shadow-sm transition hover:bg-slate-50 dark:border-border-dark dark:bg-card-dark dark:text-slate-300 dark:hover:bg-white/5"
                                                                 >
@@ -2174,7 +2174,7 @@ const AccountsReceivable: React.FC = () => {
                                                         <>
                                                             <button
                                                                 type="button"
-                                                                onClick={() => navigate(`/checkout?comandaId=${entry.id}`)}
+                                                                onClick={() => navigate(`/checkout/${entry.id}`)}
                                                                 title="Abrir comanda no Checkout"
                                                                 className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-700 shadow-sm transition hover:bg-slate-50 dark:border-border-dark dark:bg-card-dark dark:text-slate-300 dark:hover:bg-white/5"
                                                             >
