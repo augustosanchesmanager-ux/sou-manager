@@ -92,6 +92,7 @@ export const MOCK_TENANT_PROFILE: PublicTenantProfile = {
       duration: 30,
       active: true,
       category: 'Corte',
+      image_url: 'https://images.unsplash.com/photo-1595883944717-d38a8197122f?w=400&h=400&fit=crop',
     },
     {
       id: 'srv-002',
@@ -100,6 +101,7 @@ export const MOCK_TENANT_PROFILE: PublicTenantProfile = {
       duration: 30,
       active: true,
       category: 'Barba',
+      image_url: 'https://images.unsplash.com/photo-1588883642665-d48868319346?w=400&h=400&fit=crop',
     },
     {
       id: 'srv-003',
@@ -108,6 +110,7 @@ export const MOCK_TENANT_PROFILE: PublicTenantProfile = {
       duration: 50,
       active: true,
       category: 'Combo',
+      image_url: 'https://images.unsplash.com/photo-1527021056087-2959f0b9a41c?w=400&h=400&fit=crop',
     },
     {
       id: 'srv-004',
@@ -116,6 +119,7 @@ export const MOCK_TENANT_PROFILE: PublicTenantProfile = {
       duration: 15,
       active: true,
       category: 'Acabamento',
+      image_url: 'https://images.unsplash.com/photo-1570173626746-f3417129f5d8?w=400&h=400&fit=crop',
     },
     {
       id: 'srv-005',
@@ -124,6 +128,7 @@ export const MOCK_TENANT_PROFILE: PublicTenantProfile = {
       duration: 25,
       active: true,
       category: 'Tratamento',
+      image_url: 'https://images.unsplash.com/photo-1562332950-7d4e607e139b?w=400&h=400&fit=crop',
     },
     {
       id: 'srv-006',
@@ -132,6 +137,7 @@ export const MOCK_TENANT_PROFILE: PublicTenantProfile = {
       duration: 40,
       active: true,
       category: 'Barba',
+      image_url: 'https://images.unsplash.com/photo-1606942559399-42160b65f62a?w=400&h=400&fit=crop',
     },
   ],
   staff: [
@@ -140,24 +146,28 @@ export const MOCK_TENANT_PROFILE: PublicTenantProfile = {
       name: 'Zé (Dono)',
       status: 'active',
       role: 'manager',
+      avatar_url: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=200&h=200&fit=crop',
     },
     {
       id: 'stf-002',
       name: 'Marcos Silva',
       status: 'active',
       role: 'barber',
+      avatar_url: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=200&h=200&fit=crop',
     },
     {
       id: 'stf-003',
       name: 'Rafael Santos',
       status: 'active',
       role: 'barber',
+      avatar_url: 'https://images.unsplash.com/photo-1469334031218-e382a71b716b?w=200&h=200&fit=crop',
     },
     {
       id: 'stf-004',
       name: 'Lucas Oliveira',
       status: 'active',
       role: 'barber',
+      avatar_url: 'https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?w=200&h=200&fit=crop',
     },
   ],
 };

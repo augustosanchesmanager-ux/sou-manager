@@ -92,6 +92,21 @@ export const ServicesGridSelector: React.FC<ServicesGridSelectorProps> = ({
           </div>
         </div>
 
+        {/* Service illustrative photo */}
+        {service.image_url && (
+          <div className="my-2 flex-1 relative overflow-hidden rounded-xl bg-neutral-800/50">
+            <img
+              src={service.image_url}
+              alt={service.name}
+              className="w-full h-20 sm:h-24 object-cover"
+              loading="lazy"
+              width={400}
+              height={400}
+              decoding="async"
+            />
+          </div>
+        )}
+
         {/* Middle: Service Name in pure white with line-clamp-2 */}
         <div className="my-2 flex-1 flex items-center">
           <h3 className="font-bold text-xs sm:text-sm text-white line-clamp-2 leading-snug">
