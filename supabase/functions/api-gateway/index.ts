@@ -211,7 +211,7 @@ Deno.serve(async (req: Request) => {
       async getService(tenantId, serviceId) {
         const { data, error } = await adminClient
           .from('services')
-          .select('id, name, price, duration_minutes')
+          .select('id, name, price, duration')
           .eq('tenant_id', tenantId)
           .eq('id', serviceId)
           .maybeSingle();
@@ -220,7 +220,15 @@ Deno.serve(async (req: Request) => {
           console.error(`[API-GATEWAY] [${requestId}] Error fetching service:`, error);
           throw error;
         }
-        return data || null;
+        if (!data) {
+          return null;
+        }
+        return {
+          id: data.id,
+          name: data.name,
+          price: Number(data.price ?? 0),
+          duration_minutes: data.duration ?? 30,
+        };
       },
 
       async checkSlotOverlap({ tenantId, barberId, startTime, endTime }) {
@@ -374,7 +382,7 @@ Deno.serve(async (req: Request) => {
       async getProductsByIds(tenantId, productIds) {
         const { data, error } = await adminClient
           .from('products')
-          .select('id, name, sale_price')
+          .select('id, name, sale_price, price')
           .eq('tenant_id', tenantId)
           .in('id', productIds);
 
@@ -385,7 +393,7 @@ Deno.serve(async (req: Request) => {
         return (data || []).map((p: any) => ({
           id: p.id,
           name: p.name,
-          sale_price: p.sale_price ?? 0,
+          sale_price: Number(p.sale_price ?? p.price ?? 0),
         }));
       },
 
@@ -521,7 +529,7 @@ Deno.serve(async (req: Request) => {
       async getProducts({ tenantId, includeInactive, category: _category, limit, offset }) {
         let query = adminClient
           .from('products')
-          .select('id, tenant_id, name, description, sale_price, stock_quantity, active, created_at', { count: 'exact' })
+          .select('id, tenant_id, name, description, sale_price, price, stock_quantity, active, created_at', { count: 'exact' })
           .eq('tenant_id', tenantId)
           .order('name', { ascending: true })
           .range(offset, offset + limit - 1);
@@ -541,7 +549,7 @@ Deno.serve(async (req: Request) => {
           tenant_id: p.tenant_id,
           name: p.name,
           description: p.description || undefined,
-          price: Number(p.sale_price ?? 0),
+          price: Number(p.sale_price ?? p.price ?? 0),
           stock_quantity: p.stock_quantity ?? 0,
           active: p.active ?? true,
           created_at: p.created_at,

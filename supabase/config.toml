@@ -95,6 +95,16 @@ verify_jwt = true
 # Exige JWT autenticado + validação interna de tenant_id e role (owner/manager/superadmin).
 verify_jwt = true
 
+[functions.api-gateway]
+# Fase 8.2 (ADR-032-API): Public API Gateway autenticada via API Key SHA-256 (smg_live_*)
+# e rota publica /v1/health — validacao de credencial e escopos executada internamente.
+verify_jwt = false
+
+[functions.webhook-dispatcher]
+# Fase 8.3 (ADR-032-API): Worker de despacho de webhooks outbox com assinatura HMAC-SHA256.
+# Validacao de Bearer (EDGE_JWT_SECRET / SUPABASE_SERVICE_ROLE_KEY) executada internamente.
+verify_jwt = false
+
 # Habilita o servidor local de Edge Functions
 # local = true
 
