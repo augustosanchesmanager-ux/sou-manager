@@ -1900,6 +1900,8 @@ const Schedule: React.FC = () => {
           );
         } catch {
           setError('Erro ao cadastrar cliente.');
+          scheduleCreateLockRef.current = false;
+          scheduleIdempotencyKeyRef.current = null;
           return;
         }
       }
@@ -1971,6 +1973,19 @@ const Schedule: React.FC = () => {
         return;
       }
     }
+
+    let createdSuccessNavState: {
+      operationType: 'appointment';
+      appointment: {
+        id: string;
+        client: string;
+        clientPhone: string;
+        service: string;
+        professional: string;
+        dateTime: string;
+        status: string;
+      };
+    } | null = null;
 
     setIsSavingAppointment(true);
     try {
@@ -2198,22 +2213,25 @@ const Schedule: React.FC = () => {
       }
 
       setToast({ message: 'Agendamento criado com sucesso!', type: 'success' });
-      navigate('/operation-success', {
-        state: {
-          operationType: 'appointment',
-          appointment: {
-            id: newAptId,
-            client: formData.client,
-            clientPhone: formData.clientPhone || clientsList.find(c => c.name.toLowerCase() === formData.client.toLowerCase())?.phone || '',
-            service: selectedServicesLabel,
-            professional: selectedStaff?.name || '',
-            dateTime: startTimeLine.toISOString(),
-            status: 'confirmed',
-          },
+      createdSuccessNavState = {
+        operationType: 'appointment',
+        appointment: {
+          id: newAptId,
+          client: formData.client,
+          clientPhone: formData.clientPhone || clientsList.find(c => c.name.toLowerCase() === formData.client.toLowerCase())?.phone || '',
+          service: selectedServicesLabel,
+          professional: selectedStaff?.name || '',
+          dateTime: startTimeLine.toISOString(),
+          status: 'confirmed',
         },
-        replace: true,
-      });
+      };
     }
+    } catch (saveErr) {
+      const message = saveErr instanceof Error ? saveErr.message : 'Erro ao salvar agendamento.';
+      console.error('Erro ao salvar agendamento:', saveErr);
+      setError(message);
+      setToast({ message, type: 'error' });
+      return;
     } finally {
       scheduleCreateLockRef.current = false;
       scheduleIdempotencyKeyRef.current = null;
@@ -2245,6 +2263,15 @@ const Schedule: React.FC = () => {
       recurrenceCustomDays: 7,
       recurrenceEndDate: '',
     });
+
+    if (createdSuccessNavState) {
+      navigate('/operation-success', {
+        state: createdSuccessNavState,
+        replace: true,
+      });
+      return;
+    }
+
     fetchAppointments();
   };
 
