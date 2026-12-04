@@ -151,7 +151,9 @@ export const usePaymentTerminals = () => {
           installments_max: r.installments_max ?? 1,
           rate_percentage: Number(r.rate_percentage) || 0,
           fixed_fee: Number(r.fixed_fee) || 0,
-          settlement_days: Number(r.settlement_days) || 1,
+          settlement_days: Number.isFinite(Number(r.settlement_days))
+            ? Math.max(0, Math.floor(Number(r.settlement_days)))
+            : 1,
         }));
 
         const { data: rateData, error: ratesErr } = await client
@@ -249,7 +251,9 @@ export const usePaymentTerminals = () => {
           installments_max: r.installments_max ?? 1,
           rate_percentage: Number(r.rate_percentage) || 0,
           fixed_fee: Number(r.fixed_fee) || 0,
-          settlement_days: Number(r.settlement_days) || 1,
+          settlement_days: Number.isFinite(Number(r.settlement_days))
+            ? Math.max(0, Math.floor(Number(r.settlement_days)))
+            : 1,
         }));
 
         const { error: insertErr } = await client
@@ -266,6 +270,57 @@ export const usePaymentTerminals = () => {
     [tenantId, fetchTerminals],
   );
 
+  const updateTerminal = useCallback(
+    async (
+      terminalId: string,
+      input: CreateTerminalInput,
+    ): Promise<void> => {
+      if (!tenantId) throw new Error('tenant_id obrigatório');
+      const client = getSharedClient();
+
+      if (input.is_default) {
+        await client
+          .from('payment_terminals')
+          .update({ is_default: false, updated_at: new Date().toISOString() })
+          .eq('tenant_id', tenantId);
+      }
+
+      const { error: updErr } = await client
+        .from('payment_terminals')
+        .update({
+          name: input.name.trim(),
+          acquirer: input.acquirer,
+          is_default: Boolean(input.is_default),
+          updated_at: new Date().toISOString(),
+        })
+        .eq('tenant_id', tenantId)
+        .eq('id', terminalId);
+
+      if (updErr) {
+        throw new Error(updErr.message);
+      }
+
+      if (input.rates) {
+        await saveRates(
+          terminalId,
+          input.rates.map((r) => ({
+            method: r.method,
+            installments_min: r.installments_min ?? 1,
+            installments_max: r.installments_max ?? 1,
+            rate_percentage: Number(r.rate_percentage) || 0,
+            fixed_fee: Number(r.fixed_fee) || 0,
+            settlement_days: Number.isFinite(Number(r.settlement_days))
+              ? Math.max(0, Math.floor(Number(r.settlement_days)))
+              : 1,
+          })),
+        );
+      } else {
+        await fetchTerminals();
+      }
+    },
+    [tenantId, fetchTerminals, saveRates],
+  );
+
   return {
     terminals,
     loading,
@@ -273,6 +328,7 @@ export const usePaymentTerminals = () => {
     defaultTerminal,
     refreshTerminals: fetchTerminals,
     createTerminal,
+    updateTerminal,
     setDefaultTerminal,
     deleteTerminal,
     saveRates,

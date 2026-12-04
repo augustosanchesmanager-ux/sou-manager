@@ -133,7 +133,7 @@ export const biService = {
     const transactionsClient = getClientForTable('transactions', 'barber');
     const { data } = await transactionsClient
       .from('transactions')
-      .select('type, amount, category')
+      .select('type, amount, category, status')
       .eq('tenant_id', tenantId)
       .gte('date', fromDate);
 
@@ -153,11 +153,11 @@ export const biService = {
     const transactionsClient = getClientForTable('transactions', 'barber');
     const { data } = await transactionsClient
       .from('transactions')
-      .select('category, amount')
+      .select('category, amount, status')
       .eq('tenant_id', tenantId)
       .eq('type', 'expense');
 
-    return (data || []) as Array<{ category?: string; amount?: number }>;
+    return (data || []) as Array<{ category?: string; amount?: number; status?: string | null }>;
   },
 
   async fetchMonitoringSnapshotData() {

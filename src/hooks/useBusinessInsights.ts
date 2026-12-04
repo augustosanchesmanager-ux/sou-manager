@@ -2,7 +2,12 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { supabase, getScopedClient, getClientForTable } from '../../services/supabaseClient';
 import { useAuth } from '../../context/AuthContext';
 import { logSupabaseError } from '../lib/supabase/errors';
-import { buildRevenueEvolutionSeries } from '../modules/bi/biAnalyticsHelpers';
+import {
+  buildRevenueEvolutionSeries,
+  computeCashBasisFinancials,
+  filterProductiveStaff,
+  isPaidCashTransaction,
+} from '../modules/bi/biAnalyticsHelpers';
 import type {
   BusinessPeriod,
   BusinessInsightsFilters,
@@ -63,6 +68,36 @@ interface InsightsTransactionRow {
   date: string;
   type: string | null;
   payment_method: string | null;
+  status?: string | null;
+  category?: string | null;
+}
+
+const TX_PAGE_SIZE = 1000;
+
+async function fetchPaginatedBiTransactions(
+  transactionsClient: ReturnType<typeof getClientForTable>,
+  tenantId: string,
+  fromDate: string
+): Promise<InsightsTransactionRow[]> {
+  const allRows: InsightsTransactionRow[] = [];
+  let offset = 0;
+
+  while (true) {
+    const { data, error } = await transactionsClient
+      .from('transactions')
+      .select('id, amount, date, type, payment_method, status, category')
+      .eq('tenant_id', tenantId)
+      .gte('date', fromDate)
+      .order('date', { ascending: true })
+      .range(offset, offset + TX_PAGE_SIZE - 1);
+
+    if (error || !data || data.length === 0) break;
+    allRows.push(...(data as InsightsTransactionRow[]));
+    if (data.length < TX_PAGE_SIZE) break;
+    offset += TX_PAGE_SIZE;
+  }
+
+  return allRows;
 }
 
 interface InsightsAppointmentRow {
@@ -89,6 +124,13 @@ interface InsightsStaffRow {
   id: string;
   name: string;
   avatar?: string | null;
+  role?: string | null;
+  status?: string | null;
+  working_hours?: {
+    _profile?: {
+      show_in_calendar?: boolean | null;
+    } | null;
+  } | null;
 }
 
 interface InsightsProductRow {
@@ -170,8 +212,14 @@ export const useBusinessInsights = (filters: BusinessInsightsFilters) => {
       const comandaItemsClient = getClientForTable('comanda_items', APP_SLUG_FOR_BI);
       const comandasClient = getClientForTable('comandas', APP_SLUG_FOR_BI);
 
+      const refSaoPauloIso = to.toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+      const [refYear, refMonth] = refSaoPauloIso.split('-').map(Number);
+      const sixMonthsStartStr = new Date(Date.UTC(refYear, refMonth - 1 - 5, 1)).toISOString().slice(0, 10);
+      const prevFromStr = prevFrom.toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+      const txMinDate = sixMonthsStartStr < prevFromStr ? sixMonthsStartStr : prevFromStr;
+
       const [
-        transactionsRes,
+        transactions,
         appointmentsRes,
         clientsRes,
         staffRes,
@@ -179,11 +227,7 @@ export const useBusinessInsights = (filters: BusinessInsightsFilters) => {
         comandaItemsRes,
         comandasRes,
       ] = await Promise.all([
-        transactionsClient
-          .from('transactions')
-          .select('id, amount, date, type, payment_method')
-          .eq('tenant_id', tenantId)
-          .order('date', { ascending: true }),
+        fetchPaginatedBiTransactions(transactionsClient, tenantId, txMinDate),
         appointmentsClient
           .from('appointments')
           .select('id, status, start_time, client_id, staff_id, staff_name, service_name, price')
@@ -196,7 +240,7 @@ export const useBusinessInsights = (filters: BusinessInsightsFilters) => {
           .order('name'),
         supabase
           .from('staff')
-          .select('id, name, avatar')
+          .select('id, name, avatar, role, status, working_hours')
           .eq('tenant_id', tenantId)
           .eq('status', 'active'),
         productsClient
@@ -214,10 +258,11 @@ export const useBusinessInsights = (filters: BusinessInsightsFilters) => {
           .eq('status', 'paid'),
       ]);
 
-      const transactions: InsightsTransactionRow[] = transactionsRes.error ? [] : ((transactionsRes.data as InsightsTransactionRow[] | null) || []);
       const appointments: InsightsAppointmentRow[] = appointmentsRes.error ? [] : ((appointmentsRes.data as InsightsAppointmentRow[] | null) || []);
       const clients: InsightsClientRow[] = clientsRes.error ? [] : ((clientsRes.data as InsightsClientRow[] | null) || []);
-      const staff: InsightsStaffRow[] = staffRes.error ? [] : ((staffRes.data as InsightsStaffRow[] | null) || []);
+      const staff: InsightsStaffRow[] = filterProductiveStaff(
+        staffRes.error ? [] : ((staffRes.data as InsightsStaffRow[] | null) || [])
+      );
       const products: InsightsProductRow[] = productsRes.error ? [] : ((productsRes.data as InsightsProductRow[] | null) || []);
       const comandaItems = comandaItemsRes.error ? [] : (comandaItemsRes.data || []);
       const comandas: InsightsComandaRow[] = comandasRes.error ? [] : ((comandasRes.data as InsightsComandaRow[] | null) || []);
@@ -244,28 +289,21 @@ export const useBusinessInsights = (filters: BusinessInsightsFilters) => {
         return d >= prevFrom && d < prevTo;
       });
 
-      // Financial KPIs
-      const income = filteredTransactions
-        .filter((t) => t.type === 'income')
-        .reduce((sum, t) => sum + (Number(t.amount) || 0), 0);
-      const expenses = filteredTransactions
-        .filter((t) => t.type === 'expense')
-        .reduce((sum, t) => sum + (Number(t.amount) || 0), 0);
-      const prevIncome = prevTransactions
-        .filter((t) => t.type === 'income')
-        .reduce((sum, t) => sum + (Number(t.amount) || 0), 0);
-      const prevExpenses = prevTransactions
-        .filter((t) => t.type === 'expense')
-        .reduce((sum, t) => sum + (Number(t.amount) || 0), 0);
-      void prevExpenses;
+      // Financial KPIs (Regime de Caixa, excluindo categoria Pessoal)
+      const currentCash = computeCashBasisFinancials(filteredTransactions);
+      const prevCash = computeCashBasisFinancials(prevTransactions);
 
-      const profit = income - expenses;
-      const profitMargin = income > 0 ? (profit / income) * 100 : 0;
+      const income = currentCash.grossRevenue;
+      const expenses = currentCash.operatingExpenses;
+      const prevIncome = prevCash.grossRevenue;
+
+      const profit = currentCash.netOperatingCash;
+      const profitMargin = currentCash.netProfitMargin;
       const revenueGrowth = prevIncome > 0 ? ((income - prevIncome) / prevIncome) * 100 : 0;
 
-      const incomeCount = filteredTransactions.filter((t) => t.type === 'income').length;
+      const incomeCount = filteredTransactions.filter((t) => t.type === 'income' && isPaidCashTransaction(t)).length;
       const avgTicket = incomeCount > 0 ? income / incomeCount : 0;
-      const prevIncomeCount = prevTransactions.filter((t) => t.type === 'income').length;
+      const prevIncomeCount = prevTransactions.filter((t) => t.type === 'income' && isPaidCashTransaction(t)).length;
       const prevAvgTicket = prevIncomeCount > 0 ? prevIncome / prevIncomeCount : 0;
       const avgTicketGrowth = prevAvgTicket > 0 ? ((avgTicket - prevAvgTicket) / prevAvgTicket) * 100 : 0;
 
@@ -436,7 +474,7 @@ export const useBusinessInsights = (filters: BusinessInsightsFilters) => {
 
       const methodMap: Record<string, number> = {};
       filteredTransactions
-        .filter((t) => t.type === 'income')
+        .filter((t) => t.type === 'income' && isPaidCashTransaction(t))
         .forEach((t) => {
           const m = t.payment_method || 'Outros';
           methodMap[m] = (methodMap[m] || 0) + (Number(t.amount) || 0);

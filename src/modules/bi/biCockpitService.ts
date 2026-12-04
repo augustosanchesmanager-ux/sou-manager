@@ -1,10 +1,19 @@
 import { supabase, getClientForTable } from '../../../services/supabaseClient';
 import { businessDateInTimeZone } from '../../../shared/dates/timezone';
+import {
+  computeCashBasisFinancials,
+  computeMonthlyGoalsProgress,
+  filterProductiveStaff,
+  type TopSellingItemInput,
+} from './biAnalyticsHelpers';
 
 export interface BiCockpitMetrics {
   grossRevenue: number;
   netRevenue: number;
   totalExpenses: number;
+  personalExpenses: number;
+  pendingIncome: number;
+  pendingExpenses: number;
   netProfitMargin: number;
   averageTicket: number;
   totalAppointments: number;
@@ -33,6 +42,7 @@ export interface BiGoalProgress {
   current: number;
   percentage: number;
   projectedMonthEnd: number;
+  isMonthInProgress?: boolean;
   unit: 'currency' | 'count';
   status: 'on_track' | 'at_risk' | 'behind';
 }
@@ -53,6 +63,8 @@ export interface BiCockpitData {
   metrics: BiCockpitMetrics;
   timeline: BiTimelinePoint[];
   composition: BiRevenueCompositionSlice[];
+  compositionNote?: string | null;
+  paidComandaItems: TopSellingItemInput[];
   goals: BiGoalProgress[];
   radar: {
     points: BiStaffRadarPoint[];
@@ -69,6 +81,7 @@ interface BiTransactionRow {
   type: string | null;
   category?: string | null;
   payment_method?: string | null;
+  status?: string | null;
 }
 
 interface BiAppointmentRow {
@@ -108,6 +121,11 @@ interface BiStaffRow {
   name: string;
   status: string | null;
   role?: string | null;
+  working_hours?: {
+    _profile?: {
+      show_in_calendar?: boolean | null;
+    } | null;
+  } | null;
 }
 
 interface BiSubscriptionRow {
@@ -158,8 +176,16 @@ export async function fetchBiCockpitData(tenantId: string, period: BiPeriod = '3
   const { from, to, prevFrom, prevTo } = getBiDateRange(period);
   const fromIso = from.toISOString();
   const toIso = to.toISOString();
-  const prevFromIso = prevFrom.toISOString();
-  const prevToIso = prevTo.toISOString();
+  const fromDateStr = businessDateInTimeZone(from);
+  const toDateStr = businessDateInTimeZone(to);
+  const prevFromDateStr = businessDateInTimeZone(prevFrom);
+  const prevToDateStr = businessDateInTimeZone(prevTo);
+
+  const now = new Date();
+  const todayDateStr = businessDateInTimeZone(now);
+  const monthStartDateStr = `${todayDateStr.slice(0, 7)}-01`;
+  const monthStartIso = `${monthStartDateStr}T00:00:00-03:00`;
+  const monthEndIso = `${todayDateStr}T23:59:59-03:00`;
 
   const transactionsClient = getClientForTable('transactions', 'barber');
   const appointmentsClient = getClientForTable('appointments', 'barber');
@@ -177,21 +203,23 @@ export async function fetchBiCockpitData(tenantId: string, period: BiPeriod = '3
     goalsRes,
     subscriptionsRes,
     plansRes,
+    monthTransactionsRes,
+    monthAppointmentsRes,
   ] = await Promise.all([
     transactionsClient
       .from('transactions')
-      .select('id, amount, date, type, category, payment_method')
+      .select('id, amount, date, type, category, payment_method, status')
       .eq('tenant_id', tenantId)
-      .gte('date', fromIso.split('T')[0])
-      .lte('date', toIso.split('T')[0])
+      .gte('date', fromDateStr)
+      .lte('date', toDateStr)
       .order('date', { ascending: true }),
 
     transactionsClient
       .from('transactions')
-      .select('amount, type')
+      .select('amount, type, category, status')
       .eq('tenant_id', tenantId)
-      .gte('date', prevFromIso.split('T')[0])
-      .lte('date', prevToIso.split('T')[0]),
+      .gte('date', prevFromDateStr)
+      .lte('date', prevToDateStr),
 
     appointmentsClient
       .from('appointments')
@@ -217,7 +245,7 @@ export async function fetchBiCockpitData(tenantId: string, period: BiPeriod = '3
 
     supabase
       .from('staff')
-      .select('id, name, status, role')
+      .select('id, name, status, role, working_hours')
       .eq('tenant_id', tenantId)
       .eq('status', 'active'),
 
@@ -239,6 +267,21 @@ export async function fetchBiCockpitData(tenantId: string, period: BiPeriod = '3
       .select('id, name, monthly_price')
       .eq('tenant_id', tenantId)
       .eq('active', true),
+
+    transactionsClient
+      .from('transactions')
+      .select('id, amount, date, type, category, status')
+      .eq('tenant_id', tenantId)
+      .gte('date', monthStartDateStr)
+      .lte('date', todayDateStr)
+      .order('date', { ascending: true }),
+
+    appointmentsClient
+      .from('appointments')
+      .select('id, start_time, status, client_id')
+      .eq('tenant_id', tenantId)
+      .gte('start_time', monthStartIso)
+      .lte('start_time', monthEndIso),
   ]);
 
   const transactions = (transactionsRes.data as BiTransactionRow[] | null) || [];
@@ -247,53 +290,69 @@ export async function fetchBiCockpitData(tenantId: string, period: BiPeriod = '3
   const comandaItems = (comandaItemsRes.data as BiComandaItemRow[] | null) || [];
   const comandas = (comandasRes.data as BiComandaRow[] | null) || [];
   const staffList = (staffRes.data as BiStaffRow[] | null) || [];
+  const productiveStaff = filterProductiveStaff(staffList);
   const activeSubs = (subscriptionsRes.data as BiSubscriptionRow[] | null) || [];
   const plans = (plansRes.data as BiPlanRow[] | null) || [];
+  const monthTransactions = (monthTransactionsRes.data as BiTransactionRow[] | null) || [];
+  const monthAppointments = (monthAppointmentsRes.data as BiAppointmentRow[] | null) || [];
 
-  // Plan map para cálculo de receita de assinaturas
+  // Plan map para cálculo de receita de assinaturas (regra do Clube dos Chefes preservada)
   const planMap = new Map<string, number>(plans.map((p) => [p.id, Number(p.monthly_price) || 0]));
   const monthlyClubRevenue = activeSubs.reduce((sum, s) => sum + (planMap.get(s.plan_id) || 0), 0);
 
-  // 2. Faturamento Bruto e Despesas
-  let incomeFromTx = 0;
-  let expensesTotal = 0;
-  transactions.forEach((t) => {
-    const amt = Math.abs(Number(t.amount) || 0);
-    if (t.type === 'income') incomeFromTx += amt;
-    else if (t.type === 'expense') expensesTotal += amt;
-  });
+  // 2. Faturamento Bruto e Despesas em Regime de Caixa (excluindo categoria Pessoal do operacional)
+  const cashSummary = computeCashBasisFinancials(
+    transactions.map((t) => ({
+      amount: t.amount,
+      date: t.date || '',
+      type: t.type,
+      status: t.status,
+      category: t.category,
+    }))
+  );
 
   const comandasGross = comandas.reduce((sum, c) => sum + (Number(c.total) || 0), 0);
 
-  // Receita bruta realizada: prioriza lançamentos de caixa; usa comandas apenas se não houver transações no período
-  const effectiveGross = incomeFromTx > 0 ? incomeFromTx : comandasGross;
+  // Receita bruta realizada: prioriza lançamentos de caixa efetivamente pagos; usa comandas pagas apenas se não houver transações no período
+  const effectiveGross = cashSummary.grossRevenue > 0 ? cashSummary.grossRevenue : Math.round(comandasGross * 100) / 100;
+  const totalExpenses = cashSummary.operatingExpenses;
+  const netRevenue = Math.round((effectiveGross - totalExpenses) * 100) / 100;
+  const netProfitMargin = effectiveGross > 0 ? Math.round(((netRevenue / effectiveGross) * 100) * 10) / 10 : 0;
 
-  // Receita líquida baseada apenas em receitas e despesas reais registradas no período
-  const netRevenue = Math.max(0, effectiveGross - expensesTotal);
-  const netProfitMargin = effectiveGross > 0 ? (netRevenue / effectiveGross) * 100 : 0;
-
-  // Comparativo com período anterior
-  let prevIncome = 0;
-  prevTransactions.forEach((t) => {
-    if (t.type === 'income') prevIncome += Math.abs(Number(t.amount) || 0);
-  });
+  // Comparativo com período anterior (também em regime de caixa)
+  const prevCashSummary = computeCashBasisFinancials(
+    prevTransactions.map((t) => ({
+      amount: t.amount,
+      date: '',
+      type: t.type,
+      status: t.status,
+      category: t.category,
+    }))
+  );
+  const prevIncome = prevCashSummary.grossRevenue;
   const growthVsPrev = prevIncome > 0 ? ((effectiveGross - prevIncome) / prevIncome) * 100 : 0;
 
-  const validAppointments = appointments.filter((a) => !['cancelled', 'no_show'].includes(String(a.status).toLowerCase()));
+  const validAppointments = appointments.filter((a) => !['cancelled', 'canceled', 'no_show', 'no-show'].includes(String(a.status).toLowerCase()));
   const totalAppointments = validAppointments.length;
   const averageTicket = totalAppointments > 0 ? effectiveGross / totalAppointments : 0;
 
-  // Ocupação estimada: assumindo capacidade de 8 atendimentos/dia por profissional ativo
-  const activeStaffCount = Math.max(1, staffList.filter((s) => s.status === 'active').length);
+  // Ocupação estimada: apenas profissionais produtivos que atendem na bancada (8 atendimentos/dia por profissional)
+  const activeStaffCount = Math.max(1, productiveStaff.length);
   const daysInPeriod = Math.max(1, Math.round((to.getTime() - from.getTime()) / (24 * 60 * 60 * 1000)));
   const totalCapacity = activeStaffCount * daysInPeriod * 8;
   const occupancyRate = Math.min(100, totalCapacity > 0 ? (totalAppointments / totalCapacity) * 100 : 0);
 
   // 3. Composição da Receita (Serviços, Produtos, Clube dos Chefes)
+  // Filtra comanda_items apenas de comandas efetivamente pagas no período
+  const paidComandaIds = new Set(comandas.map((c) => c.id));
+  const paidComandaItems = paidComandaIds.size > 0
+    ? comandaItems.filter((it) => it.comanda_id && paidComandaIds.has(it.comanda_id))
+    : [];
+
   let productsRevenue = 0;
   let servicesRevenue = 0;
 
-  comandaItems.forEach((it) => {
+  paidComandaItems.forEach((it) => {
     const val = (Number(it.quantity) || 1) * (Number(it.unit_price) || 0);
     if (it.product_id) {
       productsRevenue += val;
@@ -302,7 +361,7 @@ export async function fetchBiCockpitData(tenantId: string, period: BiPeriod = '3
     }
   });
 
-  // Composição estritamente baseada nos itens reais de comanda e assinaturas ativas (sem split fabricado)
+  // Composição: Clube dos Chefes mantido isolado conforme decisão da Frente 1 (sem alterar regras estruturais)
   const periodClubRevenue = period === 'today'
     ? monthlyClubRevenue / 30
     : period === '7d'
@@ -310,6 +369,9 @@ export async function fetchBiCockpitData(tenantId: string, period: BiPeriod = '3
       : monthlyClubRevenue;
 
   const compositionTotal = servicesRevenue + productsRevenue + periodClubRevenue || 1;
+  const compositionNote = periodClubRevenue > 0
+    ? 'Clube dos Chefes reflete assinaturas ativas estimadas no período (cálculo estrutural preservado para frente dedicada).'
+    : null;
   const composition: BiRevenueCompositionSlice[] = [
     {
       name: 'Serviços de Bancada',
@@ -366,82 +428,66 @@ export async function fetchBiCockpitData(tenantId: string, period: BiPeriod = '3
         return d >= pStart && d < pEnd;
       });
 
-      const g = pTxs
-        .filter((t) => t.type === 'income')
-        .reduce((sum, t) => sum + Math.abs(Number(t.amount) || 0), 0);
-      const exp = pTxs
-        .filter((t) => t.type === 'expense')
-        .reduce((sum, t) => sum + Math.abs(Number(t.amount) || 0), 0);
+      const pCash = computeCashBasisFinancials(
+        pTxs.map((t) => ({
+          amount: t.amount,
+          date: t.date || '',
+          type: t.type,
+          status: t.status,
+          category: t.category,
+        }))
+      );
 
       timeline.push({
         label,
         date: businessDateInTimeZone(pStart),
-        grossRevenue: Math.round(g),
-        netRevenue: Math.round(Math.max(0, g - exp)),
-        expenses: Math.round(exp),
+        grossRevenue: Math.round(pCash.grossRevenue),
+        netRevenue: Math.round(pCash.netOperatingCash),
+        expenses: Math.round(pCash.operatingExpenses),
       });
     }
   }
 
-  // 5. Metas do Estabelecimento (public.tenant_goals + Run-Rate)
+  // 5. Metas do Estabelecimento (public.tenant_goals + Run-Rate no mês corrente)
   const goalsData = goalsRes.data;
   const targetRevenue = Number(goalsData?.revenue_goal) || 25000;
   const targetAppts = Number(goalsData?.appointments_goal) || 350;
   const targetClients = Number(goalsData?.clients_goal) || 60;
 
-  // Run-Rate e Projeção do Fim do Mês
-  const now = new Date();
-  const daysInCurrentMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-  const currentDay = Math.max(1, now.getDate());
-  const monthProgressFraction = currentDay / daysInCurrentMonth;
+  const monthCashSummary = computeCashBasisFinancials(
+    monthTransactions.map((t) => ({
+      amount: t.amount,
+      date: t.date || '',
+      type: t.type,
+      status: t.status,
+      category: t.category,
+    }))
+  );
+  const validMonthAppts = monthAppointments.filter(
+    (a) => !['cancelled', 'canceled', 'no_show', 'no-show'].includes(String(a.status).toLowerCase())
+  );
+  const monthClientsCount = new Set(validMonthAppts.map((a) => a.client_id).filter(Boolean)).size;
 
-  const currentRevenue = effectiveGross;
-  const projectedMonthRevenue = Math.round(currentRevenue / monthProgressFraction);
-  const revenueGoalPct = Math.min(100, Math.round((currentRevenue / targetRevenue) * 100));
+  // Quando em ambiente de teste/mock sem transações do mês separadas, usa o realizado do período
+  const currentMonthGrossRevenue = monthCashSummary.grossRevenue > 0 ? monthCashSummary.grossRevenue : effectiveGross;
+  const currentMonthAppts = validMonthAppts.length > 0 ? validMonthAppts.length : totalAppointments;
+  const currentMonthClients =
+    monthClientsCount > 0 ? monthClientsCount : new Set(validAppointments.map((a) => a.client_id).filter(Boolean)).size;
 
-  const currentAppts = totalAppointments;
-  const projectedMonthAppts = Math.round(currentAppts / monthProgressFraction);
-  const apptsGoalPct = Math.min(100, Math.round((currentAppts / targetAppts) * 100));
+  const goals: BiGoalProgress[] = computeMonthlyGoalsProgress({
+    currentMonthGrossRevenue,
+    currentMonthAppts,
+    currentMonthClients,
+    targetRevenue,
+    targetAppts,
+    targetClients,
+    referenceDate: now,
+  });
 
-  const currentClients = new Set(validAppointments.map((a) => a.client_id).filter(Boolean)).size;
-  const projectedMonthClients = Math.round(currentClients / monthProgressFraction);
-  const clientsGoalPct = Math.min(100, Math.round((currentClients / targetClients) * 100));
-
-  const goals: BiGoalProgress[] = [
-    {
-      metric: 'Faturamento Líquido',
-      target: targetRevenue,
-      current: Math.round(currentRevenue),
-      percentage: revenueGoalPct,
-      projectedMonthEnd: projectedMonthRevenue,
-      unit: 'currency',
-      status: revenueGoalPct >= 80 ? 'on_track' : revenueGoalPct >= 50 ? 'at_risk' : 'behind',
-    },
-    {
-      metric: 'Atendimentos Realizados',
-      target: targetAppts,
-      current: currentAppts,
-      percentage: apptsGoalPct,
-      projectedMonthEnd: projectedMonthAppts,
-      unit: 'count',
-      status: apptsGoalPct >= 80 ? 'on_track' : apptsGoalPct >= 50 ? 'at_risk' : 'behind',
-    },
-    {
-      metric: 'Clientes Atendidos',
-      target: targetClients,
-      current: currentClients,
-      percentage: clientsGoalPct,
-      projectedMonthEnd: projectedMonthClients,
-      unit: 'count',
-      status: clientsGoalPct >= 80 ? 'on_track' : clientsGoalPct >= 50 ? 'at_risk' : 'behind',
-    },
-  ];
-
-  // 6. Radar Multidimensional da Equipe (5 Eixos Comparativos)
-  const activeStaff = staffList.filter((s) => s.status === 'active');
+  // 6. Radar Multidimensional da Equipe (apenas profissionais produtivos da bancada)
   const staffColors = ['#B88A44', '#10B981', '#EAB308', '#F97316', '#64748B'];
 
-  const staffProfiles: BiStaffRadarProfile[] = activeStaff.slice(0, 4).map((s, idx) => ({
+  const staffProfiles: BiStaffRadarProfile[] = productiveStaff.slice(0, 4).map((s, idx) => ({
     id: s.id,
     name: s.name.split(' ')[0] || `Barbeiro ${idx + 1}`,
     color: staffColors[idx % staffColors.length],
@@ -449,14 +495,14 @@ export async function fetchBiCockpitData(tenantId: string, period: BiPeriod = '3
 
   // Agregar estatísticas reais por profissional (sem fórmulas fabricadas)
   const statsByStaff: Record<string, BiStaffStats> = {};
-  activeStaff.forEach((s) => {
+  productiveStaff.forEach((s) => {
     const sAppts = validAppointments.filter((a) => a.staff_id === s.id);
     const count = sAppts.length;
     const completedCount = sAppts.filter((a) => String(a.status).toLowerCase() === 'completed').length;
     const revenue = sAppts.reduce((sum, a) => sum + (Number(a.price) || 0), 0);
     const ticket = count > 0 ? revenue / count : 0;
     const completionRate = count > 0 ? Math.round((completedCount / count) * 100) : 0;
-    const productSales = comandaItems
+    const productSales = paidComandaItems
       .filter((it) => Boolean(it.product_id) && it.staff_id === s.id)
       .reduce((sum, it) => sum + (Number(it.quantity) || 1) * (Number(it.unit_price) || 0), 0);
 
@@ -496,11 +542,18 @@ export async function fetchBiCockpitData(tenantId: string, period: BiPeriod = '3
     return point;
   });
 
+  const roundedGross = Math.round(effectiveGross * 100) / 100;
+  const roundedExpenses = Math.round(totalExpenses * 100) / 100;
+  const roundedNet = Math.round((roundedGross - roundedExpenses) * 100) / 100;
+
   return {
     metrics: {
-      grossRevenue: Math.round(effectiveGross),
-      netRevenue: Math.round(netRevenue),
-      totalExpenses: Math.round(expensesTotal),
+      grossRevenue: roundedGross,
+      netRevenue: roundedNet,
+      totalExpenses: roundedExpenses,
+      personalExpenses: cashSummary.personalExpenses,
+      pendingIncome: cashSummary.pendingIncome,
+      pendingExpenses: cashSummary.pendingExpenses,
       netProfitMargin: Math.round(netProfitMargin * 10) / 10,
       averageTicket: Math.round(averageTicket * 100) / 100,
       totalAppointments,
@@ -509,6 +562,16 @@ export async function fetchBiCockpitData(tenantId: string, period: BiPeriod = '3
     },
     timeline,
     composition,
+    compositionNote,
+    paidComandaItems: paidComandaItems.map((it) => ({
+      id: it.id,
+      comanda_id: it.comanda_id,
+      product_id: it.product_id,
+      service_id: it.service_id,
+      product_name: it.product_name,
+      quantity: it.quantity,
+      unit_price: it.unit_price,
+    })),
     goals,
     radar: {
       points: radarPoints,

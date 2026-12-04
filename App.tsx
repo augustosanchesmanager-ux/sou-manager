@@ -1,5 +1,6 @@
-import React, { Suspense, lazy } from 'react';
+import React, { Suspense } from 'react';
 import { HashRouter, Navigate, Outlet, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { lazyWithRetry as lazy } from './src/lib/routing/lazyWithRetry';
 import { AuthProvider, isManagerAccessRole, useAuth } from './context/AuthContext';
 import { LoadingProvider } from './context/LoadingContext';
 import { ThemeProvider } from './context/ThemeContext';
@@ -40,6 +41,7 @@ const Expenses = lazy(() => import('./pages/Expenses'));
 const AccountsReceivable = lazy(() => import('./pages/AccountsReceivable'));
 const BankReconciliation = lazy(() => import('./pages/BankReconciliation'));
 const CashClosingPage = lazy(() => import('./pages/CashClosingPage'));
+const Goals = lazy(() => import('./pages/Goals'));
 const KioskAdmin = lazy(() => import('./pages/KioskAdmin'));
 const Landing = lazy(() => import('./pages/Landing'));
 const Login = lazy(() => import('./pages/Login'));
@@ -360,6 +362,7 @@ const AppRoutes: React.FC = () => {
             <Route path="/suppliers" element={<ManagerRoute><Suppliers /></ManagerRoute>} />
             <Route path="/promotions" element={<ManagerRoute><Promotions /></ManagerRoute>} />
             <Route path="/payment-terminals" element={<ManagerRoute><PaymentTerminals /></ManagerRoute>} />
+            <Route path="/goals" element={<Goals />} />
             <Route path="/superadmin" element={<SuperAdminRoute><SuperAdmin /></SuperAdminRoute>} />
           </Route>
         </Route>
@@ -402,7 +405,7 @@ const App: React.FC = () => {
                   AMBIENTE DEMO LOCAL — dados fictícios armazenados apenas neste navegador
                 </div>
               )}
-              <HashRouter>
+              <HashRouter useTransitions={false}>
                 <PasswordRecoveryRedirect />
                 <AppRoutes />
               </HashRouter>

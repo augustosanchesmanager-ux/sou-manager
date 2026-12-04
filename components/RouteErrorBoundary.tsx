@@ -1,4 +1,5 @@
 import React from 'react';
+import { isChunkLoadError } from '../src/lib/routing/lazyWithRetry';
 
 interface RouteErrorBoundaryProps {
   resetKey: string;
@@ -8,6 +9,7 @@ interface RouteErrorBoundaryProps {
 interface RouteErrorBoundaryState {
   hasError: boolean;
   errorMessage: string | null;
+  isChunkError: boolean;
 }
 
 export class RouteErrorBoundary extends React.Component<
@@ -16,25 +18,37 @@ export class RouteErrorBoundary extends React.Component<
 > {
   constructor(props: RouteErrorBoundaryProps) {
     super(props);
-    this.state = { hasError: false, errorMessage: null };
+    this.state = { hasError: false, errorMessage: null, isChunkError: false };
   }
 
   static getDerivedStateFromError(error: Error): RouteErrorBoundaryState {
+    const chunkError = isChunkLoadError(error);
     return {
       hasError: true,
-      errorMessage: error?.message || 'Erro inesperado ao carregar esta página.',
+      isChunkError: chunkError,
+      errorMessage: chunkError
+        ? 'Uma nova versão do sistema foi publicada ou o módulo não pôde ser carregado. Recarregue a página para continuar.'
+        : error?.message || 'Erro inesperado ao carregar esta página.',
     };
   }
 
   componentDidUpdate(prevProps: RouteErrorBoundaryProps): void {
     if (this.state.hasError && prevProps.resetKey !== this.props.resetKey) {
-      this.setState({ hasError: false, errorMessage: null });
+      this.setState({ hasError: false, errorMessage: null, isChunkError: false });
     }
   }
 
   componentDidCatch(error: Error, info: React.ErrorInfo): void {
     console.error('[RouteErrorBoundary] Falha isolada na rota:', error, info.componentStack);
   }
+
+  private handleRecover = (): void => {
+    if (this.state.isChunkError && typeof window !== 'undefined' && typeof window.location?.reload === 'function') {
+      window.location.reload();
+      return;
+    }
+    this.setState({ hasError: false, errorMessage: null, isChunkError: false });
+  };
 
   render(): React.ReactNode {
     if (this.state.hasError) {
@@ -48,10 +62,10 @@ export class RouteErrorBoundary extends React.Component<
           </p>
           <button
             type="button"
-            onClick={() => this.setState({ hasError: false, errorMessage: null })}
+            onClick={this.handleRecover}
             className="px-4 py-2 rounded-lg bg-primary text-night text-xs font-bold hover:bg-primary/90 transition-colors"
           >
-            Tentar novamente
+            {this.state.isChunkError ? 'Recarregar página' : 'Tentar novamente'}
           </button>
         </div>
       );

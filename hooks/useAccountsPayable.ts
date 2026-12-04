@@ -173,6 +173,42 @@ export function useAccountsPayable() {
     }
   }, [fetchAccountsPayable, service]);
 
+  const payAccountsPayableBatch = useCallback(async (
+    apIds: string[],
+    paymentMethod?: string,
+    paidAt?: string
+  ): Promise<{ succeeded: string[]; failed: Array<{ id: string; error: string }> }> => {
+    const uniqueIds = Array.from(new Set(apIds));
+    const succeeded: string[] = [];
+    const failed: Array<{ id: string; error: string }> = [];
+
+    for (const apId of uniqueIds) {
+      try {
+        await service.payAccountPayable(apId, paymentMethod, paidAt);
+        succeeded.push(apId);
+      } catch (err) {
+        failed.push({ id: apId, error: extractError(err) });
+      }
+    }
+
+    if (succeeded.length > 0) {
+      await fetchAccountsPayable();
+    }
+
+    return { succeeded, failed };
+  }, [fetchAccountsPayable, service]);
+
+  const listAccountsPayableByCompetence = useCallback(async (
+    month: number,
+    year: number
+  ): Promise<AccountPayableWithOverdue[]> => {
+    if (!tenantId) return [];
+    return service.listAccountsPayable({
+      competence_month: month,
+      competence_year: year,
+    });
+  }, [tenantId, service]);
+
   const cancelAccountPayable = useCallback(async (apId: string) => {
     try {
       const result = await service.cancelAccountPayable(apId);
@@ -203,6 +239,8 @@ export function useAccountsPayable() {
     createOneTimeAccountPayable,
     editAccountPayable,
     payAccountPayable,
+    payAccountsPayableBatch,
+    listAccountsPayableByCompetence,
     cancelAccountPayable,
     ensureCurrentMonthInstances,
     generateRecurringForMonth,
