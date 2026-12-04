@@ -1,6 +1,6 @@
 # SMG Platform — Status do Projeto
 
-> Visão instantânea da evolução do projeto. Última atualização: 2026-11-26.
+> Visão instantânea da evolução do projeto. Última atualização: 2026-12-04.
 >
 > **Produto Comercial Ativo:** SMG Barber (único)
 > **Arquitetura:** SMG Platform (multi-tenant, genérica, permanente)
@@ -242,10 +242,10 @@ Migration Health
 
 | Métrica | Valor |
 |---------|-------|
-| Testes unitários (Vitest) | 2.872+ passando (última contagem registrada no PR #369) |
-| Arquivos de teste | 201+ |
-| Arquivos SQL (`supabase/migrations/`) | 241 |
-| ADRs (`docs/adr/`) | 59 (na `main`) |
+| Testes unitários (Vitest) | 2.872+ passando (última contagem registrada no PR #369; 258 arquivos unitários na `main`) |
+| Arquivos de teste | 258 (unitários na `main` `346c018`, excluindo `tests/e2e` e `tests/homologation`) |
+| Arquivos SQL (`supabase/migrations/`) | 250 (na `main`) |
+| ADRs (`docs/adr/`) | 62 (na `main`) |
 | Repository Guard (`architecture:ci`) | 0 violações (baseline 0) · 0 forbidden · 0 circular |
 
 ---
@@ -258,10 +258,10 @@ Migration Health
 | Business Architecture | 5 | ✅ |
 | SaaS Core Architecture | 5.5 | ✅ |
 | Platform Certification | 5.6 | ✅ (com ressalvas) |
-| SaaS Core Implementation | 6.0 | 🔵 6.0.1 + 6.0.2 + 6.0.3 concluídas — 6.0.4.1 + 6.0.4.2 + 6.0.4.3 concluídas (hardening RPC + lifecycle) — **6.0.4.4 Billing Engine CONCLUÍDA (baseline v1.4.2, E2E flow9/flow12 verdes)** — **6.0.5.1 CERTIFICADA (baseline v1.4.3, E2E flow13 8/8)** — **6.0.5.2 CERTIFICADA (smoke 10/10, 819 testes, deploy deferido pelo PO)** — **6.0.5.3 implementada (commit `b383222`, smoke 10/10, deploy deferido)** — **6.0.5.4 implementada (unit 874/874, migration `20260807010000` T1–T7 OK em docker)** — **6.0.5.5 IMPLEMENTADA (unit 883/883, migration `20260807020000` T1–T12 OK em docker — RPC `change_tenant_plan` superadmin + espelho `tenants.plan` + `changePlan`/`TenantSubscriptionUpdated` + `Admin.tsx` sem escrita direta + `UpgradePrompt` + `StatusBanner` + depreciação `featureAvailability.ts`; **SCHEMA FREEZE = YES**; **Hardening de RPCs irmãs ✅** — `create_invoice`/`record_payment_attempt` corrigidas na migration `20260808000000` (S1–S16 + G1 PASS; D-6.0.5.5-6..8))** — **6.0.5.6 PCA EXECUTADA → ✅ `READY` (auditoria somente leitura do banco real — ver `PRODUCTION_COMPATIBILITY_AUDIT.md`; BLOCKED inicial → correções PO D-6.0.5.6-5/6 → re-auditoria OK → **janela única de deploy LIBERADA**)** — **JANELA ÚNICA DE DEPLOY ✅ EXECUTADA COM SUCESSO (2026-08-08): backup lógico D-6.0.5.7 + restore test, 6 migrations aplicadas (`06090000`, `07000000`, `07010000`, `07020000`, `08000000`, `20260808110000` REVOKE anon D-6.0.5.8), pós-deploy 7/7 verdes, E2E Flow14 1/1 + Flow13 8/8 + Smoke 10/10 — ver `docs/DEPLOY_LOG_FASE_6_0_5.md`; sem merge, sem deploy frontend, sem baseline — aguarda homologação → 6.0.6 → certificação v1.5)** — **6.0.6 Compliance & Legal registrada (gate obrigatório de certificação da release v1.5 — decisão PO 2026-08-07; entry audit `PHASE_6_0_6_ENTRY_AUDIT.md` criada)** |
-| Production Ready | 6.13 | ⬜ |
-| Product Mature | 7.10 | ⬜ |
-| SaaS Certified | 8.11 | ⬜ |
+| SaaS Core Implementation | 6.0 | ✅ (6.0.1–6.0.6 concluídas; migrations e compliance aplicados em PROD) |
+| Production Ready | 6.13 | ✅ (Fase 6.13 certificada — PRs #172–#179 + `deploy-production.yml`) |
+| Product Mature | 7.10 | ✅ (Fase 7.10 certificada — `docs/certification/PRODUCT_CERTIFICATION.md`) |
+| SaaS Certified | 8.11 | ✅ (local — escopo ativo pt-BR; 8.1 CANCELADO, 8.7–8.9 CONGELADOS; `docs/certification/SAAS_CERTIFICATION.md`) |
 
 ---
 
@@ -301,6 +301,7 @@ Migration Health
 
 | Data | Versão | Alteração |
 |------|--------|-----------|
+| 2026-12-04 | 7.88 | **Sincronização de Status (`Issue #461`) + Consolidação Pós-Release `PRs #442–#468` (Produção `Run #47185100616`, commit `346c018`) 🟢.** Sincronizada a tabela *Próximos Marcos* (`6.0`, `6.13 Production Ready`, `7.10 Product Mature` e `8.11 SaaS Certified`) com o estado concluído já registrado nas seções de fase e em `docs/PROJECT_MATURITY.md` (`PR #370`), encerrando a divergência apontada na Issue `#461`. Atualizadas métricas da `main` (`346c018`: `250` arquivos SQL em `supabase/migrations/`, `62` ADRs em `docs/adr/`, `258` arquivos de teste unitário) e registradas as entregas mergeadas e promovidas em produção até `2026-12-03` (`PRs #442–#468`: fechamento do backlog `#442`, BI Copilot Fase 2 `ADR-057`, Quick PDV Dual & Split Payment `ADR-059`/`ADR-060`, ajustes de agendamento público e recebíveis `#454–#459`, deps `#460`, rate limit do assistente Gemini `#462`, Frentes 1–6 `#463–#467` e recuperação de chunks/checkout `#468`; promoção `deploy-production.yml` Run `#47185100616` concluída com `success`). |
 | 2026-11-26 | 7.87 | **Promoção Controlada em Produção (`deploy-production.yml` Run `#45609827004`, commit `7646655`) + Transição do Backlog (`REVIEW` → `DONE`) 🟢 CONCLUÍDOS.** Promoção em `barber.soumanager.com` concluída com **4/4 `SUCCESS`** (`resolve & validate`, `pre-validate`, `promote` aprovado pelo PO, `post-validate`), levando ao ar toda a rodada `PRs #369`–`#441` (`F-01`–`F-03`, `P0`, `P1`, `P2`, redesign Atelier Tech, Repository Pattern ADR-056 e SMG Barber Intelligence Fase 1 ADR-050). Verificação ao vivo no Supabase de Produção (`ushsnmlbeurfvlkieiln`) confirmou todos os objetos de banco e Edge Functions (`ai-analyst` v3, `import-export` v31) ativos. Todos os **31 itens** de `docs/backlog/INDEX.md` e das 5 frentes foram atualizados de `REVIEW` para `DONE`. |
 | 2026-11-25 | 7.86 | **Consolidação da Rodada de Merges na `main` (PRs #371–#440, commits `f0292ee`..`db73479`) 🟢 MERGE CONCLUÍDO, DEPLOY PENDENTE (`MERGE ≠ DEPLOY PROD`).** **(1) Inteligência & BI (PR #440 / ADR-050):** implementação da Fase 1 do *SMG Barber Intelligence* (`ai-analyst`, políticas RLS e painel de BI). **(2) Redesign de UI (PR #435):** redesign *Atelier Tech* dark-first para Clientes, Produtos, Relatórios, Resumo Diário e Dashboard. **(3) Repository Pattern (PRs #436, #438, #439 / ADR-056):** migração completa dos Lotes 1, 2 e 3 (Tenant & Onboarding, Chef Club, Appointment & Checkout). **(4) Go-to-Market, SuperAdmin, Financeiro & Segurança (PRs #374–#375, #404–#417, #433):** fechamento de `F-02` (guard do outbox) e `F-03` (schema profile), hardening de RLS/grants (`SEC-006`) e route guards (`SEC-007`), remoção de mocks/fail-open (`GTM-003`, `GTM-005`, `AGD-001`, `FIN-003`), entregas `GTM-001`..`GTM-009` (billing assistido, links públicos, SuperAdmin MVP, conformidade LGPD, métricas executivas e monitoramento real), `FIN-002`/`FIN-005`/`FIN-006` e `AGD-002`. **(5) Qualidade UXQ & CI/Infra (PRs #418–#432, #434):** unificação de telas (`UXQ-001`), modais/portais (`UXQ-002`/`UXQ-003`), extração de helpers em Comandas/Recebíveis/Checkout/Agenda (`UXQ-007`), tipagem estrita em BI/Relatórios/Insights (`UXQ-009`), limpeza de código morto (`UXQ-010`), `[functions.import-export]` em `supabase/config.toml` (`PR #432`), ratificação da ADR-024, lint incremental do Biome na raiz e reconciliação da ADR-049 (`PR #434`). **Validação ao vivo na `main` (`db73479`):** `npm run architecture:ci` PASS (`0` violações de repositório, `0` forbidden imports, `0` circular imports — baseline `0 = 0`); `241` arquivos SQL em `supabase/migrations/`; `59` ADRs na `main`. |
 | 2026-11-23 | 7.85 | **F-01 — Loop de `401` em `rpc/get_auth_access_context` (trava de sessão + circuit breaker) — PR #369 (`097c900` na `main`) 🟢 MERGE CONCLUÍDO, DEPLOY PENDENTE.** Causa raiz no consumidor, não no banco: `AuthContext` chamava a RPC protegida sem verificar sessão/token, amplificava cada falha em até 3 fallbacks (`profiles`, `staff`, `get_my_pending_invite_token`) e duplicava a carga fria (`getSession()` + `onAuthStateChange(INITIAL_SESSION)` no mesmo ramo `COLD_BOOT`). Evidência de que o banco estava correto: `anon` → `401 {"code":"42501"}`; JWT inválido → `401 {"code":"PGRST301"}`. Correção em `context/AuthContext.tsx`: `isSessionUsableForAccessContext` (trava por `access_token`/`expires_at`, skew 30 s), `classifyAuthFailure` (`401`/`PGRST301` → terminal + `signOut({ scope: 'local' })` único; `403`/`42501` → terminal sem signOut, preservando onboarding/`AcceptInvite`), single-flight por token + circuit breaker com limpeza no `finally` e reset no `SIGNED_OUT`. Prova ao vivo (JWT inválido injetado): 2 → **1** chamada da RPC, 1+1 → **0** fallbacks, **0** `get_my_pending_invite_token`, sessão local removida + `#/login`. Validação: `typecheck`, `unit` 2872 passed (19/19 no `AuthContext.test.ts`), `build`, `architecture:ci` 0/0/0 e CI do PR #369 completo (`validate`, `typecheck`, `build`, `unit`, `architecture:ci`, `lint advisory`, `e2e smoke advisory`, Vercel preview/staging) com `success`; CI pós-merge run `45076558247` e `Deploy Validation` run `45076636274` com `success`. Registro: `docs/audit/F01_AUTH_401_LOOP_20261122.md`. Frentes abertas: **F-02** (guard do outbox por validade, `domain/events/outbox/supabaseOutbox.ts:157-162`), **F-03** (drift de schema exposto no `.env.local`) e **E-7** (`refreshAccessContext` sem memoização). |
