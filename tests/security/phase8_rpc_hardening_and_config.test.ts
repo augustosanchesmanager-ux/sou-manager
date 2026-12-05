@@ -150,4 +150,39 @@ describe('Phase 8 P0 Hardening — RPC Security, Grants & Config Alignment', () 
     expect(gatewayIndex).not.toMatch(/\.select\([^)]*duration_minutes[^)]*\)/);
     expect(gatewayIndex).toContain('p.sale_price ?? p.price');
   });
+
+  it('should_configure_zero_idle_vault_backed_cron_for_webhook_dispatcher', () => {
+    const cronMigrationPath = resolve(
+      process.cwd(),
+      'supabase/migrations/20261205001000_phase_8_webhook_dispatcher_cron.sql',
+    );
+    expect(existsSync(cronMigrationPath)).toBe(true);
+
+    const cronSql = readFileSync(cronMigrationPath, 'utf-8');
+    expect(cronSql).toContain('CREATE OR REPLACE FUNCTION public.dispatch_pending_webhooks_cron()');
+    expect(cronSql).toContain("FROM public.webhook_deliveries");
+    expect(cronSql).toContain("WHERE status = 'pending'");
+    expect(cronSql).toContain('IF NOT v_has_pending THEN');
+    expect(cronSql).toContain('FROM vault.decrypted_secrets');
+    expect(cronSql).toContain("name = 'webhook_dispatcher_url'");
+    expect(cronSql).toContain("name = 'webhook_dispatcher_secret'");
+    expect(cronSql).toContain('REVOKE ALL ON FUNCTION public.dispatch_pending_webhooks_cron() FROM PUBLIC;');
+    expect(cronSql).toContain('REVOKE ALL ON FUNCTION public.dispatch_pending_webhooks_cron() FROM anon, authenticated;');
+    expect(cronSql).toContain("cron.unschedule('phase8-webhook-dispatcher')");
+    expect(cronSql).toContain("cron.schedule(");
+    expect(cronSql).not.toMatch(/UPDATE\s+cron\.job/i);
+    expect(cronSql).not.toMatch(/https:\/\/[a-z0-9]+\.supabase\.co/i);
+    expect(cronSql).not.toMatch(/Bearer\s+eyJ/i);
+  });
+
+  it('should_authorize_webhook_dispatcher_with_constant_time_scheduler_secret', () => {
+    const indexPath = resolve(process.cwd(), 'supabase/functions/webhook-dispatcher/index.ts');
+    const dispatcherIndex = readFileSync(indexPath, 'utf-8');
+
+    expect(dispatcherIndex).toContain("import { constantTimeCompare } from './crypto.ts';");
+    expect(dispatcherIndex).toContain("req.headers.get('x-worker-secret')");
+    expect(dispatcherIndex).toContain("Deno.env.get('WEBHOOK_DISPATCH_SECRET')");
+    expect(dispatcherIndex).toContain("Deno.env.get('WORKER_DISPATCH_SECRET')");
+    expect(dispatcherIndex).toContain('constantTimeCompare(workerSecretHeader, dispatchSecret)');
+  });
 });
