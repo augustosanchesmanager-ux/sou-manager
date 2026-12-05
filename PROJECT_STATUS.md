@@ -1,6 +1,6 @@
 # SMG Platform — Status do Projeto
 
-> Visão instantânea da evolução do projeto. Última atualização: 2026-12-04.
+> Visão instantânea da evolução do projeto. Última atualização: 2026-12-05.
 >
 > **Produto Comercial Ativo:** SMG Barber (único)
 > **Arquitetura:** SMG Platform (multi-tenant, genérica, permanente)
@@ -201,16 +201,16 @@ Congelada. Nenhuma alteração estrutural aceita.
 
 ```
 8.1  ~~White Label~~        CANCELADO
-8.2  Public API            ████████████████████ 100% (local)
-8.3  Webhooks Públicos     ████████████████████ 100% (local)
-8.4  Marketplace           ████████████████████ 100% (local)
-8.5  Integrações           ████████████████████ 100% (local)
-8.6  Billing (Plataforma)  ████████████████████ 100% (local)
+8.2  Public API            ████████████████████ 100% (Produção)
+8.3  Webhooks Públicos     ████████████████████ 100% (Produção)
+8.4  Marketplace           ████████████████████ 100% (Produção)
+8.5  Integrações           ████████████████████ 100% (Produção)
+8.6  Billing (Plataforma)  ████████████████████ 100% (Produção)
 8.7  ~~Multi Idioma~~        CONGELADO (PO)
 8.8  ~~Multi Moeda~~         CONGELADO (PO)
 8.9  ~~Internacionalização~~ CONGELADO (PO)
-8.10 Enterprise Features   ████████████████████ 100% (local)
-8.11 SaaS Certification    ████████████████████ 100% (local)
+8.10 Enterprise Features   ████████████████████ 100% (Produção)
+8.11 SaaS Certification    ████████████████████ 100% (Produção)
 ```
 
 ---
@@ -243,8 +243,8 @@ Migration Health
 | Métrica | Valor |
 |---------|-------|
 | Testes unitários (Vitest) | 2.872+ passando (última contagem registrada no PR #369; 258 arquivos unitários na `main`) |
-| Arquivos de teste | 258 (unitários na `main` `346c018`, excluindo `tests/e2e` e `tests/homologation`) |
-| Arquivos SQL (`supabase/migrations/`) | 250 (na `main`) |
+| Arquivos de teste | 259 (unitários na `main` `20d8f68`, excluindo `tests/e2e` e `tests/homologation`) |
+| Arquivos SQL (`supabase/migrations/`) | 252 (na `main`) |
 | ADRs (`docs/adr/`) | 62 (na `main`) |
 | Repository Guard (`architecture:ci`) | 0 violações (baseline 0) · 0 forbidden · 0 circular |
 
@@ -261,7 +261,7 @@ Migration Health
 | SaaS Core Implementation | 6.0 | ✅ (6.0.1–6.0.6 concluídas; migrations e compliance aplicados em PROD) |
 | Production Ready | 6.13 | ✅ (Fase 6.13 certificada — PRs #172–#179 + `deploy-production.yml`) |
 | Product Mature | 7.10 | ✅ (Fase 7.10 certificada — `docs/certification/PRODUCT_CERTIFICATION.md`) |
-| SaaS Certified | 8.11 | ✅ (local — escopo ativo pt-BR; 8.1 CANCELADO, 8.7–8.9 CONGELADOS; `docs/certification/SAAS_CERTIFICATION.md`) |
+| SaaS Certified | 8.11 | ✅ (Produção — PRs #471 e #472, Run #47475073842, commit `20d8f68`; escopo ativo pt-BR; 8.1 CANCELADO, 8.7–8.9 CONGELADOS; `docs/certification/SAAS_CERTIFICATION.md`) |
 
 ---
 
@@ -301,6 +301,7 @@ Migration Health
 
 | Data | Versão | Alteração |
 |------|--------|-----------|
+| 2026-12-05 | 7.89 | **Publicação da Fase 8 em Produção + Hardening P0 + Cron de Custo Zero Ocioso (`PR #471`, `PR #472`, `deploy-production.yml` Run `#47475073842`, commit `20d8f68`) 🟢.** **(1) `PR #471` (`a9527f3`):** migration `20261204133000_phase_8_rpc_hardening_and_grants.sql` aplicada em Staging (`tjcvuhynckocmvtqykxp`) e Produção (`ushsnmlbeurfvlkieiln`), endurecendo as 8 RPCs `SECURITY DEFINER` da Fase 8 (`REVOKE PUBLIC, anon` + `GRANT authenticated`, fail-closed em `auth.uid() IS NULL`, eliminação de bypass `NULL <> uuid` via `IS DISTINCT FROM`, restrição estrita a Super-Admin em `settle_platform_invoice` e `get_saas_executive_metrics`, correção de `by_plan` com `WHEN s.id IS NULL THEN 0`); alinhamento de schemas em `api-gateway` (`services.duration`, `products.sale_price ?? price`) e `webhook-dispatcher` (`webhook_subscriptions.is_active`), registro em `supabase/config.toml` e regressão em `tests/security/phase8_rpc_hardening_and_config.test.ts`; deploy das Edge Functions `api-gateway` e `webhook-dispatcher` (`verify_jwt = false`, `ACTIVE`) com smoke HTTP `200`/`401`/`401` e 14/14 tabelas da Fase 8 com RLS ativo em Produção. **(2) `PR #472` (`20d8f68`):** migration `20261205001000_phase_8_webhook_dispatcher_cron.sql` (`public.dispatch_pending_webhooks_cron()` com short-circuit em fila vazia, leitura exclusiva via Supabase Vault, `REVOKE ALL` para `PUBLIC, anon, authenticated` e job `pg_cron` `phase8-webhook-dispatcher` `* * * * *`) + autenticação `x-worker-secret` com `constantTimeCompare` no `webhook-dispatcher`; validado ao vivo em Produção (fila vazia `dispatched: false`, probe autenticado via Vault HTTP `200`, chamada sem segredo HTTP `401`, `128/128` execuções `succeeded`). **(3) Promote Controlado (`Run #47475073842`):** 4/4 jobs `success` e `https://barber.soumanager.com` HTTP `200`. Próxima frente priorizada: construção das telas de interface (UI) para os serviços da Fase 8. |
 | 2026-12-04 | 7.88 | **Sincronização de Status (`Issue #461`) + Consolidação Pós-Release `PRs #442–#468` (Produção `Run #47185100616`, commit `346c018`) 🟢.** Sincronizada a tabela *Próximos Marcos* (`6.0`, `6.13 Production Ready`, `7.10 Product Mature` e `8.11 SaaS Certified`) com o estado concluído já registrado nas seções de fase e em `docs/PROJECT_MATURITY.md` (`PR #370`), encerrando a divergência apontada na Issue `#461`. Atualizadas métricas da `main` (`346c018`: `250` arquivos SQL em `supabase/migrations/`, `62` ADRs em `docs/adr/`, `258` arquivos de teste unitário) e registradas as entregas mergeadas e promovidas em produção até `2026-12-03` (`PRs #442–#468`: fechamento do backlog `#442`, BI Copilot Fase 2 `ADR-057`, Quick PDV Dual & Split Payment `ADR-059`/`ADR-060`, ajustes de agendamento público e recebíveis `#454–#459`, deps `#460`, rate limit do assistente Gemini `#462`, Frentes 1–6 `#463–#467` e recuperação de chunks/checkout `#468`; promoção `deploy-production.yml` Run `#47185100616` concluída com `success`). |
 | 2026-11-26 | 7.87 | **Promoção Controlada em Produção (`deploy-production.yml` Run `#45609827004`, commit `7646655`) + Transição do Backlog (`REVIEW` → `DONE`) 🟢 CONCLUÍDOS.** Promoção em `barber.soumanager.com` concluída com **4/4 `SUCCESS`** (`resolve & validate`, `pre-validate`, `promote` aprovado pelo PO, `post-validate`), levando ao ar toda a rodada `PRs #369`–`#441` (`F-01`–`F-03`, `P0`, `P1`, `P2`, redesign Atelier Tech, Repository Pattern ADR-056 e SMG Barber Intelligence Fase 1 ADR-050). Verificação ao vivo no Supabase de Produção (`ushsnmlbeurfvlkieiln`) confirmou todos os objetos de banco e Edge Functions (`ai-analyst` v3, `import-export` v31) ativos. Todos os **31 itens** de `docs/backlog/INDEX.md` e das 5 frentes foram atualizados de `REVIEW` para `DONE`. |
 | 2026-11-25 | 7.86 | **Consolidação da Rodada de Merges na `main` (PRs #371–#440, commits `f0292ee`..`db73479`) 🟢 MERGE CONCLUÍDO, DEPLOY PENDENTE (`MERGE ≠ DEPLOY PROD`).** **(1) Inteligência & BI (PR #440 / ADR-050):** implementação da Fase 1 do *SMG Barber Intelligence* (`ai-analyst`, políticas RLS e painel de BI). **(2) Redesign de UI (PR #435):** redesign *Atelier Tech* dark-first para Clientes, Produtos, Relatórios, Resumo Diário e Dashboard. **(3) Repository Pattern (PRs #436, #438, #439 / ADR-056):** migração completa dos Lotes 1, 2 e 3 (Tenant & Onboarding, Chef Club, Appointment & Checkout). **(4) Go-to-Market, SuperAdmin, Financeiro & Segurança (PRs #374–#375, #404–#417, #433):** fechamento de `F-02` (guard do outbox) e `F-03` (schema profile), hardening de RLS/grants (`SEC-006`) e route guards (`SEC-007`), remoção de mocks/fail-open (`GTM-003`, `GTM-005`, `AGD-001`, `FIN-003`), entregas `GTM-001`..`GTM-009` (billing assistido, links públicos, SuperAdmin MVP, conformidade LGPD, métricas executivas e monitoramento real), `FIN-002`/`FIN-005`/`FIN-006` e `AGD-002`. **(5) Qualidade UXQ & CI/Infra (PRs #418–#432, #434):** unificação de telas (`UXQ-001`), modais/portais (`UXQ-002`/`UXQ-003`), extração de helpers em Comandas/Recebíveis/Checkout/Agenda (`UXQ-007`), tipagem estrita em BI/Relatórios/Insights (`UXQ-009`), limpeza de código morto (`UXQ-010`), `[functions.import-export]` em `supabase/config.toml` (`PR #432`), ratificação da ADR-024, lint incremental do Biome na raiz e reconciliação da ADR-049 (`PR #434`). **Validação ao vivo na `main` (`db73479`):** `npm run architecture:ci` PASS (`0` violações de repositório, `0` forbidden imports, `0` circular imports — baseline `0 = 0`); `241` arquivos SQL em `supabase/migrations/`; `59` ADRs na `main`. |
