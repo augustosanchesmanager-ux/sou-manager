@@ -4,6 +4,7 @@
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.48.1';
 import { dispatchSingleWebhook } from './dispatcher.ts';
+import { constantTimeCompare } from './crypto.ts';
 import type {
   WebhookDeliveryRecord,
   WebhookSubscriptionRecord,
@@ -26,19 +27,25 @@ Deno.serve(async (req: Request) => {
       headers: {
         'Access-Control-Allow-Origin': '*',
         'Access-Control-Allow-Methods': 'POST, GET, OPTIONS',
-        'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-SMG-Tenant-Id',
+        'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-SMG-Tenant-Id, x-worker-secret',
       },
     });
   }
 
-  // 2. Proteção de Acesso à Edge Function (Authorization)
-  const authHeader = req.headers.get('Authorization');
+  // 2. Proteção de Acesso à Edge Function (Authorization ou x-worker-secret)
+  const authHeader = req.headers.get('Authorization') || '';
+  const workerSecretHeader = req.headers.get('x-worker-secret') || '';
   const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
   const edgeJwtSecret = Deno.env.get('EDGE_JWT_SECRET') || '';
+  const dispatchSecret =
+    Deno.env.get('WEBHOOK_DISPATCH_SECRET') ||
+    Deno.env.get('WORKER_DISPATCH_SECRET') ||
+    '';
 
   const isAuthorized =
-    (serviceRoleKey && authHeader === `Bearer ${serviceRoleKey}`) ||
-    (edgeJwtSecret && authHeader === `Bearer ${edgeJwtSecret}`);
+    (serviceRoleKey.length > 0 && constantTimeCompare(authHeader, `Bearer ${serviceRoleKey}`)) ||
+    (edgeJwtSecret.length > 0 && constantTimeCompare(authHeader, `Bearer ${edgeJwtSecret}`)) ||
+    (dispatchSecret.length > 0 && constantTimeCompare(workerSecretHeader, dispatchSecret));
 
   if (!isAuthorized) {
     return new Response(
