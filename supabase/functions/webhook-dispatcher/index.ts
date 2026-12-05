@@ -129,7 +129,7 @@ Deno.serve(async (req: Request) => {
     const subscriptionIds = [...new Set(deliveries.map((d) => d.subscription_id))];
     const { data: subsData, error: subsError } = await adminClient
       .from('webhook_subscriptions')
-      .select('id, tenant_id, url, secret, events, active, created_at, updated_at')
+      .select('id, tenant_id, url, secret, events, is_active, created_at, updated_at')
       .in('id', subscriptionIds);
 
     if (subsError) {
@@ -161,7 +161,7 @@ Deno.serve(async (req: Request) => {
     for (const delivery of deliveries) {
       const sub = subMap.get(delivery.subscription_id);
 
-      if (!sub || !sub.active) {
+      if (!sub || !sub.is_active) {
         // Assinatura não encontrada ou inativa -> Falha definitiva
         await adminClient
           .from('webhook_deliveries')
