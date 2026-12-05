@@ -7,7 +7,7 @@
 >
 > **Diretriz Oficial:** Ver seção "Diretriz Oficial" abaixo.
 >
-> **Última atualização:** 2026-10-29
+> **Última atualização:** 2026-12-05
 
 ---
 
@@ -121,12 +121,12 @@ FASE 6 — Production Readiness
 ↓
 
 FASE 7 — Product Maturity
-🔵 Em andamento (7.1 UX Review)
+✅ Concluída (Certificada)
 
 ↓
 
 FASE 8 — Commercial Scalability
-✅ 100% Concluída localmente (Subfases 8.2 a 8.6, 8.10 e 8.11 homologadas; 8.1 CANCELADO; 8.7 a 8.9 CONGELADOS pelo PO)
+✅ 100% Publicada em Produção (Subfases 8.2 a 8.6, 8.10 e 8.11 em Produção — PRs #471 e #472, Run #47475073842, commit `20d8f68`; 8.1 CANCELADO; 8.7 a 8.9 CONGELADOS pelo PO)
 ```
 
 ---
@@ -1819,7 +1819,7 @@ Phase 6.0.4 — Subscription/Billing Foundation
 
 **Objetivo:** Expandir capacidade comercial e escalar o produto.
 
-**Status:** ✅ 100% Concluída localmente (Subfases 8.2 a 8.6, 8.10 e 8.11 homologadas; 8.1 CANCELADO; 8.7 a 8.9 CONGELADOS).
+**Status:** ✅ 100% Publicada em Produção (PRs #471 e #472, Run #47475073842, commit `20d8f68`; Subfases 8.2 a 8.6, 8.10 e 8.11 ativas em Produção; 8.1 CANCELADO; 8.7 a 8.9 CONGELADOS).
 
 **Restrição:** Esta fase é estrutural. Evoluções implementadas sob ADR-032 aprovado pelo PO; deploy em produção segue gate desacoplado (`MERGE ≠ DEPLOY PROD`).
 
@@ -1847,6 +1847,7 @@ Phase 6.0.4 — Subscription/Billing Foundation
 - [x] Validação de assinatura (HMAC-SHA256, header canônico `X-SMG-Signature: t=...,v1=...`, mitigação replay attack)
 - [x] Retry com exponential backoff (1m, 5m, 15m, 1h, 6h com falha definitiva em >= 6 tentativas)
 - [x] Log de entregas (rastreamento de status, timestamps, HTTP status e response_body seguro)
+- [x] Agendamento `pg_cron` de custo zero ocioso via Vault (job `phase8-webhook-dispatcher`, migration `20261205001000_phase_8_webhook_dispatcher_cron.sql`)
 
 ### 8.4 Marketplace
 
@@ -1918,7 +1919,7 @@ Phase 6.0.4 — Subscription/Billing Foundation
 
 **Objetivo:** Certificar que o sistema está pronto para ser vendido em escala.
 
-**Status:** ✅ Homologado localmente em 2026-11-06 (Dossiê Master `docs/certification/SAAS_CERTIFICATION.md`, relatório formal `docs/audit/FASE_8_SAAS_CERTIFICATION_REPORT.md` e suíte `tests/certification/fase8_11_saas_certification.test.ts` com 14/14 PASS).
+**Status:** ✅ Publicada em Produção em 2026-12-05 (PRs #471 e #472, Run #47475073842, commit `20d8f68`; homologação local original em 2026-11-06 — Dossiê Master `docs/certification/SAAS_CERTIFICATION.md`, relatório formal `docs/audit/FASE_8_SAAS_CERTIFICATION_REPORT.md` e suíte `tests/certification/fase8_11_saas_certification.test.ts` com 14/14 PASS).
 
 **Checklist de Certificação:**
 
@@ -2012,6 +2013,7 @@ Itens identificados na Fase 5.6 (Platform Certification), documentados para impl
 
 | Data | Versão | Alteração |
 |------|--------|-----------|
+| 2026-12-05 | 9.10 | **Fechamento em Produção da Fase 8 — Commercial Scalability (`PR #471`, `PR #472`, `deploy-production.yml` Run `#47475073842`, commit `20d8f68`) 🟢.** Consolidação formal da publicação em Produção (`ushsnmlbeurfvlkieiln` e `https://barber.soumanager.com`) das subfases 8.2 a 8.6, 8.10 e 8.11 (`8.1` CANCELADO; `8.7` a `8.9` CONGELADOS pelo PO): migration de hardening P0 das 8 RPCs `SECURITY DEFINER` (`20261204133000_phase_8_rpc_hardening_and_grants.sql`), Edge Functions `api-gateway` e `webhook-dispatcher` ativas (`verify_jwt = false`, HTTP `200`/`401`), agendamento `pg_cron` de custo zero ocioso via Supabase Vault (`phase8-webhook-dispatcher` em `20261205001000_phase_8_webhook_dispatcher_cron.sql`, `128/128` execuções `succeeded`), 14/14 tabelas com RLS ativo e promote controlado concluído (4/4 jobs `success`). Registros: `PROJECT_STATUS.md` (7.89). |
 | 2026-11-06 | 9.09 | **Fase 8.11 — Certificação SaaS (SaaS Certification) & Conclusão da Fase 8 (Commercial Scalability) 🟢 100% CONCLUÍDA E VALIDADA (Dossiê Master `docs/certification/SAAS_CERTIFICATION.md` e Relatório Formal `docs/audit/FASE_8_SAAS_CERTIFICATION_REPORT.md`; roadmap segue CONGELADO; deploy NÃO autorizado).** Certificação formal de escalabilidade e prontidão comercial da plataforma SMG Barber (*The Barbershop Intelligence*). Homologação dos 7 pilares oficiais de SaaS: (1) Arquitetura Enterprise (multi-tenant estrito via RLS, HashRouter, Edge Functions descentralizadas e congelamento estrutural); (2) UX & Valor Percebido (Atelier Tech, ausência de classes violadoras, modal de agendamento de demonstração guiada e campos de qualificação com validação brasileira); (3) Segurança & Auditoria (197 migrations PostgreSQL com RLS estrito, assinatura HMAC-SHA256 contra replay attacks, append-only absoluto no log de auditoria corporativa e auto-auditoria em exportações LGPD); (4) Performance & Baseline (preservação da baseline 222, build limpo Vite 6 em < 16s e zero credenciais expostas); (5) Treinamento (SMG Academy com 3 trilhas por perfil e nota de corte >= 80%); (6) Onboarding Ágil (Guia de Início Rápido em 15 minutos e Help Center com troubleshooting dos 8 módulos reais); (7) Billing da Plataforma SaaS (gestão de assinaturas, faturamento, liquidação idempotente via RPC `settle_platform_invoice` e métricas executivas em tempo real de MRR, ARR, inadimplência e taxa de churn via `get_saas_executive_metrics`). Suíte de certificação `tests/certification/fase8_11_saas_certification.test.ts` com 14/14 testes verdes (100% PASS), elevando o total consolidado da Fase 8 para 187 testes em 11 suítes dedicadas. Matriz consolidada de engenharia: 152 arquivos de teste verdes, typecheck 0 erros, architecture:ci mantida na baseline (222=222), build Vite limpo, zero credenciais expostas e RLS auditado em 197 migrations (`npm run smg:verify` exit 0). Declaração formal de conclusão integral da **Fase 8 (Commercial Scalability)**. Registros: `docs/audit/PHASE_8_ENTRY_AUDIT.md` e `PROJECT_STATUS.md` (7.76). |
 | 2026-11-06 | 9.08 | **Fase 8.10 — Enterprise Features (Trilho Forense & Portabilidade LGPD) 🟢 IMPLEMENTADA E HOMOLOGADA LOCALMENTE (ADR-043 ACCEPTED; migration `20261106040000_phase_8_enterprise_features_and_audit_logs.sql`; serviço `enterpriseService`; 25 testes unitários dedicados 100% PASS; roadmap segue CONGELADO; deploy NÃO autorizado).** Estruturação das capacidades enterprise da SMG Platform voltadas a redes de barbearias e grandes franquias. Modelagem SQL canônica em `supabase/migrations/20261106040000_phase_8_enterprise_features_and_audit_logs.sql` estabelecendo `public.enterprise_audit_logs` (trilho forense corporativo append-only absoluto, imutável sem permissões de UPDATE ou DELETE, particionado por severidade e categoria de governança) e `public.enterprise_data_exports` (gestão transacional de exportações e portabilidade LGPD Art. 18 com auto-auditoria e expiração defensiva) sob RLS estrito por `tenant_id`. RPCs seguras e transacionais `record_enterprise_audit_event` e `request_enterprise_data_export`. Serviço `services/enterpriseService.ts` com tipagem formal em `src/types/enterprise.ts` e 25 novos testes unitários dedicados em `tests/unit/enterprise-service.test.ts` elevando o total da Fase 8 para 173 testes unitários 100% verdes. Matriz consolidada de engenharia: 151 arquivos de teste verdes, typecheck 0 erros, architecture:ci mantida na baseline (222=222), build Vite limpo, zero credenciais expostas e RLS auditado em 197 migrations (`npm run smg:verify` exit 0). Registros: `docs/audit/PHASE_8_ENTRY_AUDIT.md` e `PROJECT_STATUS.md` (7.75). |
 | 2026-11-06 | 9.07 | **Fase 8.7 (Multi Idioma), 8.8 (Multi Moeda) e 8.9 (Internacionalização) ⏸️ CONGELADAS / POSTERGADAS POR DECISÃO DO PO (ADR-042 DEFERRED; foco exclusivo no mercado nacional brasileiro pt-BR; roadmap segue CONGELADO; deploy NÃO autorizado).** Deliberação formal do PO Augusto de congelar as frentes de internacionalização linguística e monetária para versões futuras (v2.0), preservando a integridade do escopo comercial do SMG Barber centrado nas barbearias brasileiras. ADR-042 classificado como `DEFERRED`. Matriz consolidada de engenharia mantida verde: 150 arquivos de teste, typecheck 0 erros, architecture:ci 222=222, 196 migrations sem violação de RLS (`npm run smg:verify` exit 0). Registros: `PROJECT_STATUS.md` (7.74). |
