@@ -140,18 +140,22 @@ export const toISOInSaoPaulo = (date: Date): string => {
     partMap[part.type] = part.value;
   }
 
-  return `${partMap.year}-${partMap.month}-${partMap.day}T${partMap.hour}:${partMap.minute}:${partMap.second}`;
+  return `${partMap.year}-${partMap.month}-${partMap.day}T${partMap.hour}:${partMap.minute}:${partMap.second}-03:00`;
 };
 
 /**
  * Retorna o range de "hoje" em America/Sao_Paulo para queries.
- * { start: ISO string 00:00:00, end: ISO string 23:59:59.999 }
+ * { start: ISO string 00:00:00.000-03:00, end: ISO string 23:59:59.999-03:00 }
  */
 export const getTodayRangeInSaoPaulo = (): { start: string; end: string } => {
-  const start = startOfDayInSaoPaulo();
-  const end = endOfDayInSaoPaulo();
+  const todayKey = new Intl.DateTimeFormat('en-CA', {
+    timeZone: SAO_PAULO_TZ,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
   return {
-    start: toISOInSaoPaulo(start),
-    end: toISOInSaoPaulo(end),
+    start: `${todayKey}T00:00:00.000-03:00`,
+    end: `${todayKey}T23:59:59.999-03:00`,
   };
 };

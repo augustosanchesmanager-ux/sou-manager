@@ -205,6 +205,7 @@ export class TransactionRepository extends SupabaseRepository {
       const result = await this.from()
         .select('id, type, amount, description, created_at, date')
         .eq('tenant_id', tenantId)
+        .eq('status', 'paid')
         .in('type', ['income', 'expense'])
         .order('created_at', { ascending: false })
         .limit(limit);

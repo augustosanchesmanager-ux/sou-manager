@@ -451,7 +451,7 @@ async createSettlementDraft(
                 advances_deducted: input.advancesDeducted,
                 bonuses_added: input.bonusesAdded,
                 net_payout:
-                    input.grossCommission - input.advancesDeducted + input.bonusesAdded,
+                    Math.round((input.grossCommission - input.advancesDeducted + input.bonusesAdded + Number.EPSILON) * 100) / 100,
                 status: 'draft',
             })
             .select(SETTLEMENT_COLUMNS)
@@ -607,17 +607,43 @@ async createSettlementDraft(
         periodStartIso: string,
         periodEndIso: string,
     ): Promise<ComandaPaymentPeriodRow[]> {
-        // 1. Obter pagamentos liquidados no período (regime de caixa: reversed_at IS NULL)
-        const paymentsRes = await this.db.from('comanda_payments')
-            .select('comanda_id, amount, created_at')
-            .eq('tenant_id', tenantId)
-            .is('reversed_at', null)
-            .gte('created_at', periodStartIso)
-            .lte('created_at', periodEndIso)
-            .order('created_at', { ascending: true });
+        // 1. Obter pagamentos liquidados no período (regime de caixa: reversed_at IS NULL) com paginação em lotes
+        const PAGE_SIZE = 1000;
+        const buildPaymentsQuery = () =>
+            this.db.from('comanda_payments')
+                .select('comanda_id, amount, created_at')
+                .eq('tenant_id', tenantId)
+                .is('reversed_at', null)
+                .gte('created_at', periodStartIso)
+                .lte('created_at', periodEndIso)
+                .order('created_at', { ascending: true });
 
-        if (paymentsRes.error) this.fail(paymentsRes.error, 'listSettledPaymentsInPeriod:comanda_payments');
-        const payments = (paymentsRes.data || []) as Array<{ comanda_id: string; amount: number | string; created_at: string }>;
+        const payments: Array<{ comanda_id: string; amount: number | string; created_at: string }> = [];
+        const firstPaymentsQuery = buildPaymentsQuery();
+        if (typeof (firstPaymentsQuery as { range?: unknown }).range !== 'function') {
+            const paymentsRes = await firstPaymentsQuery;
+            if (paymentsRes.error) this.fail(paymentsRes.error, 'listSettledPaymentsInPeriod:comanda_payments');
+            payments.push(...((paymentsRes.data || []) as Array<{ comanda_id: string; amount: number | string; created_at: string }>));
+        } else {
+            for (let from = 0; ; from += PAGE_SIZE) {
+                const pageQuery = from === 0 ? firstPaymentsQuery : buildPaymentsQuery();
+                const paymentsRes = await (
+                    pageQuery as {
+                        range: (
+                            a: number,
+                            b: number,
+                        ) => Promise<{
+                            data: Array<{ comanda_id: string; amount: number | string; created_at: string }> | null;
+                            error: unknown;
+                        }>;
+                    }
+                ).range(from, from + PAGE_SIZE - 1);
+                if (paymentsRes.error) this.fail(paymentsRes.error, 'listSettledPaymentsInPeriod:comanda_payments');
+                const batch = paymentsRes.data || [];
+                payments.push(...batch);
+                if (batch.length < PAGE_SIZE) break;
+            }
+        }
         if (payments.length === 0) return [];
 
         const comandaIds = Array.from(new Set(payments.map((p) => p.comanda_id).filter(Boolean)));
@@ -747,6 +773,7 @@ async createSettlementDraft(
             try {
                 const partsRes = await this.db.from('service_execution_participants')
                     .select('id, comanda_item_id, staff_id, role, percentage_share, split_ratio, affects_commission')
+                    .eq('tenant_id', tenantId)
                     .in('comanda_item_id', itemIds);
                 if (partsRes && !partsRes.error && partsRes.data) {
                     for (const p of partsRes.data as any[]) {

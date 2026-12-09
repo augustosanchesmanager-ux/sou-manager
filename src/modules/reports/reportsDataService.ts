@@ -545,7 +545,8 @@ export async function fetchPaidComandasReport(
         // `unit_price` é o preço de tabela da linha; desconto por item não existe no schema.
         unit_price: Number(item.unit_price ?? 0),
         item_discount: 0,
-        commission_rate: commRate,
+        // `getEffectiveCommissionRateForItem` retorna fração [0..1]; `allocateComandaDiscounts` espera percentual [0..100].
+        commission_rate: Math.round(commRate * 10000) / 100,
       };
     });
 

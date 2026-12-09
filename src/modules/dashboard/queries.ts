@@ -205,10 +205,14 @@ export const fetchDashboardData = async ({
     })(),
     profilePromise,
     (() => {
+      if (role === 'receptionist') {
+        return Promise.resolve({ data: [], error: null });
+      }
       let q = transactionsClient
         .from('transactions')
         .select('*')
         .eq('tenant_id', tenantId)
+        .eq('status', 'paid')
         .in('type', ['income', 'expense'])
         .gte('date', toDateInput(periodRange.previousStart))
         .lt('date', toDateInput(periodRange.currentEnd))

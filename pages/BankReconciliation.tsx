@@ -71,7 +71,7 @@ export default function BankReconciliation() {
     account_number: '',
     account_type: 'checking',
     initial_balance: 0,
-    color: '#0284c7',
+    color: '#B88A44',
   });
   const [creatingAccount, setCreatingAccount] = useState<boolean>(false);
 
@@ -183,7 +183,7 @@ export default function BankReconciliation() {
         account_number: '',
         account_type: 'checking',
         initial_balance: 0,
-        color: '#0284c7',
+        color: '#B88A44',
       });
     } catch (err: any) {
       setToast({ message: 'Falha ao salvar conta bancária.', type: 'error' });
