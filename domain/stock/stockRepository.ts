@@ -7,7 +7,7 @@
  */
 
 import { supabase, getClientForTable } from '../../services/supabaseClient';
-import { hasSupabaseEnv } from '../../src/lib/supabase/client';
+import { isLocalDemoEnabled } from '../../src/lib/supabase/client';
 import { isAuditPinFormatValid, normalizeAuditPin } from '../../src/lib/audit/competence';
 import { calculateWeightedAverageCost, calculateInventoryDiscrepancy } from './stockEngine';
 import type {
@@ -23,12 +23,49 @@ import type {
 const inMemoryProducts = new Map<string, ProductStockItem[]>();
 const inMemoryMovements = new Map<string, StockMovement[]>();
 
-const isDemoOrTestMode = (): boolean =>
-    !hasSupabaseEnv ||
+const isVitestRuntime = (): boolean =>
     import.meta.env.MODE === 'test' ||
     (typeof process !== 'undefined' && Boolean(process.env?.VITEST));
 
+const isDemoOrTestMode = (forceRemote = false): boolean =>
+    !forceRemote && (isLocalDemoEnabled() || isVitestRuntime());
+
+const mapDbRowToProductStockItem = (
+    row: Record<string, unknown>,
+    fallbackTenantId: string
+): ProductStockItem => ({
+    id: String(row.id || ''),
+    tenant_id: String(row.tenant_id || fallbackTenantId),
+    name: String(row.name || 'Produto sem nome'),
+    description: String(row.description || ''),
+    category: String(row.category || 'Geral'),
+    brand: String(row.brand || ''),
+    cost_price: Number(row.cost_price || 0),
+    sale_price: Number(row.sale_price || 0),
+    commission_rate: Number(row.commission_rate || 0),
+    stock_quantity: Number(row.stock_quantity ?? 0),
+    minimum_stock: Number(row.minimum_stock ?? 0),
+    purpose: (row.purpose as 'sale' | 'internal_use' | 'both') || 'sale',
+    supplier_id: row.supplier_id ? String(row.supplier_id) : null,
+    supplier_name: row.supplier_name ? String(row.supplier_name) : null,
+    is_combo: Boolean(row.is_combo),
+    combo_items: (row.combo_items as ProductStockItem['combo_items']) || undefined,
+    active: typeof row.active === 'boolean' ? row.active : true,
+    created_at: String(row.created_at || ''),
+    updated_at: String(row.updated_at || ''),
+});
+
 export class StockRepository {
+    private readonly forceRemote: boolean;
+
+    constructor(options: { forceRemote?: boolean } = {}) {
+        this.forceRemote = Boolean(options.forceRemote);
+    }
+
+    private isDemoMode(): boolean {
+        return isDemoOrTestMode(this.forceRemote);
+    }
+
     clearInMemory(): void {
         inMemoryProducts.clear();
         inMemoryMovements.clear();
@@ -184,57 +221,32 @@ export class StockRepository {
     async listProducts(tenantId: string): Promise<ProductStockItem[]> {
         if (!tenantId) return [];
 
-        if (inMemoryProducts.has(tenantId)) {
-            return inMemoryProducts.get(tenantId)!;
-        }
-
-        if (isDemoOrTestMode()) {
+        if (this.isDemoMode()) {
             return this.getProductsFromMemory(tenantId);
         }
 
-        try {
-            const client = getClientForTable('products', 'barber');
-            if (!client) {
-                return this.getProductsFromMemory(tenantId);
-            }
-
-            const { data, error } = await client
-                .from('products')
-                .select('*')
-                .eq('tenant_id', tenantId)
-                .order('name');
-
-            if (error || !data || data.length === 0) {
-                return this.getProductsFromMemory(tenantId);
-            }
-
-            const mapped = data.map((row: Record<string, unknown>) => ({
-                id: String(row.id || ''),
-                tenant_id: String(row.tenant_id || tenantId),
-                name: String(row.name || 'Produto sem nome'),
-                description: String(row.description || ''),
-                category: String(row.category || 'Geral'),
-                brand: String(row.brand || ''),
-                cost_price: Number(row.cost_price || 0),
-                sale_price: Number(row.sale_price || 0),
-                commission_rate: Number(row.commission_rate || 0),
-                stock_quantity: Number(row.stock_quantity ?? 0),
-                minimum_stock: Number(row.minimum_stock ?? 0),
-                purpose: (row.purpose as 'sale' | 'internal_use' | 'both') || 'sale',
-                supplier_id: row.supplier_id ? String(row.supplier_id) : null,
-                supplier_name: row.supplier_name ? String(row.supplier_name) : null,
-                is_combo: Boolean(row.is_combo),
-                combo_items: (row.combo_items as ProductStockItem['combo_items']) || undefined,
-                active: typeof row.active === 'boolean' ? row.active : true,
-                created_at: String(row.created_at || ''),
-                updated_at: String(row.updated_at || ''),
-            }));
-
-            inMemoryProducts.set(tenantId, mapped);
-            return mapped;
-        } catch {
-            return this.getProductsFromMemory(tenantId);
+        const client = getClientForTable('products', 'barber');
+        if (!client) {
+            return [];
         }
+
+        const { data, error } = await client
+            .from('products')
+            .select('*')
+            .eq('tenant_id', tenantId)
+            .order('name');
+
+        if (error) {
+            throw error;
+        }
+
+        if (!data || data.length === 0) {
+            return [];
+        }
+
+        return data.map((row: Record<string, unknown>) =>
+            mapDbRowToProductStockItem(row, tenantId)
+        );
     }
 
     /**
@@ -244,47 +256,55 @@ export class StockRepository {
         tenantId: string,
         input: Omit<ProductStockItem, 'id' | 'tenant_id'>
     ): Promise<ProductStockItem> {
-        const id = `prod_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
-        const newItem: ProductStockItem = {
-            id,
-            tenant_id: tenantId,
-            ...input,
-            created_at: new Date().toISOString(),
-            updated_at: new Date().toISOString(),
-        };
+        if (this.isDemoMode()) {
+            const id = `prod_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+            const newItem: ProductStockItem = {
+                id,
+                tenant_id: tenantId,
+                ...input,
+                created_at: new Date().toISOString(),
+                updated_at: new Date().toISOString(),
+            };
 
-        const list = this.getProductsFromMemory(tenantId);
-        list.unshift(newItem);
-        this.saveProductsToMemory(tenantId, list);
-
-        if (isDemoOrTestMode()) {
+            const list = this.getProductsFromMemory(tenantId);
+            list.unshift(newItem);
+            this.saveProductsToMemory(tenantId, list);
             return newItem;
         }
 
-        try {
-            const client = getClientForTable('products', 'barber');
-            if (client) {
-                await client.from('products').insert({
-                    id,
-                    tenant_id: tenantId,
-                    name: newItem.name,
-                    description: newItem.description,
-                    cost_price: newItem.cost_price,
-                    sale_price: newItem.sale_price,
-                    commission_rate: newItem.commission_rate,
-                    stock_quantity: newItem.stock_quantity,
-                    minimum_stock: newItem.minimum_stock,
-                    purpose: newItem.purpose,
-                    brand: newItem.brand,
-                    category: newItem.category,
-                    active: newItem.active,
-                });
-            }
-        } catch {
-            // Sucesso garantido em memória
+        const client = getClientForTable('products', 'barber');
+        if (!client) {
+            throw new Error('Cliente Supabase indisponível para criar produto.');
         }
 
-        return newItem;
+        const { data, error } = await client
+            .from('products')
+            .insert({
+                tenant_id: tenantId,
+                name: input.name,
+                description: input.description,
+                cost_price: input.cost_price,
+                sale_price: input.sale_price,
+                commission_rate: input.commission_rate,
+                stock_quantity: input.stock_quantity,
+                minimum_stock: input.minimum_stock,
+                purpose: input.purpose,
+                brand: input.brand,
+                category: input.category,
+                supplier_id: input.supplier_id ?? null,
+                supplier_name: input.supplier_name ?? null,
+                is_combo: Boolean(input.is_combo),
+                combo_items: input.combo_items ?? null,
+                active: input.active,
+            })
+            .select('*')
+            .single();
+
+        if (error || !data) {
+            throw error || new Error('Erro ao criar produto no banco de dados.');
+        }
+
+        return mapDbRowToProductStockItem(data as Record<string, unknown>, tenantId);
     }
 
     /**
@@ -295,36 +315,43 @@ export class StockRepository {
         id: string,
         patch: Partial<ProductStockItem>
     ): Promise<ProductStockItem | null> {
-        const list = this.getProductsFromMemory(tenantId);
-        const index = list.findIndex((p) => p.id === id);
-        if (index === -1) return null;
+        if (this.isDemoMode()) {
+            const list = this.getProductsFromMemory(tenantId);
+            const index = list.findIndex((p) => p.id === id);
+            if (index === -1) return null;
 
-        const updated = {
-            ...list[index],
-            ...patch,
-            updated_at: new Date().toISOString(),
-        };
-        list[index] = updated;
-        this.saveProductsToMemory(tenantId, list);
-
-        if (isDemoOrTestMode()) {
+            const updated = {
+                ...list[index],
+                ...patch,
+                updated_at: new Date().toISOString(),
+            };
+            list[index] = updated;
+            this.saveProductsToMemory(tenantId, list);
             return updated;
         }
 
-        try {
-            const client = getClientForTable('products', 'barber');
-            if (client) {
-                await client
-                    .from('products')
-                    .update(patch)
-                    .eq('tenant_id', tenantId)
-                    .eq('id', id);
-            }
-        } catch {
-            // Continua
+        const client = getClientForTable('products', 'barber');
+        if (!client) {
+            throw new Error('Cliente Supabase indisponível para atualizar produto.');
         }
 
-        return updated;
+        const { id: _ignoredId, tenant_id: _ignoredTenant, ...safePatch } = patch;
+        const { data, error } = await client
+            .from('products')
+            .update({
+                ...safePatch,
+                updated_at: new Date().toISOString(),
+            })
+            .eq('tenant_id', tenantId)
+            .eq('id', id)
+            .select('*')
+            .maybeSingle();
+
+        if (error) {
+            throw error;
+        }
+
+        return data ? mapDbRowToProductStockItem(data as Record<string, unknown>, tenantId) : null;
     }
 
     /**
@@ -357,26 +384,28 @@ export class StockRepository {
      * Remove um produto do estoque
      */
     async deleteProduct(tenantId: string, id: string): Promise<boolean> {
-        const list = this.getProductsFromMemory(tenantId);
-        const filtered = list.filter((p) => p.id !== id);
-        this.saveProductsToMemory(tenantId, filtered);
-
-        if (isDemoOrTestMode()) {
+        if (this.isDemoMode()) {
+            const list = this.getProductsFromMemory(tenantId);
+            const filtered = list.filter((p) => p.id !== id);
+            this.saveProductsToMemory(tenantId, filtered);
             return true;
         }
 
-        try {
-            const client = getClientForTable('products', 'barber');
-            if (client) {
-                await client
-                    .from('products')
-                    .delete()
-                    .eq('tenant_id', tenantId)
-                    .eq('id', id);
-            }
-        } catch {
-            // Continua
+        const client = getClientForTable('products', 'barber');
+        if (!client) {
+            throw new Error('Cliente Supabase indisponível para remover produto.');
         }
+
+        const { error } = await client
+            .from('products')
+            .delete()
+            .eq('tenant_id', tenantId)
+            .eq('id', id);
+
+        if (error) {
+            throw error;
+        }
+
         return true;
     }
 
@@ -390,6 +419,36 @@ export class StockRepository {
         movementId: string;
     }> {
         const { tenantId, productId, quantity, unitCost, supplierId, supplierName, invoiceNumber, notes } = input;
+
+        if (!this.isDemoMode()) {
+            if (!supabase) {
+                throw new Error('Cliente Supabase indisponível para registrar entrada de compra.');
+            }
+
+            const { data, error } = await supabase.rpc('stock_record_purchase_entry', {
+                p_tenant_id: tenantId,
+                p_product_id: productId,
+                p_quantity: quantity,
+                p_unit_cost: unitCost,
+                p_supplier_id: supplierId ?? null,
+                p_supplier_name: supplierName ?? null,
+                p_invoice_number: invoiceNumber ?? null,
+                p_notes: notes ?? null,
+            });
+
+            if (error || !data) {
+                throw error || new Error('Erro ao registrar entrada de compra no PostgreSQL.');
+            }
+
+            const result = data as Record<string, unknown>;
+            return {
+                success: Boolean(result.success ?? true),
+                newQuantity: Number(result.new_quantity ?? 0),
+                newAverageCost: Number(result.new_average_cost ?? unitCost),
+                movementId: String(result.movement_id ?? ''),
+            };
+        }
+
         const list = this.getProductsFromMemory(tenantId);
         const product = list.find((p) => p.id === productId);
 
@@ -453,6 +512,33 @@ export class StockRepository {
         movementId: string;
     }> {
         const { tenantId, productId, staffId, staffName, quantity, notes } = input;
+
+        if (!this.isDemoMode()) {
+            if (!supabase) {
+                throw new Error('Cliente Supabase indisponível para registrar consumo interno.');
+            }
+
+            const { data, error } = await supabase.rpc('stock_record_internal_consumption', {
+                p_tenant_id: tenantId,
+                p_product_id: productId,
+                p_quantity: quantity,
+                p_staff_id: staffId || null,
+                p_staff_name: staffName || null,
+                p_notes: notes ?? null,
+            });
+
+            if (error || !data) {
+                throw error || new Error('Erro ao registrar consumo interno no PostgreSQL.');
+            }
+
+            const result = data as Record<string, unknown>;
+            return {
+                success: Boolean(result.success ?? true),
+                newQuantity: Number(result.new_quantity ?? 0),
+                movementId: String(result.movement_id ?? ''),
+            };
+        }
+
         const list = this.getProductsFromMemory(tenantId);
         const product = list.find((p) => p.id === productId);
 
@@ -501,7 +587,8 @@ export class StockRepository {
     }
 
     /**
-     * Valida PIN do gestor antes de aplicar ajuste de inventário
+     * Valida PIN do gestor antes de aplicar ajuste de inventário.
+     * Política 100% fail-closed em produção: bypass restrito a local demo / vitest sem env.
      */
     async validateManagerPin(tenantId: string, pin: string): Promise<boolean> {
         const normalized = normalizeAuditPin(pin);
@@ -509,23 +596,28 @@ export class StockRepository {
             return false;
         }
 
-        if (!isDemoOrTestMode() && supabase) {
-            try {
-                const { data, error } = await supabase.rpc('validate_audit_pin', {
-                    p_pin: normalized,
-                    p_tenant_id: tenantId,
-                });
-
-                if (!error && typeof data === 'boolean') {
-                    return data;
-                }
-            } catch {
-                // Fallback para testes/demo
-            }
+        if (this.isDemoMode()) {
+            return normalized.length >= 6;
         }
 
-        // Fallback para ambiente de desenvolvimento/testes
-        return normalized.length >= 6;
+        if (!supabase) {
+            return false;
+        }
+
+        try {
+            const { data, error } = await supabase.rpc('validate_audit_pin', {
+                p_pin: normalized,
+                p_tenant_id: tenantId,
+            });
+
+            if (error || typeof data !== 'boolean') {
+                return false;
+            }
+
+            return data;
+        } catch {
+            return false;
+        }
     }
 
     /**
@@ -536,10 +628,46 @@ export class StockRepository {
     ): Promise<InventoryAdjustmentResult> {
         const { tenantId, items, managerPin } = input;
 
-        // 1. Verificação do PIN de Autorização do Gestor
+        // 1. Verificação do PIN de Autorização do Gestor (fail-closed em produção)
         const isPinValid = await this.validateManagerPin(tenantId, managerPin);
         if (!isPinValid) {
             throw new Error('PIN do Gestor inválido ou não autorizado.');
+        }
+
+        if (!this.isDemoMode()) {
+            if (!supabase) {
+                throw new Error('Cliente Supabase indisponível para ajuste de inventário.');
+            }
+
+            const normalizedPin = normalizeAuditPin(managerPin);
+            const payloadItems = items.map((item) => ({
+                product_id: item.productId,
+                counted_quantity: item.countedQuantity,
+                reason: item.reason ?? null,
+            }));
+
+            const { data, error } = await supabase.rpc('stock_adjust_inventory_with_pin', {
+                p_tenant_id: tenantId,
+                p_manager_pin: normalizedPin,
+                p_items: payloadItems,
+            });
+
+            if (error || !data) {
+                throw error || new Error('Erro ao aplicar ajuste de inventário no PostgreSQL.');
+            }
+
+            const result = data as Record<string, unknown>;
+            const adjustedCount = Number(result.adjusted_count ?? 0);
+            const totalDivergenceValue = Number(result.total_divergence_value ?? 0);
+            return {
+                success: Boolean(result.success ?? true),
+                adjustedCount,
+                totalDivergenceValue,
+                message: String(
+                    result.message ||
+                        `${adjustedCount} item(ns) ajustado(s) com sucesso via PIN do Gestor.`
+                ),
+            };
         }
 
         const list = this.getProductsFromMemory(tenantId);
@@ -608,11 +736,58 @@ export class StockRepository {
      * Lista histórico de movimentações de estoque
      */
     async listStockMovements(tenantId: string, productId?: string): Promise<StockMovement[]> {
-        const list = inMemoryMovements.get(tenantId) || [];
-        if (productId) {
-            return list.filter((m) => m.product_id === productId);
+        if (this.isDemoMode()) {
+            const list = inMemoryMovements.get(tenantId) || [];
+            if (productId) {
+                return list.filter((m) => m.product_id === productId);
+            }
+            return list;
         }
-        return list;
+
+        const client = getClientForTable('inventory_movements', 'barber');
+        if (!client) {
+            return [];
+        }
+
+        let query = client
+            .from('inventory_movements')
+            .select('*')
+            .eq('tenant_id', tenantId)
+            .order('created_at', { ascending: false });
+
+        if (productId) {
+            query = query.eq('product_id', productId);
+        }
+
+        const { data, error } = await query;
+        if (error) {
+            throw error;
+        }
+
+        return (data || []).map((row: Record<string, unknown>) => {
+            const metadata = (row.metadata as Record<string, unknown> | null) || {};
+            const unitCost = Number(metadata.unit_cost ?? 0);
+            const qtyDelta = Number(row.quantity_delta ?? 0);
+            return {
+                id: String(row.id || ''),
+                tenant_id: String(row.tenant_id || tenantId),
+                product_id: String(row.product_id || ''),
+                product_name: String(metadata.product_name || ''),
+                type: (row.movement_type as StockMovement['type']) || 'inventory_adjustment',
+                quantity: qtyDelta,
+                balance_before: Number(row.quantity_before ?? 0),
+                balance_after: Number(row.quantity_after ?? 0),
+                unit_cost: unitCost,
+                total_cost: Number(metadata.total_cost ?? Math.abs(qtyDelta) * unitCost),
+                staff_id: metadata.staff_id ? String(metadata.staff_id) : null,
+                staff_name: metadata.staff_name ? String(metadata.staff_name) : null,
+                supplier_id: metadata.supplier_id ? String(metadata.supplier_id) : null,
+                supplier_name: metadata.supplier_name ? String(metadata.supplier_name) : null,
+                reason: row.reason ? String(row.reason) : null,
+                authorized_by_pin: Boolean(metadata.authorized_by_pin),
+                created_at: String(row.created_at || ''),
+            };
+        });
     }
 }
 
