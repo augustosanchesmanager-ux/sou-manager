@@ -6,6 +6,11 @@ import {
   extractBearerToken,
 } from './auth.ts';
 import {
+  checkApiRateLimit,
+  createInMemoryRateLimitStore,
+  type RateLimitStore,
+} from './rateLimit.ts';
+import {
   handleAppointmentsRoute,
   type AppointmentsDbClient,
 } from './routes/appointments.ts';
@@ -34,11 +39,14 @@ const buildCorsHeaders = (req: Request) => {
   };
 };
 
+const fallbackRateLimitStore = createInMemoryRateLimitStore();
+
 const jsonResponse = (
   req: Request,
   body: Record<string, unknown>,
   status: number,
-  requestId: string
+  requestId: string,
+  extraHeaders: Record<string, string> = {}
 ) =>
   new Response(JSON.stringify(body), {
     status,
@@ -46,6 +54,7 @@ const jsonResponse = (
       ...buildCorsHeaders(req),
       'Content-Type': 'application/json',
       'X-Request-Id': requestId,
+      ...extraHeaders,
     },
   });
 
@@ -134,6 +143,72 @@ Deno.serve(async (req: Request) => {
       },
     };
     return jsonResponse(req, errorBody as unknown as Record<string, unknown>, authResult.status, requestId);
+  }
+
+  // 4b. Rate limit por API Key dimensionado por plano (Free Tier safe — Q-08)
+  const { data: tenantPlanRow } = await adminClient
+    .from('tenants')
+    .select('plan')
+    .eq('id', authResult.auth.tenantId)
+    .maybeSingle();
+
+  const dbRateLimitStore: RateLimitStore = {
+    async incrementAndCheck({ apiKeyId, tenantId, limitPerMin, limitPerDay, now }) {
+      const { data, error } = await adminClient.rpc('check_and_increment_api_rate_limit', {
+        p_api_key_id: apiKeyId,
+        p_tenant_id: tenantId,
+        p_now: now.toISOString(),
+      });
+      if (!error && data && typeof data === 'object') {
+        const record = data as Record<string, unknown>;
+        return {
+          minuteCount: Number(record.minute_count ?? 1),
+          dayCount: Number(record.day_count ?? 1),
+        };
+      }
+      // Fallback em memória enquanto migration não for aplicada no ambiente
+      return fallbackRateLimitStore.incrementAndCheck({
+        apiKeyId,
+        tenantId,
+        limitPerMin,
+        limitPerDay,
+        now,
+      });
+    },
+  };
+
+  const rateCheck = await checkApiRateLimit({
+    apiKeyId: authResult.auth.apiKeyId,
+    tenantId: authResult.auth.tenantId,
+    plan: (tenantPlanRow as { plan?: string | null } | null)?.plan ?? 'pro',
+    store: dbRateLimitStore,
+    envGetter: (key) => Deno.env.get(key),
+  });
+
+  if (!rateCheck.allowed) {
+    const errorBody: ApiErrorResponse = {
+      error: {
+        code: 'RATE_LIMIT_EXCEEDED',
+        message:
+          rateCheck.scopeExceeded === 'day'
+            ? `Cota diária de requisições excedida (${rateCheck.limitPerDay}/dia para o plano ${rateCheck.plan}).`
+            : `Limite por minuto excedido (${rateCheck.limitPerMin}/min para o plano ${rateCheck.plan}).`,
+        request_id: requestId,
+      },
+    };
+    return jsonResponse(
+      req,
+      errorBody as unknown as Record<string, unknown>,
+      429,
+      requestId,
+      {
+        'Retry-After': String(rateCheck.retryAfterSeconds),
+        'X-RateLimit-Limit-Minute': String(rateCheck.limitPerMin),
+        'X-RateLimit-Remaining-Minute': String(rateCheck.remainingPerMin),
+        'X-RateLimit-Limit-Day': String(rateCheck.limitPerDay),
+        'X-RateLimit-Remaining-Day': String(rateCheck.remainingPerDay),
+      }
+    );
   }
 
   // Atualizar last_used_at assincronamente (best effort)
