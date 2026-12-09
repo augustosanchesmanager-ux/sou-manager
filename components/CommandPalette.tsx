@@ -27,6 +27,9 @@ import {
   X,
   Crown,
   Star,
+  Target,
+  ShieldCheck,
+  MonitorDot,
   type LucideIcon,
 } from 'lucide-react';
 import { type AccessRole, isManagerAccessRole, useAuth } from '../context/AuthContext';
@@ -222,6 +225,34 @@ export const buildCommandPaletteItems = (
       feature: 'chef_club',
     },
     // Ações Rápidas
+    {
+      id: 'page-goals',
+      title: 'Metas da Unidade',
+      description: 'Acompanhar metas de faturamento, atendimentos e clientes',
+      category: 'Páginas',
+      path: '/goals',
+      icon: Target,
+      keywords: ['metas', 'goals', 'objetivos', 'faturamento'],
+    },
+    {
+      id: 'page-kiosk-admin',
+      title: 'Totem / Kiosk',
+      description: 'Dispositivos, branding e métricas do totem de autoatendimento',
+      category: 'Páginas',
+      path: '/kiosk-admin',
+      icon: MonitorDot,
+      keywords: ['kiosk', 'totem', 'tablet', 'autoatendimento', 'qr'],
+      managerOnly: true,
+    },
+    {
+      id: 'page-legal',
+      title: 'Centro Jurídico',
+      description: 'Termos de uso, privacidade, LGPD e trilha de aceite',
+      category: 'Páginas',
+      path: '/legal',
+      icon: ShieldCheck,
+      keywords: ['legal', 'juridico', 'lgpd', 'termos', 'privacidade', 'compliance'],
+    },
     {
       id: 'action-new-comanda',
       title: 'Nova Comanda',

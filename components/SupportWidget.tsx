@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { generateSupportResponse } from '../services/geminiService';
-import { useAuth } from '../context/AuthContext';
+import { isManagerAccessRole, useAuth } from '../context/AuthContext';
 
 interface Message {
     id: string;
@@ -27,24 +27,26 @@ const ESTETICA_QUICK_REPLIES = [
 ];
 
 const BARBER_FAST_ACTIONS = [
-    { label: '📋 Fechar Comandas', path: '/comandas', icon: 'receipt_long' },
-    { label: '👑 Clube dos Chefes', path: '/chef-club-plans', icon: 'workspace_premium' },
+    { label: '📋 Fechar Comandas', path: '/comandas', icon: 'receipt_long', managerOnly: false },
+    { label: '👑 Clube dos Chefes', path: '/chef-club-plans', icon: 'workspace_premium', managerOnly: true },
 ];
 
 const ESTETICA_FAST_ACTIONS = [
-    { label: 'Agenda de hoje', path: '/schedule', icon: 'calendar_month' },
-    { label: 'Atendimentos abertos', path: '/comandas', icon: 'receipt' },
-    { label: 'Procedimentos', path: '/services', icon: 'spa' },
+    { label: 'Agenda de hoje', path: '/schedule', icon: 'calendar_month', managerOnly: false },
+    { label: 'Atendimentos abertos', path: '/comandas', icon: 'receipt', managerOnly: false },
+    { label: 'Procedimentos', path: '/services', icon: 'spa', managerOnly: false },
 ];
 
 const SupportWidget: React.FC<{ avoidBottomNav?: boolean }> = ({ avoidBottomNav = false }) => {
     const navigate = useNavigate();
-    const { appSlug } = useAuth();
+    const { appSlug, accessRole } = useAuth();
+    const isManager = isManagerAccessRole(accessRole);
     const isEsteticaApp = appSlug === 'estetica';
     const assistantProductName = isEsteticaApp ? 'Sou.Manager | Estética' : 'Sou.Manager | Barber';
     const assistantTitle = `Assistente SMG | ${assistantProductName}`;
     const quickReplies = isEsteticaApp ? ESTETICA_QUICK_REPLIES : BARBER_QUICK_REPLIES;
-    const fastActions = isEsteticaApp ? ESTETICA_FAST_ACTIONS : BARBER_FAST_ACTIONS;
+    const rawFastActions = isEsteticaApp ? ESTETICA_FAST_ACTIONS : BARBER_FAST_ACTIONS;
+    const fastActions = rawFastActions.filter((action) => !action.managerOnly || isManager);
     const initialMessage = `👋 Olá! Sou o assistente do **SMG | ${assistantProductName}**. Como posso te ajudar hoje?\n\nEscolha uma das opções rápidas abaixo ou digite sua dúvida.`;
     const [isOpen, setIsOpen] = useState(false);
     const [messages, setMessages] = useState<Message[]>([
