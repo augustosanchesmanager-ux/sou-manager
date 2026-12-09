@@ -1,0 +1,100 @@
+{
+  "generated_at": "2026-12-05T17:18:00Z",
+  "project_root": "c:/SMG/04_PRODUTOS/SMG_BARBER/sou-manager",
+  "languages": [
+    { "name": "TypeScript", "extensions": [".ts", ".tsx"], "file_count": 1116 },
+    { "name": "Markdown", "extensions": [".md"], "file_count": 343 },
+    { "name": "JSON", "extensions": [".json"], "file_count": 343 },
+    { "name": "SQL", "extensions": [".sql"], "file_count": 302 },
+    { "name": "JavaScript", "extensions": [".js", ".mjs", ".cjs"], "file_count": 186 },
+    { "name": "YAML", "extensions": [".yml"], "file_count": 40 },
+    { "name": "PowerShell", "extensions": [".ps1"], "file_count": 11 },
+    { "name": "TOML", "extensions": [".toml"], "file_count": 8 },
+    { "name": "HTML", "extensions": [".html"], "file_count": 3 }
+  ],
+  "primary_language": "TypeScript",
+  "frameworks": [
+    { "name": "React", "version": "^19.3.1", "source": "package.json" },
+    { "name": "Vite", "version": "^6.2.0", "source": "package.json" },
+    { "name": "Tailwind CSS", "version": "^4.2.0", "source": "package.json" },
+    { "name": "React Router DOM", "version": "^7.18.7", "source": "package.json" },
+    { "name": "Supabase JS", "version": "^2.119.2", "source": "package.json" },
+    { "name": "Google Generative AI", "version": "^0.24.1", "source": "package.json" },
+    { "name": "Vitest", "version": "^4.1.10", "source": "package.json" },
+    { "name": "Playwright", "version": "^1.65.1", "source": "package.json" }
+  ],
+  "package_manager": "npm",
+  "entry_points": [
+    { "path": "index.html", "type": "html_entry" },
+    { "path": "index.tsx", "type": "app_entry" },
+    { "path": "App.tsx", "type": "router_entry" },
+    { "path": "supabase/functions/api-gateway/index.ts", "type": "edge_function" },
+    { "path": "supabase/functions/webhook-dispatcher/index.ts", "type": "edge_function" },
+    { "path": "supabase/functions/worker-dispatcher/index.ts", "type": "edge_function" },
+    { "path": "supabase/functions/ai-analyst/index.ts", "type": "edge_function" },
+    { "path": "supabase/functions/gemini-assistant/index.ts", "type": "edge_function" },
+    { "path": "supabase/functions/import-export/index.ts", "type": "edge_function" },
+    { "path": "supabase/functions/stripe-webhook/index.ts", "type": "edge_function" }
+  ],
+  "config_files": [
+    "package.json",
+    "package-lock.json",
+    "vite.config.ts",
+    "tsconfig.json",
+    "biome.json",
+    "vercel.json",
+    "playwright.config.ts",
+    "vitest.h2-8.config.ts",
+    "architecture-baseline.json",
+    ".env.example",
+    "supabase/config.toml"
+  ],
+  "ci_cd": [
+    ".github/workflows/ci.yml",
+    ".github/workflows/deploy-production.yml",
+    ".github/workflows/deploy-validate.yml",
+    ".github/workflows/cd-migrations.yml",
+    ".github/workflows/smg-approve.yml"
+  ],
+  "database_hints": [
+    { "path": "supabase/migrations/", "type": "migrations_dir" },
+    { "path": "supabase/config.toml", "type": "supabase_config" },
+    { "path": "sql/", "type": "legacy_sql_dir" }
+  ],
+  "test_framework": "Vitest + Playwright",
+  "test_file_count": 296,
+  "modules": [
+    "auth-access-tenant",
+    "schedule-public-booking",
+    "comandas-checkout-pdv",
+    "finance-cash-closing",
+    "commissions-payroll-goals",
+    "clients-crm-club-loyalty",
+    "catalog-stock-kiosk",
+    "bi-performance-ai-intelligence",
+    "events-outbox-observability",
+    "platform-billing-superadmin",
+    "public-api-webhooks-ecosystem",
+    "frontend-shell-design-system"
+  ],
+  "total_files": 2596,
+  "organization_suggestion": {
+    "granularity": "hybrid",
+    "rationale": "O projeto combina pastas de domínio explícitas (domain/, application/, src/modules/) com roteamento centralizado (App.tsx e api-gateway/routes) e fluxos E2E orientados a comportamento.",
+    "signals": [
+      {
+        "type": "top_level_domain_folders",
+        "evidence": ["domain/", "application/", "src/modules/"]
+      },
+      {
+        "type": "centralized_routing",
+        "evidence": ["App.tsx", "supabase/functions/api-gateway/routes/appointments.ts", "supabase/functions/api-gateway/routes/comandas.ts", "supabase/functions/api-gateway/routes/catalog.ts"]
+      },
+      {
+        "type": "e2e_behavior_specs",
+        "evidence": ["tests/e2e/flows/", "tests/e2e/smoke/"]
+      }
+    ],
+    "features": []
+  }
+}
