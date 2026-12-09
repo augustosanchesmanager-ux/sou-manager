@@ -34,7 +34,7 @@
 - `AuthContext` resolve o tenant efetivo pela RPC `get_auth_access_context`; `TenantContext` carrega o registro via `resolveTenantForUser()`.
 - **Bug de dado entre tenants quase sempre é** regressão de política RLS ou filtro `tenant_id` ausente na query do front — nunca roteamento de schema.
 - Nunca afrouxar RLS, remover filtro de `tenant_id` ou criar RPC sem autorização. Antes de mexer em RLS/RPC: ler `docs/security/SECURITY_AUDIT_RLS.md` e `docs/security/SECURITY_AUDIT_RPC.md`.
-- **Hardening a confirmar antes de tocar RPC/RLS** (verificar estado — pode já estar aplicado): migration `20260723000000_security_fix_rls_critical.sql` em PROD · check de `auth.uid()` em `approve_access_request()` · destino de `close_order()` (legado) · `FOR UPDATE` em SELECTs críticos de RPCs.
+- **Baseline de hardening RLS/RPC confirmado em PROD (2026-12-09):** `20260723000000_security_fix_rls_critical`, `20260813130200_h6_fix_f6_2_close_order_deactivation` (`close_order()` revogada de clientes), `20260914120000_fix_approve_access_request_auth_guard`, `FOR UPDATE` nas RPCs financeiras core e revogação ADR-012 de `PUBLIC`/`anon` em 36 RPCs internas (`20261209023000`) já aplicados em PROD. Ver `docs/security/SECURITY_AUDIT_RPC.md`.
 
 ### Cliente Supabase
 
@@ -203,8 +203,7 @@ git diff --check           # obrigatório antes do commit
 
 - **`npm run lint` só cobre `src/`.** `domain/`, `application/`, `components/`, `pages/`, `hooks/` (raiz) **não** são lintados — lint verde não significa repo limpo.
 - **Nenhum formatter ativo** (biome com `formatter.enabled: false`). Não reformatar arquivos por conta própria.
-- **`architecture:ci` pode passar mascarado.** O runner conta violações pela regex `Total: N violation`; guards que reportam `Total: N error(s)` (Forbidden Imports) ou `Found N circular dependency` são contados como 0. *Evidência (2026-09-28):* `architecture:ci` sai com exit 0, mas `guard-imports.mjs` e `guard-circular.mjs` saem com exit 1 (1 forbidden import: `components/billing/StatusBanner.tsx`; 1 circular: `domain/billing/repository.ts ↔ supabaseBillingRepository.ts`). Para verificação real, rodar os guards individuais. **Corrigir o runner é mudança de CI → PO + ADR.**
-- Baseline de arquitetura: `architecture-baseline.json` (repo 233 / imports 0 / circular 0) — violações não podem aumentar.
+- **`architecture:ci` opera em modo FAIL-CLOSED (HARDENING-01):** `scripts/architecture/check.mjs` usa parsers dedicados por guard e `guard-imports.mjs` / `guard-circular.mjs` estão zerados (verificado em 2026-12-09). Baseline: `architecture-baseline.json` — violações não podem aumentar. Alterar o runner continua exigindo PO + ADR.
 - **Verificação de estado externo exige resolução ao vivo — nunca eco de constante.** Nenhuma checagem de infraestrutura/ambiente pode depender de ID estático, deployment fixo ou valor cacheado em script. A cadeia obrigatória é **domínio/alias público → `deploymentId` → commit SHA / metadados**, resolvida em tempo real: `GET /v4/aliases/<domínio>?teamId=…` → `GET /v13/deployments/<deploymentId>?teamId=…`. *Incidente (2026-11-17):* script com `dpl_…` hardcoded reimprimia sempre o mesmo SHA sob o rótulo do domínio; produção havia sido promovida em sequência (`071dee4` → `893c578` → `65a13d4` → `8686463`) e o registro documental afirmou "alias fixo, não se moveu". **Valor que não varia entre execuções é suspeito, não confirmação.** Registro completo: `docs/audit/ERRATA_20261117_PRODUCTION_BASELINE.md`.
 
 ### E2E (Playwright)
@@ -233,6 +232,7 @@ VITE_APP_HOSTNAME_MAP={"custom.domain":"barber"}   # opcional
 
 | Assunto | Onde |
 |---|---|
+| Mapa técnico-funcional rápido (12 módulos SDD) | `_reversa_sdd/README.md` (consultar antes de navegar código; governança/ADRs oficiais permanecem em `AGENTS.md` e `docs/adr/`) |
 | Roadmap, decisões D1–D9 | `ROADMAP.md` · status: `PROJECT_STATUS.md` |
 | Nomenclatura oficial | `docs/TAXONOMY.md` |
 | Arquitetura / dados / funcionalidades / contribuição | `docs/ARQUITETURA.md`, `docs/BANCO_DE_DADOS.md`, `docs/FUNCIONALIDADES.md`, `docs/DESENVOLVIMENTO.md` |
