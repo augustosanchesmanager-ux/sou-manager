@@ -80,7 +80,7 @@ export const dailySummaryService = {
 
       supabase
         .from('comandas')
-        .select('id, status, total, payment_method, client_id, staff_id, created_at, closed_at, clients(name)')
+        .select('id, status, total, payment_method, financial_effect, client_id, staff_id, created_at, closed_at, clients(name)')
         .eq('tenant_id', tenantId)
         .in('status', ['paid', 'closed'])
         .gte('closed_at', startIso)
@@ -118,6 +118,29 @@ export const dailySummaryService = {
         .not('status', 'eq', 'cancelled'),
     ]);
 
+    const queryError =
+      aptsRes.error ||
+      closedCmdasRes.error ||
+      openCmdasRes.error ||
+      staffRes.error ||
+      expensesRes.error ||
+      commissionsRes.error;
+    if (queryError) {
+      throw new Error(`Falha ao carregar dados do resumo diário: ${queryError.message || 'erro desconhecido'}`);
+    }
+
+    const formatTimeBrt = (iso?: string | null, fallback = '--:--'): string => {
+      if (!iso) return fallback;
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return fallback;
+      return new Intl.DateTimeFormat('pt-BR', {
+        timeZone: 'America/Sao_Paulo',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      }).format(d);
+    };
+
     const allAppointments = (aptsRes.data || []) as any[];
     const cancelledAppointments = allAppointments.filter((a) => a.status === 'cancelled').length;
     const appointments = allAppointments.filter((a) => a.status !== 'cancelled');
@@ -138,18 +161,20 @@ export const dailySummaryService = {
       ? Math.min(100, Math.round((scheduledCount / totalCapacity) * 100))
       : 0;
 
-    // Métricas financeiras de comandas (fechadas por closed_at e abertas)
-    const realizedRevenue = closedComandas.reduce((sum, c) => sum + (Number(c.total) || 0), 0);
+    // Métricas financeiras de comandas (fechadas por closed_at e abertas; exclui Clube dos Chefes sem efeito financeiro)
+    const cashClosedComandas = closedComandas.filter((c) => c.financial_effect !== false);
+    const realizedRevenue = cashClosedComandas.reduce((sum, c) => sum + (Number(c.total) || 0), 0);
     const openComandasTotal = openComandas.reduce((sum, c) => sum + (Number(c.total) || 0), 0);
 
     let pixTotal = 0;
     let cardTotal = 0;
     let cashTotal = 0;
-    closedComandas.forEach((c) => {
+    cashClosedComandas.forEach((c) => {
       const amt = Number(c.total) || 0;
-      if (c.payment_method === 'pix') pixTotal += amt;
-      else if (c.payment_method === 'credit_card' || c.payment_method === 'debit_card') cardTotal += amt;
-      else if (c.payment_method === 'cash' || c.payment_method === 'money') cashTotal += amt;
+      const pm = String(c.payment_method || '').toLowerCase();
+      if (pm === 'pix') pixTotal += amt;
+      else if (pm === 'credit' || pm === 'debit' || pm === 'credit_card' || pm === 'debit_card') cardTotal += amt;
+      else if (pm === 'cash' || pm === 'money') cashTotal += amt;
     });
 
     const ticketMedio = completedAppointments > 0
@@ -169,7 +194,7 @@ export const dailySummaryService = {
         .toUpperCase();
 
       const timeRange = stCount > 0
-        ? `Primeiro cliente às ${stAppointments[0].start_time?.slice(11, 16) || '--:--'} • ${stCount} agendamento(s)`
+        ? `Primeiro cliente às ${formatTimeBrt(stAppointments[0].start_time, '--:--')} • ${stCount} agendamento(s)`
         : 'Sem atendimentos agendados para esta data';
 
       return {
@@ -192,7 +217,7 @@ export const dailySummaryService = {
     const clubClients = appointments
       .filter((a) => String(a.service_name || '').toLowerCase().includes('clube') || String(a.service_name || '').toLowerCase().includes('assinatura'))
       .map((a) => ({
-        time: a.start_time?.slice(11, 16) || '09:00',
+        time: formatTimeBrt(a.start_time, '09:00'),
         clientName: a.clients?.name || a.client_name || 'Cliente Clube',
         serviceDescription: a.service_name || 'Atendimento de Clube',
         status: 'Em dia' as const,

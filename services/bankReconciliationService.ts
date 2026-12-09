@@ -54,7 +54,7 @@ export const bankReconciliationService = {
         account_type: mappedType,
         initial_balance: input.initial_balance || 0,
         current_balance: input.initial_balance || 0,
-        color: input.color || '#0284c7',
+        color: input.color || '#B88A44',
         is_active: true,
       })
       .select()
@@ -163,8 +163,10 @@ export const bankReconciliationService = {
     const targetType = isCredit ? 'income' : 'expense';
     const absTargetAmount = Math.abs(statementTx.amount);
 
-    // Calcular range de datas
-    const txDate = new Date(statementTx.transaction_date);
+    // Calcular range de datas (parse seguro para YYYY-MM-DD sem deslocamento UTC-3)
+    const parseDateSafe = (dateStr: string): Date =>
+      /^\d{4}-\d{2}-\d{2}$/.test(dateStr.trim()) ? new Date(`${dateStr.trim()}T12:00:00`) : new Date(dateStr);
+    const txDate = parseDateSafe(statementTx.transaction_date);
     const startDate = new Date(txDate);
     startDate.setDate(startDate.getDate() - daysTolerance);
     const endDate = new Date(txDate);
@@ -210,7 +212,7 @@ export const bankReconciliationService = {
         reasons.push('Mesma data');
       } else {
         const diffDays = Math.abs(
-          (new Date(cand.date).getTime() - txDate.getTime()) / (1000 * 3600 * 24)
+          (parseDateSafe(String(cand.date || '')).getTime() - txDate.getTime()) / (1000 * 3600 * 24)
         );
         if (diffDays <= 1) {
           score += 20;
@@ -327,7 +329,7 @@ export const bankReconciliationService = {
         date: input.date,
         category: input.category,
         payment_method: input.payment_method || 'transferencia',
-        status: 'completed',
+        status: 'paid',
         source_type: 'bank_statement',
         source_id: input.statement_transaction_id,
       })
@@ -369,6 +371,7 @@ export const bankReconciliationService = {
 
     if (error) {
       console.error('Error calculating reconciliation summary:', error);
+      throw error;
     }
 
     const transactions = txs || [];
@@ -376,10 +379,12 @@ export const bankReconciliationService = {
     const unreconciled = transactions.filter((t) => t.status === 'pending');
     const ignored = transactions.filter((t) => t.status === 'ignored');
 
-    const bankBalance = accountData?.current_balance || 0;
+    const bankBalance = Number(accountData?.current_balance || 0);
     // O saldo do sistema considerado reconciliado:
-    const reconciledStatementSum = reconciled.reduce((acc, curr) => acc + (Number(curr.amount) || 0), 0);
-    const difference = bankBalance - (accountData?.current_balance || 0);
+    const reconciledStatementSum = Math.round(
+      reconciled.reduce((acc, curr) => acc + (Number(curr.amount) || 0), 0) * 100
+    ) / 100;
+    const difference = Math.round((bankBalance - reconciledStatementSum) * 100) / 100;
 
     const totalCount = transactions.length;
     const reconciledCount = reconciled.length;
@@ -387,8 +392,8 @@ export const bankReconciliationService = {
 
     return {
       bankBalance,
-      systemBalance: bankBalance,
-      difference: 0,
+      systemBalance: reconciledStatementSum,
+      difference,
       reconciledCount,
       unreconciledCount: unreconciled.length,
       ignoredCount: ignored.length,

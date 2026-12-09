@@ -235,6 +235,7 @@ const Dashboard: React.FC = () => {
 
   const isBarberRole = accessRole === 'barber';
   const isReceptionistRole = accessRole === 'receptionist';
+  const canViewGlobalFinance = !isBarberRole && !isReceptionistRole;
 
   const isInitialLoading = loading && data.staffList.length === 0;
 
@@ -267,17 +268,19 @@ const Dashboard: React.FC = () => {
 
       {appSlug === 'barber' && tenantId && <OnboardingChecklist tenantId={tenantId} />}
 
-      {/* Central de Resumo Diário Executivo */}
-      <DailySummaryExecutiveCard
-        todayData={todayData}
-        loading={todayLoading && !todayData}
-        tenantName={tenantName}
-      />
+      {/* Central de Resumo Diário Executivo (restrito a gestores) */}
+      {canViewGlobalFinance && (
+        <DailySummaryExecutiveCard
+          todayData={todayData}
+          loading={todayLoading && !todayData}
+          tenantName={tenantName}
+        />
+      )}
 
       {/* Row 2: Operação Focada (Agenda do Dia Mais Longa + Movimento Financeiro com Mini-Timeline) */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Coluna 1 & 2: Timeline da Agenda do Dia */}
-        <div className="lg:col-span-2 space-y-4">
+        <div className={`${canViewGlobalFinance ? 'lg:col-span-2' : 'lg:col-span-3'} space-y-4`}>
           {todayData ? (
             <DayTimeline
               appSlug={appSlug}
@@ -306,16 +309,18 @@ const Dashboard: React.FC = () => {
           )}
         </div>
 
-        {/* Coluna 3: Movimento de Caixa Consolidado */}
-        <div className="space-y-4">
-          <TodayCashCard
-            loading={isInitialLoading}
-            income={data.metrics.revenue}
-            expenses={data.metrics.expenses}
-            net={data.metrics.netRevenue}
-            period={period}
-          />
-        </div>
+        {/* Coluna 3: Movimento de Caixa Consolidado (restrito a gestores) */}
+        {canViewGlobalFinance && (
+          <div className="space-y-4">
+            <TodayCashCard
+              loading={isInitialLoading}
+              income={data.metrics.revenue}
+              expenses={data.metrics.expenses}
+              net={data.metrics.netRevenue}
+              period={period}
+            />
+          </div>
+        )}
       </div>
 
       {/* Row 3: Relationship */}
