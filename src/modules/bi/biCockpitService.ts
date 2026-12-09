@@ -230,7 +230,7 @@ export async function fetchBiCockpitData(tenantId: string, period: BiPeriod = '3
 
     comandaItemsClient
       .from('comanda_items')
-      .select('id, product_id, service_id, product_name, quantity, unit_price, comanda_id, created_at')
+      .select('id, product_id, service_id, product_name, quantity, unit_price, comanda_id, staff_id, created_at')
       .eq('tenant_id', tenantId)
       .gte('created_at', fromIso)
       .lte('created_at', toIso),
@@ -494,6 +494,7 @@ export async function fetchBiCockpitData(tenantId: string, period: BiPeriod = '3
   }));
 
   // Agregar estatísticas reais por profissional (sem fórmulas fabricadas)
+  const comandaStaffById = new Map<string, string | null>(comandas.map((c) => [c.id, c.staff_id ?? null]));
   const statsByStaff: Record<string, BiStaffStats> = {};
   productiveStaff.forEach((s) => {
     const sAppts = validAppointments.filter((a) => a.staff_id === s.id);
@@ -503,7 +504,11 @@ export async function fetchBiCockpitData(tenantId: string, period: BiPeriod = '3
     const ticket = count > 0 ? revenue / count : 0;
     const completionRate = count > 0 ? Math.round((completedCount / count) * 100) : 0;
     const productSales = paidComandaItems
-      .filter((it) => Boolean(it.product_id) && it.staff_id === s.id)
+      .filter((it) => {
+        if (!it.product_id) return false;
+        const itemStaffId = it.staff_id || (it.comanda_id ? comandaStaffById.get(it.comanda_id) : null);
+        return itemStaffId === s.id;
+      })
       .reduce((sum, it) => sum + (Number(it.quantity) || 1) * (Number(it.unit_price) || 0), 0);
 
     statsByStaff[s.id] = { count, revenue, ticket, completionRate, productSales };
