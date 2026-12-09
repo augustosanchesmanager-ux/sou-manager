@@ -743,56 +743,62 @@ const Schedule: React.FC = () => {
     }
 
     setLoading(true);
+    try {
+      let rangeStart: string;
+      let rangeEnd: string;
 
-    let rangeStart: string;
-    let rangeEnd: string;
-
-    if (displayMode === 'list') {
-      const listRange = getListRange();
-      rangeStart = listRange.start.toISOString();
-      rangeEnd = listRange.end.toISOString();
-    } else if (displayMode === 'chair') {
-      const dStart = new Date(selectedDate);
-      dStart.setHours(0, 0, 0, 0);
-      const dEnd = new Date(selectedDate);
-      dEnd.setHours(23, 59, 59, 999);
-      rangeStart = dStart.toISOString();
-      rangeEnd = dEnd.toISOString();
-    } else if (viewMode === 'week') {
-      const days = getWeekDays(selectedDate);
-      const first = new Date(days[0]);
-      first.setHours(0, 0, 0, 0);
-      const last = new Date(days[6]);
-      last.setHours(23, 59, 59, 999);
-      rangeStart = first.toISOString();
-      rangeEnd = last.toISOString();
-    } else {
-      const dStart = new Date(selectedDate);
-      dStart.setHours(0, 0, 0, 0);
-      const dEnd = new Date(selectedDate);
-      dEnd.setHours(23, 59, 59, 999);
-      rangeStart = dStart.toISOString();
-      rangeEnd = dEnd.toISOString();
-    }
-
-    const scheduleAppSlug = ensureAppSupportsModule(appSlug, 'schedule', ['barber']);
-    const mapped = await fetchAppointmentsInRange(rangeStart, rangeEnd);
-
-    if (mapped.length > 0) {
-      setAppointments(mapped);
-
-      const appointmentIds = mapped.map((apt) => apt.id);
-      if (appointmentIds.length > 0) {
-        const nextComandasByAppointment = await comandaRepository.getComandaStatusesByAppointmentIds(appointmentIds, tenantId, scheduleAppSlug);
-        setComandasByAppointment(nextComandasByAppointment);
+      if (displayMode === 'list') {
+        const listRange = getListRange();
+        rangeStart = listRange.start.toISOString();
+        rangeEnd = listRange.end.toISOString();
+      } else if (displayMode === 'chair') {
+        const dStart = new Date(selectedDate);
+        dStart.setHours(0, 0, 0, 0);
+        const dEnd = new Date(selectedDate);
+        dEnd.setHours(23, 59, 59, 999);
+        rangeStart = dStart.toISOString();
+        rangeEnd = dEnd.toISOString();
+      } else if (viewMode === 'week') {
+        const days = getWeekDays(selectedDate);
+        const first = new Date(days[0]);
+        first.setHours(0, 0, 0, 0);
+        const last = new Date(days[6]);
+        last.setHours(23, 59, 59, 999);
+        rangeStart = first.toISOString();
+        rangeEnd = last.toISOString();
       } else {
+        const dStart = new Date(selectedDate);
+        dStart.setHours(0, 0, 0, 0);
+        const dEnd = new Date(selectedDate);
+        dEnd.setHours(23, 59, 59, 999);
+        rangeStart = dStart.toISOString();
+        rangeEnd = dEnd.toISOString();
+      }
+
+      const scheduleAppSlug = ensureAppSupportsModule(appSlug, 'schedule', ['barber']);
+      const mapped = await fetchAppointmentsInRange(rangeStart, rangeEnd);
+
+      if (mapped.length > 0) {
+        setAppointments(mapped);
+
+        const appointmentIds = mapped.map((apt) => apt.id);
+        if (appointmentIds.length > 0) {
+          const nextComandasByAppointment = await comandaRepository.getComandaStatusesByAppointmentIds(appointmentIds, tenantId, scheduleAppSlug);
+          setComandasByAppointment(nextComandasByAppointment);
+        } else {
+          setComandasByAppointment({});
+        }
+      } else {
+        setAppointments([]);
         setComandasByAppointment({});
       }
-    } else {
+    } catch (err) {
+      console.error('[Schedule] Erro ao carregar agendamentos:', err);
       setAppointments([]);
       setComandasByAppointment({});
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   }, [appSlug, displayMode, fetchAppointmentsInRange, getListRange, selectedDate, tenantId, viewMode]);
 
   const fetchScheduleBlocks = useCallback(async () => {
@@ -2571,8 +2577,8 @@ const Schedule: React.FC = () => {
   }, [appointments, comandasByAppointment, isEsteticaApp]);
 
   const appointmentsForSummary = React.useMemo(() => {
+    const selectedFilterDate = listFilters.period === 'custom' ? parseDateInputValue(listFilters.date) : null;
     return enrichedAppointments.filter((apt) => {
-      const selectedFilterDate = parseDateInputValue(listFilters.date);
       const matchesDate = !selectedFilterDate || new Date(apt.startTime).toDateString() === selectedFilterDate.toDateString();
       const matchesProfessional = listFilters.professional === 'all' || apt.staffId === listFilters.professional;
       const matchesStatus = listFilters.status === 'all' || apt.normalizedStatus === listFilters.status;

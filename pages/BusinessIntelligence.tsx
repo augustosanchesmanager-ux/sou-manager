@@ -165,9 +165,16 @@ const BusinessIntelligence: React.FC = () => {
                 setRecentDailyAverage(dailyAvg > 0 ? dailyAvg : 450);
                 setForecastAppointments(appointments);
 
+                // Isolar estritamente o período realizado (<= now) para Heatmap, Produtividade e DRE,
+                // evitando contaminação pelos agendamentos futuros (+45 dias) usados na previsão.
+                const periodAppointments = appointments.filter((apt: any) => {
+                    if (!apt.start_time) return false;
+                    return new Date(apt.start_time).getTime() <= now.getTime();
+                });
+
                 // Agregar Heatmap (Dia x Hora)
                 const matrixCount: Record<string, { count: number; revenue: number }> = {};
-                appointments.forEach((apt: any) => {
+                periodAppointments.forEach((apt: any) => {
                     if (apt.start_time) {
                         const d = new Date(apt.start_time);
                         const dayOfWeek = d.getDay(); // 0 a 6
@@ -216,13 +223,13 @@ const BusinessIntelligence: React.FC = () => {
                 });
                 setHeatmapCells(cells);
 
-                // 2. Produtividade real por profissional
+                // 2. Produtividade real por profissional (somente período realizado, sem agendamentos futuros)
                 const staffMap: Record<
                     string,
                     { name: string; appointments: number; revenue: number }
                 > = {};
 
-                appointments.forEach((apt: any) => {
+                periodAppointments.forEach((apt: any) => {
                     const sId = apt.staff_id || 'unknown';
                     const sName = apt.staff_name || 'Profissional';
                     if (!staffMap[sId]) {
