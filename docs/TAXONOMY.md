@@ -153,7 +153,7 @@ soumanager.com                    ← Domínio raiz
 | Termo | Definição |
 |-------|-----------|
 | **Tenant Subscription** | Assinatura SaaS do tenant (Billing 6.0.4) — **não confundir** com assinatura do Club dos Chefes (`customer_subscriptions`). Eventos usam prefixo `TenantSubscription*`. |
-| **Trial** | Período de avaliação — 14 dias contados do **provisionamento** do tenant (`tenants.created_at`), não do onboarding (D3/F3). |
+| **Trial** | Período de avaliação — 7 dias de trial PRO contados do **provisionamento** do tenant (`tenants.created_at`), não do onboarding (`20261120203000_gtm_trial_7d_pro_provisioning.sql`). |
 | **Grace Period** | Janela de tolerância após `past_due` — 5 dias antes de suspender. |
 | **Transition Rule (F10)** | `draft → trial → active` é obrigatório. Nunca `draft → active` direto. |
 | **Plan** | `free` (1 profissional), `pro` (5), `premium` (ilimitado). Slugs oficiais: `free`, `pro`, `premium` — o slug `elite` foi **deprecado** e normalizado para `premium` (D1). |
