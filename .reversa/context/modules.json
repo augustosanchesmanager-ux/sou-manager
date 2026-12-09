@@ -1,0 +1,1643 @@
+{
+  "generated_at": "2026-12-05T17:26:00Z",
+  "modules": [
+    {
+      "name": "auth-access-tenant",
+      "path": "context/AuthContext.tsx, src/context/, src/lib/supabase/, application/authorization/, domain/authorization/, domain/tenant/",
+      "purpose": "Autenticação, resolução multi-tenant e de app por hostname, roteamento multi-schema Supabase, política de acesso efetivo, ciclo de vida e provisionamento de tenant, guards de rota e modo demo local.",
+      "primary_files": [
+        "context/AuthContext.tsx",
+        "src/context/TenantContext.tsx",
+        "src/context/AppContext.tsx",
+        "src/middleware/resolveApp.ts",
+        "src/lib/supabase/client.ts",
+        "src/lib/supabase/schemas.ts",
+        "src/lib/supabase/tenant.ts",
+        "application/authorization/AuthorizationService.ts",
+        "application/authorization/EffectiveAccessService.ts",
+        "application/tenantProvisioning.ts",
+        "domain/authorization/accessPolicy.ts",
+        "domain/tenant/tenantLifecycleService.ts",
+        "App.tsx"
+      ],
+      "functions": [
+        {
+          "name": "resolveApp",
+          "file": "src/middleware/resolveApp.ts",
+          "params": ["hostname: string"],
+          "returns": "ResolvedAppResult",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "getClientForTable",
+          "file": "src/lib/supabase/client.ts",
+          "params": ["table: string", "appSlug?: AppSlug"],
+          "returns": "SupabaseClient",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "decideSessionTransition",
+          "file": "context/AuthContext.tsx",
+          "params": ["params: { initialLoadDone, activeUserId, nextUserId, event }"],
+          "returns": "SessionTransitionAction",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "resolveTenantForUser",
+          "file": "src/lib/supabase/tenant.ts",
+          "params": ["user: User", "appSlug: AppSlug"],
+          "returns": "Promise<ResolvedTenantState>",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "getNavigationState",
+          "file": "application/authorization/AuthorizationService.ts",
+          "params": ["input: NavigationStateInput"],
+          "returns": "NavigationState",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "evaluateAccess",
+          "file": "domain/authorization/accessPolicy.ts",
+          "params": ["input: AccessPolicyInput"],
+          "returns": "AccessLevel",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "provision",
+          "file": "application/tenantProvisioning.ts",
+          "params": ["req: ProvisionTenantRequest"],
+          "returns": "Promise<ProvisionTenantResult>",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "transitionTo",
+          "file": "domain/tenant/tenantLifecycleService.ts",
+          "params": ["tenantId: string", "to: TenantStatus", "reason: string"],
+          "returns": "Promise<void>",
+          "confidence": "confirmed"
+        }
+      ],
+      "entities": [
+        {
+          "name": "Tenant",
+          "fields": [
+            { "name": "id", "type": "string", "required": true },
+            { "name": "name", "type": "string", "required": true },
+            { "name": "slug", "type": "string", "required": true },
+            { "name": "status", "type": "TenantStatus", "required": true },
+            { "name": "plan", "type": "TenantPlan", "required": true },
+            { "name": "app_slug", "type": "string", "required": true },
+            { "name": "first_appointment_at", "type": "string | null", "required": false },
+            { "name": "created_at", "type": "string", "required": true },
+            { "name": "updated_at", "type": "string", "required": true }
+          ],
+          "confidence": "confirmed"
+        },
+        {
+          "name": "UserTenantMembership",
+          "fields": [
+            { "name": "tenantId", "type": "string", "required": true },
+            { "name": "role", "type": "TenantRole", "required": true },
+            { "name": "isPrimary", "type": "boolean", "required": true },
+            { "name": "tenant", "type": "TenantRecord | null", "required": true }
+          ],
+          "confidence": "confirmed"
+        },
+        {
+          "name": "EffectiveState",
+          "fields": [
+            { "name": "tenantStatus", "type": "TenantStatus | null", "required": true },
+            { "name": "subscriptionStatus", "type": "SubscriptionStatus | null", "required": true },
+            { "name": "plan", "type": "TenantPlan | null", "required": true },
+            { "name": "accessLevel", "type": "AccessLevel", "required": true },
+            { "name": "warnings", "type": "AccessWarning[]", "required": true },
+            { "name": "enabledFeatures", "type": "FeatureSet", "required": true }
+          ],
+          "confidence": "confirmed"
+        },
+        {
+          "name": "NavigationState",
+          "fields": [
+            { "name": "accessLevel", "type": "AccessLevel", "required": true },
+            { "name": "allowed", "type": "boolean", "required": true },
+            { "name": "redirectTo", "type": "string | null", "required": true },
+            { "name": "warnings", "type": "AccessWarning[]", "required": true },
+            { "name": "enabledFeatures", "type": "FeatureSet", "required": true }
+          ],
+          "confidence": "confirmed"
+        }
+      ],
+      "business_rules": [
+        {
+          "description": "Mapeamento total e fail-fast dos 7 estados de TenantStatus para AccessLevel; cancelled permite apenas leitura e não retorna a active.",
+          "location": "domain/authorization/accessPolicy.ts:81-102",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "Fallback de get_auth_access_context nunca concede privilégio de superadmin (SEC-10); apenas 401/PGRST301 encerra sessão local.",
+          "location": "context/AuthContext.tsx:79-86,250-258",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "current_is_super_admin_from_auth_uid() consulta somente public.profiles com status='active', ignorando user_metadata.",
+          "location": "supabase/migrations/20261030120200_fix_f03_super_admin_trusted_source.sql:22-36",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "current_tenant_id_from_auth_uid() exige status='active' em profiles/staff para liberar isolamento RLS.",
+          "location": "supabase/migrations/20260813120400_h6_fix_f6_8_current_tenant_status.sql:22-33",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "Sem env Supabase em localhost/127.0.0.1/0.0.0.0 o app ativa Local Demo Mode isolado em localStorage.",
+          "location": "src/lib/supabase/client.ts:27-44",
+          "confidence": "confirmed"
+        }
+      ],
+      "dependencies": ["events-outbox-observability", "platform-billing-superadmin"],
+      "algorithms": [
+        "Resolução de appSlug por hostname (env-map -> local -> subdomínio -> fallback)",
+        "Roteamento dinâmico multi-schema via Proxy (public vs app_slug)",
+        "Single-flight de access_token e circuit breaker de falhas terminais de autorização",
+        "Máquina de estados VALID_TRANSITIONS para ciclo de vida do tenant"
+      ],
+      "complexity": "high"
+    },
+    {
+      "name": "schedule-public-booking",
+      "path": "application/appointment/, application/scheduleBlock.ts, domain/appointment/, services/waitlistService.ts, src/pages/public/booking/, src/utils/barberQueue.ts, src/utils/scheduleDuration.ts, pages/Schedule.tsx",
+      "purpose": "Agenda interna, sincronização agendamento-comanda, bloqueios de horário, fila da cadeira do barbeiro, lista de espera, recorrência e portal público de agendamento online anônimo via RPCs.",
+      "primary_files": [
+        "application/appointment/lifecycle.ts",
+        "application/appointment/movement.ts",
+        "application/appointment/comandaSync.ts",
+        "application/scheduleBlock.ts",
+        "domain/appointment/rpc-repository.ts",
+        "domain/appointment/types.ts",
+        "services/waitlistService.ts",
+        "src/pages/public/booking/hooks/bookingService.ts",
+        "src/pages/public/booking/hooks/types.ts",
+        "src/utils/barberQueue.ts",
+        "src/utils/scheduleDuration.ts",
+        "supabase/migrations/20261129044000_public_booking_shorter_slots_hint.sql"
+      ],
+      "functions": [
+        {
+          "name": "createAppointment",
+          "file": "application/appointment/lifecycle.ts",
+          "params": ["params: CreateAppointmentParams"],
+          "returns": "Promise<CreateAppointmentResult>",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "updateAppointment",
+          "file": "application/appointment/lifecycle.ts",
+          "params": ["params: UpdateAppointmentParams"],
+          "returns": "Promise<ComandaSyncResult>",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "cancelAppointment",
+          "file": "application/appointment/lifecycle.ts",
+          "params": ["params: CancelAppointmentParams"],
+          "returns": "Promise<void>",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "rescheduleAppointment",
+          "file": "application/appointment/movement.ts",
+          "params": ["params: RescheduleAppointmentParams"],
+          "returns": "Promise<ComandaSyncResult>",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "classifyChairQueue",
+          "file": "src/utils/barberQueue.ts",
+          "params": ["appointments: QueueAppointment[]", "professionalId?: string | null"],
+          "returns": "ChairQueueClassification",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "calculateServicesNominalDuration",
+          "file": "src/utils/scheduleDuration.ts",
+          "params": ["serviceIds: string[]", "servicesList: ServiceDurationInput[]"],
+          "returns": "number",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "getPublicAvailableSlots",
+          "file": "src/pages/public/booking/hooks/bookingService.ts",
+          "params": ["tenantIdentifier: string", "staffId: string | null", "serviceIds: string[]", "date: string"],
+          "returns": "Promise<PublicAvailableSlotsResponse>",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "createPublicBooking",
+          "file": "src/pages/public/booking/hooks/bookingService.ts",
+          "params": ["request: CreatePublicBookingRequest"],
+          "returns": "Promise<CreatePublicBookingResult>",
+          "confidence": "confirmed"
+        }
+      ],
+      "entities": [
+        {
+          "name": "Appointment",
+          "fields": [
+            { "name": "id", "type": "string", "required": true },
+            { "name": "tenant_id", "type": "string", "required": true },
+            { "name": "client_id", "type": "string | null", "required": false },
+            { "name": "staff_id", "type": "string | null", "required": false },
+            { "name": "service_id", "type": "string | null", "required": false },
+            { "name": "start_time", "type": "string", "required": true },
+            { "name": "end_time", "type": "string", "required": true },
+            { "name": "duration", "type": "number", "required": true },
+            { "name": "price", "type": "number", "required": true },
+            { "name": "status", "type": "string", "required": true },
+            { "name": "hidden_from_schedule", "type": "boolean", "required": true }
+          ],
+          "confidence": "confirmed"
+        },
+        {
+          "name": "PublicTenantProfile",
+          "fields": [
+            { "name": "tenant_id", "type": "string", "required": true },
+            { "name": "slug", "type": "string", "required": true },
+            { "name": "booking_enabled", "type": "boolean", "required": true },
+            { "name": "booking_rules", "type": "PublicBookingRules", "required": true },
+            { "name": "services", "type": "PublicService[]", "required": true },
+            { "name": "staff", "type": "PublicStaff[]", "required": true }
+          ],
+          "confidence": "confirmed"
+        },
+        {
+          "name": "CreatePublicBookingResult",
+          "fields": [
+            { "name": "appointment_id", "type": "string", "required": true },
+            { "name": "client_id", "type": "string", "required": true },
+            { "name": "status", "type": "'confirmed' | 'pending'", "required": true },
+            { "name": "public_token", "type": "string | null", "required": true },
+            { "name": "idempotent", "type": "boolean", "required": true }
+          ],
+          "confidence": "confirmed"
+        },
+        {
+          "name": "ChairQueueClassification",
+          "fields": [
+            { "name": "inProgress", "type": "QueueAppointment | null", "required": true },
+            { "name": "next", "type": "QueueAppointment | null", "required": true },
+            { "name": "upcoming", "type": "QueueAppointment[]", "required": true },
+            { "name": "completed", "type": "QueueAppointment[]", "required": true },
+            { "name": "cancelled", "type": "QueueAppointment[]", "required": true }
+          ],
+          "confidence": "confirmed"
+        }
+      ],
+      "business_rules": [
+        {
+          "description": "Cancelamento de agendamento com pagamento válido na comanda exige paymentDecision explícito ('remarcar' preserva comanda paga; 'estornar' reverte append-only antes de cancelar).",
+          "location": "application/appointment/lifecycle.ts:294-360",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "Comanda em status paid/closed/billed bloqueia alterações de profissional, serviço ou valor no agendamento vinculado (status 'blocked_closed').",
+          "location": "application/appointment/lifecycle.ts:202-212",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "Portal de agendamento público usa cliente anônimo isolado (persistSession: false) e nunca serve mock em builds PROD.",
+          "location": "src/pages/public/booking/hooks/bookingService.ts:6,34-68",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "Cancelamentos de erro de registro ou teste ocultam automaticamente o registro da grade (hidden_from_schedule = true).",
+          "location": "application/appointment/lifecycle.ts:267",
+          "confidence": "confirmed"
+        }
+      ],
+      "dependencies": ["auth-access-tenant", "comandas-checkout-pdv", "clients-crm-club-loyalty", "events-outbox-observability"],
+      "algorithms": [
+        "Cálculo de slots públicos em grade âncora com buffer híbrido 1x e fallback has_shorter_slots",
+        "Classificação atômica de fila de atendimento na cadeira móvel com tratamento de anomalia multi-in_progress",
+        "Detecção de conflitos em bloqueios de agenda e cancelamento em cascata opcional",
+        "Cálculo de TTFA (Time to First Appointment) na criação do primeiro agendamento"
+      ],
+      "complexity": "high"
+    },
+    {
+      "name": "comandas-checkout-pdv",
+      "path": "application/checkout.ts, application/checkout/, domain/comanda/, domain/paymentTerminal/, src/lib/finance/payment*.ts, src/lib/offline/",
+      "purpose": "Orquestração de comandas, checkout padrão e PDV rápido (1-toque e lançamento simultâneo com recuperação idempotente), pagamentos parciais/split, estorno append-only, fechamento zerado com PIN, snapshot e rateio de taxas de maquininha e guarda offline.",
+      "primary_files": [
+        "application/checkout.ts",
+        "application/checkout/flags.ts",
+        "application/checkout/quickPdv.ts",
+        "domain/comanda/types.ts",
+        "domain/paymentTerminal/calculateFee.ts",
+        "domain/paymentTerminal/cardFeeSplitEngine.ts",
+        "src/lib/finance/payment.ts",
+        "src/lib/finance/paymentDecision.ts",
+        "src/lib/offline/offlineQueue.ts",
+        "src/utils/checkoutQuickPay.ts",
+        "supabase/migrations/20261127203500_adr059_fase_a_split_payment_mirror_and_business_rules.sql"
+      ],
+      "functions": [
+        {
+          "name": "finish",
+          "file": "application/checkout.ts",
+          "params": ["req: FinishRequest", "idempotencyKey: string"],
+          "returns": "Promise<FinishResult>",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "validateFinishRequest",
+          "file": "application/checkout.ts",
+          "params": ["req: FinishRequest"],
+          "returns": "string[]",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "computeCheckoutFlags",
+          "file": "application/checkout/flags.ts",
+          "params": ["params: CheckoutFlagsParams"],
+          "returns": "CheckoutFlags",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "settleExistingComandaQuick",
+          "file": "application/checkout/quickPdv.ts",
+          "params": ["input: SettleExistingComandaQuickInput"],
+          "returns": "Promise<SettleExistingComandaQuickResult>",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "quickRegisterAndSettle",
+          "file": "application/checkout/quickPdv.ts",
+          "params": ["input: QuickRegisterAndSettleInput"],
+          "returns": "Promise<QuickRegisterAndSettleResult>",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "registerComandaPayment",
+          "file": "src/lib/finance/payment.ts",
+          "params": ["input: RegisterComandaPaymentInput"],
+          "returns": "Promise<RegisterComandaPaymentResult>",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "reverseComandaPayment",
+          "file": "src/lib/finance/paymentDecision.ts",
+          "params": ["input: ReverseComandaPaymentInput"],
+          "returns": "Promise<ReverseComandaPaymentResult>",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "calculateTerminalFee",
+          "file": "domain/paymentTerminal/calculateFee.ts",
+          "params": ["params: CalculateFeeParams"],
+          "returns": "FeeCalculationResult",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "calculateCardFeeSplit",
+          "file": "domain/paymentTerminal/cardFeeSplitEngine.ts",
+          "params": ["input: CardFeeSplitInput"],
+          "returns": "CardFeeSplitResult",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "enqueueOfflineAction",
+          "file": "src/lib/offline/offlineQueue.ts",
+          "params": ["params: { tenantId, appSlug, actionType, entityType, entityId?, payload? }"],
+          "returns": "Promise<OfflineQueueItem>",
+          "confidence": "confirmed"
+        }
+      ],
+      "entities": [
+        {
+          "name": "Comanda",
+          "fields": [
+            { "name": "id", "type": "string", "required": true },
+            { "name": "tenant_id", "type": "string", "required": true },
+            { "name": "client_id", "type": "string | null", "required": false },
+            { "name": "appointment_id", "type": "string | null", "required": false },
+            { "name": "staff_id", "type": "string | null", "required": false },
+            { "name": "status", "type": "string", "required": true },
+            { "name": "total", "type": "number", "required": true },
+            { "name": "payment_method", "type": "string | null", "required": false },
+            { "name": "is_fiado", "type": "boolean", "required": false },
+            { "name": "closed_at", "type": "string | null", "required": false }
+          ],
+          "confidence": "confirmed"
+        },
+        {
+          "name": "ComandaItem",
+          "fields": [
+            { "name": "id", "type": "string", "required": true },
+            { "name": "comanda_id", "type": "string", "required": true },
+            { "name": "service_id", "type": "string | null", "required": false },
+            { "name": "name", "type": "string", "required": true },
+            { "name": "type", "type": "string", "required": true },
+            { "name": "quantity", "type": "number", "required": true },
+            { "name": "unit_price", "type": "number", "required": true },
+            { "name": "total_price", "type": "number", "required": true }
+          ],
+          "confidence": "confirmed"
+        },
+        {
+          "name": "FinishRequest",
+          "fields": [
+            { "name": "tenantId", "type": "string", "required": true },
+            { "name": "cart", "type": "CheckoutCartItem[]", "required": true },
+            { "name": "client", "type": "CheckoutClient", "required": true },
+            { "name": "total", "type": "number", "required": true },
+            { "name": "paymentStatus", "type": "PaymentStatus", "required": true },
+            { "name": "paymentMethod", "type": "string", "required": true },
+            { "name": "closureMode", "type": "ClosureMode", "required": true },
+            { "name": "terminalSnapshot", "type": "object | null", "required": false }
+          ],
+          "confidence": "confirmed"
+        },
+        {
+          "name": "CardFeeSplitResult",
+          "fields": [
+            { "name": "grossAmount", "type": "number", "required": true },
+            { "name": "baseCommission", "type": "number", "required": true },
+            { "name": "feeAmount", "type": "number", "required": true },
+            { "name": "policy", "type": "CardFeePolicy", "required": true },
+            { "name": "barberFeeDeduction", "type": "number", "required": true },
+            { "name": "shopFeeAbsorption", "type": "number", "required": true },
+            { "name": "netCommission", "type": "number", "required": true },
+            { "name": "isFeeExempt", "type": "boolean", "required": true }
+          ],
+          "confidence": "confirmed"
+        }
+      ],
+      "business_rules": [
+        {
+          "description": "Validação matemática SEC-02 no checkout exige |total - (itemsSum - discount - voucherDiscount)| <= 0.05 (exceto baixa legada ou zero-close auditado).",
+          "location": "application/checkout.ts:252-280",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "Comanda em status blocked ou diferente de open é rejeitada pelo concurrency guard antes do sync de itens/settlement.",
+          "location": "application/checkout.ts:340-366",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "Settlement financeiro grava outbox_items na mesma transação SQL via RPC finance_settle_comanda_and_enqueue (D7).",
+          "location": "application/checkout.ts:609-701",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "Ações financeiras, pagamento, fechamento de comanda, comissão e estoque são marcadas como status 'blocked' na fila offline da Fase 1.",
+          "location": "src/lib/offline/offlineQueue.ts:11-38,66-70",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "No rateio de taxa de cartão, política padrão 'gross' isenta o barbeiro; 'split' rateia proporcionalmente à comissão; 'deducted' desconta da comissão.",
+          "location": "domain/paymentTerminal/cardFeeSplitEngine.ts:49-160",
+          "confidence": "confirmed"
+        }
+      ],
+      "dependencies": ["auth-access-tenant", "schedule-public-booking", "finance-cash-closing", "commissions-payroll-goals", "clients-crm-club-loyalty", "events-outbox-observability"],
+      "algorithms": [
+        "Sync de itens com rollback compensatório e checkpoint pós-insert",
+        "Cálculo de taxa de maquininha e previsão de liquidação em dias úteis (D+N)",
+        "Motor de rateio de taxa de cartão (gross / split / deducted)",
+        "Cálculo de sugestões inteligentes de cédulas BRL e troco com 2 casas decimais",
+        "Recuperação idempotente de falha parcial no Lançamento & Baixa Simultânea (QuickPdvPartialFailureError)"
+      ],
+      "complexity": "high"
+    },
+    {
+      "name": "finance-cash-closing",
+      "path": "application/cashClosing/, domain/cashClosing/, domain/transaction/, domain/receivable/, domain/expenses/, domain/financial/, components/financial/cashCloseUtils.ts, src/lib/finance/",
+      "purpose": "Fechamento de caixa diário e individual por barbeiro (settlement efetivo ADR-001), regras financeiras centrais do tenant (ADR-059), reversões financeiras imutáveis com evento CheckoutReverted, fiado/recebíveis e conciliação bancária OFX/CSV.",
+      "primary_files": [
+        "application/cashClosing/summary.ts",
+        "application/cashClosing/operations.ts",
+        "application/cashClosing/types.ts",
+        "domain/cashClosing/types.ts",
+        "domain/transaction/types.ts",
+        "domain/expenses/bankReconciliation.ts",
+        "components/financial/cashCloseUtils.ts",
+        "src/lib/finance/businessRules.ts",
+        "src/lib/finance/reversal.ts",
+        "supabase/migrations/20261110195000_finance_ecosystem_fiado_and_wallets.sql"
+      ],
+      "functions": [
+        {
+          "name": "calculateTotals",
+          "file": "application/cashClosing/summary.ts",
+          "params": ["entries: CashClosingEntryExtended[]", "extras: SangriaSuprimento[]"],
+          "returns": "TotalsData",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "computeDaySummary",
+          "file": "application/cashClosing/summary.ts",
+          "params": ["params: ComputeDaySummaryInput"],
+          "returns": "DaySummaryResult",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "openCashRegister",
+          "file": "application/cashClosing/operations.ts",
+          "params": ["params: OpenCashParams"],
+          "returns": "Promise<void>",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "closeCashRegister",
+          "file": "application/cashClosing/operations.ts",
+          "params": ["params: CloseCashParams"],
+          "returns": "Promise<void>",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "closeBarberCash",
+          "file": "application/cashClosing/operations.ts",
+          "params": ["params: CloseBarberCashParams"],
+          "returns": "Promise<void>",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "buildBarberSummaries",
+          "file": "components/financial/cashCloseUtils.ts",
+          "params": ["comandas: ComandaDetail[]", "staffMap"],
+          "returns": "BarberSummary[]",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "reverseFinancialTransaction",
+          "file": "src/lib/finance/reversal.ts",
+          "params": ["input: ReverseFinancialTransactionInput"],
+          "returns": "Promise<ReverseFinancialTransactionResult>",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "resolveTenantBusinessRules",
+          "file": "src/lib/finance/businessRules.ts",
+          "params": ["raw?: Record<string, unknown> | null", "fallbackRefundMethod?: string | null"],
+          "returns": "TenantBusinessRules",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "parseBankStatementFile",
+          "file": "domain/expenses/bankReconciliation.ts",
+          "params": ["filename: string", "content: string"],
+          "returns": "ParsedBankStatementResult",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "matchBankEntriesToPayables",
+          "file": "domain/expenses/bankReconciliation.ts",
+          "params": ["entries: BankStatementEntry[]", "pendingPayables", "alreadyReconciledKeys?: Set<string>"],
+          "returns": "ReconciliationItem[]",
+          "confidence": "confirmed"
+        }
+      ],
+      "entities": [
+        {
+          "name": "CashClosingRecord",
+          "fields": [
+            { "name": "id", "type": "string", "required": true },
+            { "name": "tenant_id", "type": "string", "required": true },
+            { "name": "business_date", "type": "string", "required": true },
+            { "name": "status", "type": "CashClosingStatus", "required": true },
+            { "name": "expected_balance", "type": "number", "required": true },
+            { "name": "total_counted", "type": "number", "required": true },
+            { "name": "total_difference", "type": "number", "required": true },
+            { "name": "total_sangrias", "type": "number", "required": true },
+            { "name": "total_suprimentos", "type": "number", "required": true }
+          ],
+          "confidence": "confirmed"
+        },
+        {
+          "name": "BarberClosingRecord",
+          "fields": [
+            { "name": "id", "type": "string", "required": true },
+            { "name": "cash_closing_id", "type": "string", "required": true },
+            { "name": "staff_id", "type": "string", "required": true },
+            { "name": "status", "type": "BarberClosingStatus", "required": true },
+            { "name": "total_produced", "type": "number", "required": true },
+            { "name": "total_received", "type": "number", "required": true },
+            { "name": "repasse_total", "type": "number", "required": true },
+            { "name": "balance", "type": "number", "required": true }
+          ],
+          "confidence": "confirmed"
+        },
+        {
+          "name": "Transaction",
+          "fields": [
+            { "name": "id", "type": "string", "required": true },
+            { "name": "tenant_id", "type": "string", "required": true },
+            { "name": "type", "type": "string", "required": true },
+            { "name": "category", "type": "string", "required": true },
+            { "name": "amount", "type": "number", "required": true },
+            { "name": "date", "type": "string", "required": true },
+            { "name": "status", "type": "string", "required": true },
+            { "name": "source_type", "type": "string | null", "required": false },
+            { "name": "source_id", "type": "string | null", "required": false }
+          ],
+          "confidence": "confirmed"
+        },
+        {
+          "name": "TenantBusinessRules",
+          "fields": [
+            { "name": "partial_payment_commission_policy", "type": "PartialPaymentCommissionPolicy", "required": true },
+            { "name": "discount_commission_base", "type": "DiscountCommissionBase", "required": true },
+            { "name": "allow_split_payment", "type": "boolean", "required": true },
+            { "name": "overdue_open_comanda_policy", "type": "OverdueOpenComandaPolicy", "required": true },
+            { "name": "default_fiado_due_days", "type": "number", "required": true },
+            { "name": "refund_method", "type": "RefundMethod", "required": true },
+            { "name": "require_manager_pin_rules", "type": "ManagerPinRules", "required": true }
+          ],
+          "confidence": "confirmed"
+        }
+      ],
+      "business_rules": [
+        {
+          "description": "ADR-001: Fechamento de caixa calcula settlement/repasse efetivo ajustado por descontos, adiantamentos e estornos, mantendo-se separado do domínio teórico de comissão.",
+          "location": "application/cashClosing/summary.ts:6-10",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "Valores em aberto / fiado (pendingAmount) não entram na base efetiva totalReceived de repasse ao profissional.",
+          "location": "components/financial/cashCloseUtils.ts:74-84,339-355",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "Conferência física de caixa e fechamento individual toleram diferença máxima de 0.01 BRL; acima disso marca status 'discrepancy'.",
+          "location": "components/financial/cashCloseUtils.ts:238;application/cashClosing/operations.ts:158-160",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "Conciliação bancária OFX/CSV usa janela de ±3 dias, tolerância de ±0.01 BRL e chave FNV-1a determinística quando não há FITID.",
+          "location": "domain/expenses/bankReconciliation.ts:35-68,343-399",
+          "confidence": "confirmed"
+        }
+      ],
+      "dependencies": ["auth-access-tenant", "comandas-checkout-pdv", "commissions-payroll-goals", "events-outbox-observability"],
+      "algorithms": [
+        "Equação do caixa: (entradas - saidas) + suprimentos - sangrias com tolerância 0.01 BRL",
+        "Rateio proporcional item-a-item em comandas compartilhadas para BarberSummary",
+        "Reversão financeira append-only com recálculo H2-8 de comissão original no evento CheckoutReverted",
+        "Matching heurístico de extratos OFX/CSV contra contas a pagar com score temporal e similaridade léxica"
+      ],
+      "complexity": "high"
+    },
+    {
+      "name": "commissions-payroll-goals",
+      "path": "domain/commission/, shared/numbers/normalize.ts, application/payout/, domain/payout/, domain/goals/, domain/productGoals/, domain/tenantGoals/",
+      "purpose": "Cálculo teórico canônico de comissões (D8) com participantes compartilhados e estorno proporcional, folha periódica e repasse em regime de caixa com dedução FIFO de vales (ADR-030), reconciliação de livro-razão (C1/C2) e metas progressivas de produtos (ADR-052).",
+      "primary_files": [
+        "domain/commission/calculate.ts",
+        "domain/commission/participants.ts",
+        "domain/commission/types.ts",
+        "shared/numbers/normalize.ts",
+        "application/payout/payoutService.ts",
+        "domain/payout/advanceDeduction.ts",
+        "domain/payout/settlementStateMachine.ts",
+        "domain/payout/settledCommission.ts",
+        "domain/payout/types.ts",
+        "domain/productGoals/evaluateProductGoalTiers.ts"
+      ],
+      "functions": [
+        {
+          "name": "normalizePercentage",
+          "file": "shared/numbers/normalize.ts",
+          "params": ["value: number | null | undefined"],
+          "returns": "number",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "resolveFinancialBase",
+          "file": "domain/commission/calculate.ts",
+          "params": ["input: FinancialBaseInput"],
+          "returns": "FinancialBaseResult",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "calculateCommissionReversal",
+          "file": "domain/commission/calculate.ts",
+          "params": ["originalCommission: number", "reversedAmount: number", "originalReceivedValue: number"],
+          "returns": "number",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "normalizeCommissionParticipants",
+          "file": "domain/commission/participants.ts",
+          "params": ["item", "comanda", "rawParticipants", "itemValue", "staffById"],
+          "returns": "{ participants, isShared, primaryStaffId }",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "reconcileSettledCommissionsToPeriodRows",
+          "file": "domain/payout/settledCommission.ts",
+          "params": ["input: ReconcileSettledCommissionsInput"],
+          "returns": "ReconciledPeriodRow[]",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "consumeAdvancesFifo",
+          "file": "domain/payout/advanceDeduction.ts",
+          "params": ["advances: readonly MinimalAdvance[]", "base: number"],
+          "returns": "AdvanceDeductionResult",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "assertTransition",
+          "file": "domain/payout/settlementStateMachine.ts",
+          "params": ["from: SettlementStatus", "transition: SettlementTransition"],
+          "returns": "void",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "computeSettlement",
+          "file": "application/payout/payoutService.ts",
+          "params": ["params: ComputeSettlementParams"],
+          "returns": "Promise<SettlementComputation>",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "evaluateProductGoalTiers",
+          "file": "domain/productGoals/evaluateProductGoalTiers.ts",
+          "params": ["params: { soldAmount, baseGoalAmount, tiers }"],
+          "returns": "ProductGoalEvaluationResult",
+          "confidence": "confirmed"
+        }
+      ],
+      "entities": [
+        {
+          "name": "FinancialBaseResult",
+          "fields": [
+            { "name": "grossValue", "type": "number", "required": true },
+            { "name": "discount", "type": "number", "required": true },
+            { "name": "netValue", "type": "number", "required": true },
+            { "name": "receivedValue", "type": "number", "required": true },
+            { "name": "zeroReason", "type": "ZeroCommissionReason | null", "required": true }
+          ],
+          "confidence": "confirmed"
+        },
+        {
+          "name": "BarberPayoutConfig",
+          "fields": [
+            { "name": "id", "type": "string", "required": true },
+            { "name": "tenantId", "type": "string", "required": true },
+            { "name": "staffId", "type": "string", "required": true },
+            { "name": "frequency", "type": "PayoutFrequency", "required": true },
+            { "name": "payoutWeekday", "type": "number | null", "required": false },
+            { "name": "payoutMonthDay", "type": "number | null", "required": false },
+            { "name": "allowAdvances", "type": "boolean", "required": true }
+          ],
+          "confidence": "confirmed"
+        },
+        {
+          "name": "BarberAdvance",
+          "fields": [
+            { "name": "id", "type": "string", "required": true },
+            { "name": "staffId", "type": "string", "required": true },
+            { "name": "amount", "type": "number", "required": true },
+            { "name": "settlementId", "type": "string | null", "required": false },
+            { "name": "reversedAt", "type": "string | null", "required": false },
+            { "name": "issuedAt", "type": "string", "required": true }
+          ],
+          "confidence": "confirmed"
+        },
+        {
+          "name": "BarberPayoutSettlement",
+          "fields": [
+            { "name": "id", "type": "string", "required": true },
+            { "name": "staffId", "type": "string", "required": true },
+            { "name": "grossCommission", "type": "number", "required": true },
+            { "name": "advancesDeducted", "type": "number", "required": true },
+            { "name": "bonusesAdded", "type": "number", "required": true },
+            { "name": "netPayout", "type": "number", "required": true },
+            { "name": "status", "type": "SettlementStatus", "required": true },
+            { "name": "paidAt", "type": "string | null", "required": false }
+          ],
+          "confidence": "confirmed"
+        }
+      ],
+      "business_rules": [
+        {
+          "description": "Base de comissão (FIX-001) usa valor efetivamente recebido (min(netValue, paidAmount)); créditos Club com unit_price=0 geram comissão zero.",
+          "location": "domain/commission/calculate.ts:13-17,129-155",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "Canônicos D8 (domain/commission/{calculate,participants,types}.ts e shared/numbers/normalize.ts) são protegidos por npm run d8:verify.",
+          "location": "domain/commission/calculate.ts:1-22",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "Status paid do repasse é terminal e imutável (ADR-030) tanto no domínio quanto na RPC cancel_payout_settlement.",
+          "location": "domain/payout/settlementStateMachine.ts:7-35",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "Consumo de vales em repasses segue FIFO cronológico por issuedAt com corte estrito (nunca dedução parcial).",
+          "location": "domain/payout/advanceDeduction.ts:12-76",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "Metas de produtos (ADR-052) avaliam faixas progressivas aplicando apenas o bônus da maior faixa atingida.",
+          "location": "domain/productGoals/evaluateProductGoalTiers.ts:24-86",
+          "confidence": "confirmed"
+        }
+      ],
+      "dependencies": ["auth-access-tenant", "comandas-checkout-pdv", "finance-cash-closing", "events-outbox-observability"],
+      "algorithms": [
+        "Cálculo de comissão sobre base efetivamente recebida e divisão multi-participante",
+        "Dedução cronológica FIFO com corte estrito para vales de barbeiros",
+        "Reconciliação de livro-razão de comissões expurgando reversões (C1) e suportando múltiplos itens (C2)",
+        "Avaliação de faixas progressivas não-cumulativas de metas de produtos"
+      ],
+      "complexity": "high"
+    },
+    {
+      "name": "clients-crm-club-loyalty",
+      "path": "domain/client/, domain/clientWallet/, domain/chefClub/, application/chefClub/, src/lib/vouchers/, src/modules/smartReturn/, pages/Clients.tsx",
+      "purpose": "CRM de clientes com deduplicação e dependentes familiares, carteira pré-paga e limite de fiado, assinaturas e créditos do Club dos Chefes, cupons/vouchers e retenção preditiva Smart Return (RFM).",
+      "primary_files": [
+        "domain/client/types.ts",
+        "domain/clientWallet/walletEngine.ts",
+        "domain/clientWallet/types.ts",
+        "domain/chefClub/clientCreditCheck.ts",
+        "domain/chefClub/credits.ts",
+        "domain/chefClub/cycle.ts",
+        "domain/chefClub/types.ts",
+        "src/lib/vouchers/index.ts",
+        "src/modules/smartReturn/smartReturnService.ts",
+        "src/modules/smartReturn/types.ts",
+        "supabase/migrations/20261119190000_clients_parent_dependent_relationship.sql"
+      ],
+      "functions": [
+        {
+          "name": "checkClientCreditEligibility",
+          "file": "domain/chefClub/clientCreditCheck.ts",
+          "params": ["tenantId: string", "clientId: string", "comandaItems?: ComandaItemCheckInput[]"],
+          "returns": "Promise<ClientCreditEligibility>",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "normalizeCreditBalances",
+          "file": "domain/chefClub/credits.ts",
+          "params": ["value: unknown", "fallbackAvailable?: number", "fallbackUsed?: number"],
+          "returns": "ServiceBalanceEntry[]",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "isCycleActive",
+          "file": "domain/chefClub/cycle.ts",
+          "params": ["cycleStart: string | null", "cycleEnd: string | null"],
+          "returns": "boolean",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "validateChargeToAccount",
+          "file": "domain/clientWallet/walletEngine.ts",
+          "params": ["wallet: ClientWallet | null | undefined", "amountToCharge: number"],
+          "returns": "ChargeToAccountValidation",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "calculateNewBalance",
+          "file": "domain/clientWallet/walletEngine.ts",
+          "params": ["currentBalance: number", "type: WalletTransactionType", "amount: number"],
+          "returns": "number",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "validateVoucherByCode",
+          "file": "src/lib/vouchers/index.ts",
+          "params": ["params: ValidateVoucherParams"],
+          "returns": "Promise<ValidateVoucherResult>",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "determineInactivityStatus",
+          "file": "src/modules/smartReturn/smartReturnService.ts",
+          "params": ["days: number"],
+          "returns": "{ status: SmartReturnInactivityStatus, label: string }",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "determineRfmSegment",
+          "file": "src/modules/smartReturn/smartReturnService.ts",
+          "params": ["days: number", "visits: number", "spent: number"],
+          "returns": "{ segment: RfmSegment, label: string }",
+          "confidence": "confirmed"
+        }
+      ],
+      "entities": [
+        {
+          "name": "Client",
+          "fields": [
+            { "name": "id", "type": "string", "required": true },
+            { "name": "name", "type": "string", "required": true },
+            { "name": "phone", "type": "string", "required": true },
+            { "name": "status", "type": "string", "required": true },
+            { "name": "total_spent", "type": "number", "required": true },
+            { "name": "parent_client_id", "type": "string | null", "required": false },
+            { "name": "is_shared_phone", "type": "boolean", "required": false }
+          ],
+          "confidence": "confirmed"
+        },
+        {
+          "name": "ClientWallet",
+          "fields": [
+            { "name": "client_id", "type": "string", "required": true },
+            { "name": "tenant_id", "type": "string", "required": true },
+            { "name": "balance", "type": "number", "required": true },
+            { "name": "credit_limit", "type": "number", "required": true }
+          ],
+          "confidence": "confirmed"
+        },
+        {
+          "name": "ClientCreditEligibility",
+          "fields": [
+            { "name": "isClubMember", "type": "boolean", "required": true },
+            { "name": "subscriptionId", "type": "string | null", "required": true },
+            { "name": "totalAvailableCredits", "type": "number", "required": true },
+            { "name": "isFullyCoveredByCredits", "type": "boolean", "required": true },
+            { "name": "isInheritedFromParent", "type": "boolean", "required": false }
+          ],
+          "confidence": "confirmed"
+        },
+        {
+          "name": "SmartReturnRecord",
+          "fields": [
+            { "name": "id", "type": "string", "required": true },
+            { "name": "daysSinceLastVisit", "type": "number", "required": true },
+            { "name": "status", "type": "SmartReturnInactivityStatus", "required": true },
+            { "name": "rfmSegment", "type": "RfmSegment", "required": true },
+            { "name": "totalVisits", "type": "number", "required": true },
+            { "name": "totalSpent", "type": "number", "required": true }
+          ],
+          "confidence": "confirmed"
+        }
+      ],
+      "business_rules": [
+        {
+          "description": "Dependentes familiares têm profundidade máxima de 1 nível garantida por trigger SQL e herdam assinatura ativa do titular (parent_client_id) no check de créditos.",
+          "location": "domain/chefClub/clientCreditCheck.ts:77-108;supabase/migrations/20261119190000_clients_parent_dependent_relationship.sql:88-105",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "Produtos físicos na comanda impedem cobertura integral por créditos do Club dos Chefes.",
+          "location": "domain/chefClub/clientCreditCheck.ts:144-152",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "Cobrança na conta (walletEngine) libera crédito pré-pago imediatamente; fiado exige credit_limit autorizado e balance + credit_limit >= valor.",
+          "location": "domain/clientWallet/walletEngine.ts:25-85",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "Smart Return segmenta base por faixas de inatividade (20/35/60 dias) e RFM (champion requer >= 4 visitas, >= R$ 200 e <= 35 dias).",
+          "location": "src/modules/smartReturn/smartReturnService.ts:44-82",
+          "confidence": "confirmed"
+        }
+      ],
+      "dependencies": ["auth-access-tenant", "schedule-public-booking", "comandas-checkout-pdv"],
+      "algorithms": [
+        "Resolução hierárquica titular-dependente com herança de assinatura e créditos do Clube",
+        "Validação de margem pré-paga + limite de fiado na Carteira do Cliente",
+        "Normalização de mapas de saldo por serviço e validação de ciclo de cobrança",
+        "Segmentação preditiva Smart Return por régua de inatividade e matriz RFM"
+      ],
+      "complexity": "high"
+    },
+    {
+      "name": "catalog-stock-kiosk",
+      "path": "domain/stock/, domain/service/repository.ts, domain/categories/repository.ts, domain/kiosk/repository.ts, pages/Products.tsx, pages/kiosk/",
+      "purpose": "Catálogo de serviços e categorias, Estoque 360 (venda, consumo de bancada, combos, custo médio ponderado, inventário físico protegido por PIN e baixa transacional de vendas via RPC) e módulo Kiosk/Totem+QR com screensaver e auto-reset.",
+      "primary_files": [
+        "domain/stock/stockEngine.ts",
+        "domain/stock/stockRepository.ts",
+        "domain/stock/types.ts",
+        "domain/service/repository.ts",
+        "domain/categories/repository.ts",
+        "domain/kiosk/repository.ts",
+        "pages/kiosk/KioskPage.tsx",
+        "supabase/migrations/20260602031543_create_inventory_movements_and_comanda_stock_settlement.sql"
+      ],
+      "functions": [
+        {
+          "name": "calculateWeightedAverageCost",
+          "file": "domain/stock/stockEngine.ts",
+          "params": ["currentQuantity: number", "currentCost: number", "newQuantity: number", "newCost: number"],
+          "returns": "number",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "calculateInventoryDiscrepancy",
+          "file": "domain/stock/stockEngine.ts",
+          "params": ["systemQuantity: number", "countedQuantity: number", "unitCost: number"],
+          "returns": "{ difference: number, divergenceValue: number }",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "filterStockByTab",
+          "file": "domain/stock/stockEngine.ts",
+          "params": ["products: ProductStockItem[]", "tab: 'sale' | 'internal_use' | 'combos' | 'audit'"],
+          "returns": "ProductStockItem[]",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "adjustInventoryWithPin",
+          "file": "domain/stock/stockRepository.ts",
+          "params": ["input: InventoryAdjustmentBatchInput"],
+          "returns": "Promise<InventoryAdjustmentResult>",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "apply_inventory_sale_for_comanda",
+          "file": "supabase/migrations/20260602031543_create_inventory_movements_and_comanda_stock_settlement.sql",
+          "params": ["p_tenant_id: UUID", "p_comanda_id: UUID", "p_source_idempotency_key: TEXT", "p_created_by_user_id: UUID"],
+          "returns": "JSONB",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "getTotemQrAddon",
+          "file": "domain/kiosk/repository.ts",
+          "params": ["tenantId: string"],
+          "returns": "Promise<KioskAddonRecord | null>",
+          "confidence": "confirmed"
+        }
+      ],
+      "entities": [
+        {
+          "name": "ProductStockItem",
+          "fields": [
+            { "name": "id", "type": "string", "required": true },
+            { "name": "tenant_id", "type": "string", "required": true },
+            { "name": "name", "type": "string", "required": true },
+            { "name": "cost_price", "type": "number", "required": true },
+            { "name": "sale_price", "type": "number", "required": true },
+            { "name": "stock_quantity", "type": "number", "required": true },
+            { "name": "minimum_stock", "type": "number", "required": true },
+            { "name": "purpose", "type": "ProductPurpose", "required": true },
+            { "name": "active", "type": "boolean", "required": true }
+          ],
+          "confidence": "confirmed"
+        },
+        {
+          "name": "StockMovement",
+          "fields": [
+            { "name": "id", "type": "string", "required": true },
+            { "name": "product_id", "type": "string", "required": true },
+            { "name": "type", "type": "StockMovementType", "required": true },
+            { "name": "quantity", "type": "number", "required": true },
+            { "name": "balance_before", "type": "number", "required": true },
+            { "name": "balance_after", "type": "number", "required": true }
+          ],
+          "confidence": "confirmed"
+        },
+        {
+          "name": "CategoryRecord",
+          "fields": [
+            { "name": "id", "type": "string", "required": true },
+            { "name": "tenant_id", "type": "string", "required": true },
+            { "name": "name", "type": "string", "required": true },
+            { "name": "description", "type": "string", "required": true },
+            { "name": "active", "type": "boolean", "required": true }
+          ],
+          "confidence": "confirmed"
+        },
+        {
+          "name": "KioskDeviceRecord",
+          "fields": [
+            { "name": "id", "type": "string", "required": true },
+            { "name": "name", "type": "string", "required": true },
+            { "name": "theme", "type": "string", "required": true },
+            { "name": "timeout_seconds", "type": "number", "required": true },
+            { "name": "is_active", "type": "boolean", "required": true }
+          ],
+          "confidence": "confirmed"
+        }
+      ],
+      "business_rules": [
+        {
+          "description": "Baixa de estoque em comandas (apply_inventory_sale_for_comanda) usa FOR UPDATE, chave idempotente por produto e bloqueia estoque negativo.",
+          "location": "supabase/migrations/20260602031543_create_inventory_movements_and_comanda_stock_settlement.sql:111-246",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "Ajuste de inventário físico em StockRepository exige PIN do gestor validado via RPC validate_audit_pin.",
+          "location": "domain/stock/stockRepository.ts:506-543",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "Custo médio ponderado recalcula valor unitário nas entradas com precisão de 2 decimais.",
+          "location": "domain/stock/stockEngine.ts:22-46",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "Kiosk entra em modo ambient após 15s ocioso na home e limpa sessão automaticamente ao atingir timeout_seconds nas views ativas.",
+          "location": "pages/kiosk/KioskPage.tsx:42-117",
+          "confidence": "confirmed"
+        }
+      ],
+      "dependencies": ["auth-access-tenant", "schedule-public-booking", "comandas-checkout-pdv"],
+      "algorithms": [
+        "Cálculo de custo médio ponderado de estoque e divergência física (sobra/falta)",
+        "Segregação de catálogo por finalidade (sale, internal_use, both, combos)",
+        "Baixa transacional idempotente em inventory_movements com disparo de alerta check_minimum_stock",
+        "Máquina de estados e temporizador de inatividade/screensaver do Totem Kiosk"
+      ],
+      "complexity": "high"
+    },
+    {
+      "name": "bi-performance-ai-intelligence",
+      "path": "src/modules/bi/, src/modules/performance/, src/modules/intelligence/, src/modules/reports/, domain/reports/, supabase/functions/{ai-analyst,gemini-assistant,import-export}/",
+      "purpose": "Cockpit BI em regime de caixa com metas run-rate e radar de equipe, snapshots de Performance em America/Sao_Paulo, comparação externa e exportação XLSX isolada por tenant, Diagnóstico Executivo e Copiloto Estratégico IA via Gemini.",
+      "primary_files": [
+        "src/modules/bi/biCockpitService.ts",
+        "src/modules/bi/biAnalyticsHelpers.ts",
+        "src/modules/performance/snapshot.ts",
+        "src/modules/intelligence/aiAnalystService.ts",
+        "domain/reports/externalComparison.ts",
+        "supabase/functions/ai-analyst/index.ts",
+        "supabase/functions/gemini-assistant/index.ts",
+        "supabase/functions/import-export/index.ts"
+      ],
+      "functions": [
+        {
+          "name": "fetchBiCockpitData",
+          "file": "src/modules/bi/biCockpitService.ts",
+          "params": ["params: BiPeriodParams"],
+          "returns": "Promise<BiCockpitData>",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "resolveWindow",
+          "file": "src/modules/performance/snapshot.ts",
+          "params": ["dateFrom: string", "dateTo: string"],
+          "returns": "ResolvedWindow | null",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "normalizeAiAnalystResponse",
+          "file": "src/modules/intelligence/aiAnalystService.ts",
+          "params": ["payload: unknown"],
+          "returns": "AiAnalystResponse",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "normalizeStrategyCopilotResponse",
+          "file": "src/modules/intelligence/aiAnalystService.ts",
+          "params": ["payload: unknown"],
+          "returns": "StrategyCopilotResponse",
+          "confidence": "confirmed"
+        }
+      ],
+      "entities": [
+        {
+          "name": "BiCockpitData",
+          "fields": [
+            { "name": "metrics", "type": "BiCockpitMetrics", "required": true },
+            { "name": "timeline", "type": "BiTimelinePoint[]", "required": true },
+            { "name": "composition", "type": "BiRevenueCompositionSlice[]", "required": true },
+            { "name": "goals", "type": "BiGoalProgress[]", "required": true },
+            { "name": "radar", "type": "{ points, staffProfiles }", "required": true }
+          ],
+          "confidence": "confirmed"
+        },
+        {
+          "name": "AiAnalystResponse",
+          "fields": [
+            { "name": "generatedAt", "type": "string", "required": true },
+            { "name": "cached", "type": "boolean", "required": true },
+            { "name": "coldStart", "type": "boolean", "required": false },
+            { "name": "cards", "type": "AiInsightCard[]", "required": true }
+          ],
+          "confidence": "confirmed"
+        },
+        {
+          "name": "StrategyCopilotResponse",
+          "fields": [
+            { "name": "generatedAt", "type": "string", "required": true },
+            { "name": "actionType", "type": "StrategyCopilotAction", "required": true },
+            { "name": "remainingToday", "type": "number", "required": true },
+            { "name": "plan", "type": "StrategyCopilotPlan", "required": true }
+          ],
+          "confidence": "confirmed"
+        },
+        {
+          "name": "ExcelExportRequest",
+          "fields": [
+            { "name": "tenantId", "type": "string", "required": false },
+            { "name": "reportType", "type": "ExcelReportType", "required": false },
+            { "name": "columns", "type": "ExcelColumnSpec[]", "required": false },
+            { "name": "rows", "type": "Record[]", "required": false }
+          ],
+          "confidence": "confirmed"
+        }
+      ],
+      "business_rules": [
+        {
+          "description": "Edge Function ai-analyst usa exclusivamente métricas calculadas por RPC get_tenant_weekly_metrics, aplica cache diário em ai_insights e retorna COLD_START_CARDS estáticos com 0 tokens quando appointment_count = 0.",
+          "location": "supabase/functions/ai-analyst/index.ts:8-11,315-393",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "Copiloto Estratégico e gemini-assistant aplicam rate limit diário server-side de 20 requisições por tenant em ai_usage_logs.",
+          "location": "supabase/functions/ai-analyst/index.ts:25,172-188;supabase/functions/gemini-assistant/index.ts:10,76-99",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "import-export rejeita perfis pending/suspended (403) e ignora tenantId do corpo para não-superadmin.",
+          "location": "supabase/functions/import-export/index.ts:103-125",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "Despesas na categoria 'pessoal' são segregadas pelo BI para não distorcer despesas operacionais e margem.",
+          "location": "src/modules/bi/biAnalyticsHelpers.ts:87-90",
+          "confidence": "confirmed"
+        }
+      ],
+      "dependencies": ["auth-access-tenant", "finance-cash-closing", "commissions-payroll-goals", "schedule-public-booking"],
+      "algorithms": [
+        "Cache diário + cold start custo zero + schema JSON estrito Gemini (3 cards / 3..5 steps)",
+        "Normalização multidimensional do radar da equipe (5 eixos em escala 0..100)",
+        "Resolução de janelas em America/Sao_Paulo (-03:00) com comparação calendária mensal exata",
+        "Matching de comparação externa (tab/CSV/WhatsApp) com tolerância 0.01 BRL"
+      ],
+      "complexity": "high"
+    },
+    {
+      "name": "events-outbox-observability",
+      "path": "domain/events/, src/bootstrap/eventInfrastructure.ts, src/lib/observability/, supabase/functions/worker-dispatcher/",
+      "purpose": "Event Bus de domínio, Event Store e ReplayEngine, Outbox persistente (D8) com circuit breaker F-02, worker server-side worker-dispatcher com role restrita sem service_role, e pipeline de observabilidade com redação PII fail-open.",
+      "primary_files": [
+        "domain/events/types.ts",
+        "domain/events/app-bus.ts",
+        "domain/events/replayEngine.ts",
+        "domain/events/outbox/supabaseOutbox.ts",
+        "domain/events/outbox/types.ts",
+        "domain/events/outbox/providers/financeProvider.ts",
+        "src/bootstrap/eventInfrastructure.ts",
+        "src/lib/observability/redact.ts",
+        "supabase/functions/worker-dispatcher/index.ts"
+      ],
+      "functions": [
+        {
+          "name": "initializeEventInfrastructure",
+          "file": "src/bootstrap/eventInfrastructure.ts",
+          "params": [],
+          "returns": "void",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "classifyOutboxAuthFailure",
+          "file": "domain/events/outbox/supabaseOutbox.ts",
+          "params": ["error: OutboxAuthErrorLike | null | undefined"],
+          "returns": "OutboxAuthFailureKind",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "isOutboxSessionUsable",
+          "file": "domain/events/outbox/supabaseOutbox.ts",
+          "params": ["params: { hasSession, expiresAt?, nowMs?, skewSeconds? }"],
+          "returns": "boolean",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "createFinanceProvider",
+          "file": "domain/events/outbox/providers/financeProvider.ts",
+          "params": ["config: FinanceProviderConfig"],
+          "returns": "DispatcherProvider",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "runCycle",
+          "file": "supabase/functions/worker-dispatcher/index.ts",
+          "params": ["url: string", "jwt: string", "maxTargets: number"],
+          "returns": "Promise<CycleReport>",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "redactString",
+          "file": "src/lib/observability/redact.ts",
+          "params": ["value: string"],
+          "returns": "string",
+          "confidence": "confirmed"
+        }
+      ],
+      "entities": [
+        {
+          "name": "DomainEvent",
+          "fields": [
+            { "name": "eventId", "type": "string", "required": true },
+            { "name": "eventType", "type": "string", "required": true },
+            { "name": "eventTypeVersion", "type": "number", "required": true },
+            { "name": "aggregateId", "type": "string", "required": true },
+            { "name": "aggregateType", "type": "string", "required": true },
+            { "name": "payload", "type": "Record<string, unknown>", "required": true },
+            { "name": "metadata", "type": "EventMetadata", "required": true },
+            { "name": "occurredAt", "type": "string", "required": true }
+          ],
+          "confidence": "confirmed"
+        },
+        {
+          "name": "OutboxItem",
+          "fields": [
+            { "name": "id", "type": "string", "required": true },
+            { "name": "eventId", "type": "string", "required": true },
+            { "name": "eventType", "type": "string", "required": true },
+            { "name": "tenantId", "type": "string", "required": true },
+            { "name": "status", "type": "OutboxStatus", "required": true },
+            { "name": "retry", "type": "RetryPolicy", "required": true },
+            { "name": "processingStartedAt", "type": "string | null", "required": false },
+            { "name": "claimedBy", "type": "string | null", "required": false }
+          ],
+          "confidence": "confirmed"
+        },
+        {
+          "name": "CycleReport",
+          "fields": [
+            { "name": "ok", "type": "boolean", "required": true },
+            { "name": "claimed", "type": "number", "required": true },
+            { "name": "processed", "type": "number", "required": true },
+            { "name": "failed", "type": "number", "required": true },
+            { "name": "dead", "type": "number", "required": true },
+            { "name": "recovered", "type": "number", "required": true },
+            { "name": "skipped", "type": "number", "required": true }
+          ],
+          "confidence": "confirmed"
+        }
+      ],
+      "business_rules": [
+        {
+          "description": "Worker D8 (worker-dispatcher) opera via JWT da role worker_dispatcher e publishableKey, nunca service_role no data path.",
+          "location": "supabase/functions/worker-dispatcher/index.ts:26-28,69-76,265-278",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "Invocação HTTP do worker-dispatcher exige x-worker-secret validado por timingSafeEqual contra WORKER_DISPATCH_SECRET (retorna 503 se ausente, 401 se inválido).",
+          "location": "supabase/functions/worker-dispatcher/index.ts:246-263",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "SupabaseOutbox bloqueia polling sem sessão válida e abre circuit breaker exponencial (30s..5min) em falhas 401/403 (F-02).",
+          "location": "domain/events/outbox/supabaseOutbox.ts:112-143,231-297",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "FinanceProvider no bootstrap web ativa apenas create_commission_record e reverse_commission; redactor PII preserva tenantId como tag não-PII.",
+          "location": "src/bootstrap/eventInfrastructure.ts:13-15;src/lib/observability/redact.ts:13-28",
+          "confidence": "confirmed"
+        }
+      ],
+      "dependencies": ["auth-access-tenant", "comandas-checkout-pdv", "finance-cash-closing", "commissions-payroll-goals"],
+      "algorithms": [
+        "Worker D8 com watchdog stale (>5min), claim FOR UPDATE SKIP LOCKED e backoff/dead-letter em SQL",
+        "Circuit breaker F-02 por token com backoff exponencial 30s -> 5min no SupabaseOutbox",
+        "Redação recursiva PII fail-open com WeakSet circular e profundidade máxima 4",
+        "Replay cronológico em lotes com dryRun, upcasting e idempotência persistente"
+      ],
+      "complexity": "high"
+    },
+    {
+      "name": "platform-billing-superadmin",
+      "path": "domain/billing/, application/billing.ts, components/billing/, src/lib/billing/, pages/{SuperAdmin,SupabaseMonitoring,Support}.tsx, supabase/functions/{stripe-webhook,supabase-usage-monitor}/",
+      "purpose": "Motor de ciclo de assinaturas SaaS (billingEngine e BillingService), catálogo único de planos e 20 FeatureKeys, resolução DB/TS de feature flags (tenant_has_feature + FeatureGuard), ingestão Stripe webhook com anti-replay e console SuperAdmin com monitoramento de uso.",
+      "primary_files": [
+        "domain/billing/types.ts",
+        "domain/billing/billingEngine.ts",
+        "domain/billing/featureKey.ts",
+        "domain/billing/featureFlagService.ts",
+        "domain/billing/planCatalog.ts",
+        "application/billing.ts",
+        "components/billing/FeatureGuard.tsx",
+        "supabase/functions/stripe-webhook/index.ts",
+        "supabase/functions/stripe-webhook/contract.ts",
+        "supabase/functions/_shared/usage-monitor-auth.ts",
+        "supabase/migrations/20261120203000_gtm_trial_7d_pro_provisioning.sql"
+      ],
+      "functions": [
+        {
+          "name": "processSubscription",
+          "file": "domain/billing/billingEngine.ts",
+          "params": ["sub: BillingSubscription", "asOfIso: string", "periodDays?", "graceDays?"],
+          "returns": "BillingAction",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "issueInvoice",
+          "file": "application/billing.ts",
+          "params": ["sub: BillingSubscription", "period: BillingPeriod"],
+          "returns": "Promise<Invoice>",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "markPaid",
+          "file": "application/billing.ts",
+          "params": ["invoiceId: string"],
+          "returns": "Promise<{ invoice: Invoice }>",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "resolve",
+          "file": "domain/billing/featureFlagService.ts",
+          "params": ["tenantId: string"],
+          "returns": "Promise<FeatureResolution>",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "verifyStripeSignature",
+          "file": "supabase/functions/stripe-webhook/contract.ts",
+          "params": ["rawBody: string", "signatureHeader: string", "secret: string", "options?"],
+          "returns": "Promise<VerificationResult>",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "validateMetricsPayload",
+          "file": "supabase/functions/_shared/usage-monitor-auth.ts",
+          "params": ["body: unknown"],
+          "returns": "MetricsValidationResult",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "tenant_has_feature",
+          "file": "supabase/migrations/20261120203000_gtm_trial_7d_pro_provisioning.sql",
+          "params": ["p_tenant_id: uuid", "p_feature: text"],
+          "returns": "boolean",
+          "confidence": "confirmed"
+        }
+      ],
+      "entities": [
+        {
+          "name": "BillingSubscription",
+          "fields": [
+            { "name": "id", "type": "string", "required": true },
+            { "name": "tenantId", "type": "string", "required": true },
+            { "name": "plan", "type": "TenantPlan", "required": true },
+            { "name": "status", "type": "SubscriptionStatus", "required": true },
+            { "name": "trialEndsAt", "type": "string | null", "required": false },
+            { "name": "graceEndsAt", "type": "string | null", "required": false },
+            { "name": "cancelAtPeriodEnd", "type": "string | null", "required": false }
+          ],
+          "confidence": "confirmed"
+        },
+        {
+          "name": "PlanDefinition",
+          "fields": [
+            { "name": "slug", "type": "TenantPlan", "required": true },
+            { "name": "name", "type": "string", "required": true },
+            { "name": "priceCents", "type": "number", "required": true },
+            { "name": "maxStaff", "type": "number | null", "required": true }
+          ],
+          "confidence": "confirmed"
+        },
+        {
+          "name": "FeatureResolution",
+          "fields": [
+            { "name": "tenantId", "type": "string", "required": true },
+            { "name": "planSlug", "type": "TenantPlan", "required": true },
+            { "name": "enabledFeatures", "type": "FeatureSet", "required": true },
+            { "name": "overridden", "type": "FeatureKey[]", "required": true },
+            { "name": "derivedFrom", "type": "'active' | 'suspended'", "required": true }
+          ],
+          "confidence": "confirmed"
+        }
+      ],
+      "business_rules": [
+        {
+          "description": "processSubscription é determinístico e nunca reativa status suspended; free e trial nunca emitem invoice (D-C).",
+          "location": "domain/billing/billingEngine.ts:62-116;application/billing.ts:76-85",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "tenant_has_feature falha fechado para tenant suspended/archived, trial com trial_ends_at expirado ou chamador cross-tenant.",
+          "location": "supabase/migrations/20261120203000_gtm_trial_7d_pro_provisioning.sql:207-237",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "stripe-webhook exige assinatura HMAC-SHA256 válida no body bruto (janela anti-replay 5min) e deduplica eventos via record_webhook_event.",
+          "location": "supabase/functions/stripe-webhook/contract.ts:1-120;supabase/functions/stripe-webhook/index.ts:50-104",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "supabase-usage-monitor exige superadmin via RPC current_is_super_admin_from_auth_uid (nunca user_metadata) e limita lotes a 100 métricas válidas.",
+          "location": "supabase/functions/_shared/usage-monitor-auth.ts:10-36,76-120",
+          "confidence": "confirmed"
+        }
+      ],
+      "dependencies": ["auth-access-tenant", "events-outbox-observability"],
+      "algorithms": [
+        "Engine determinístico de ciclo SaaS com grace de 5 dias e período de 30 dias",
+        "Resolução fail-closed de 20 FeatureKeys combinando PlanCatalog + feature_flags override",
+        "Verificação HMAC-SHA256 timing-safe no stripe-webhook com deduplicação idempotente"
+      ],
+      "complexity": "high"
+    },
+    {
+      "name": "public-api-webhooks-ecosystem",
+      "path": "supabase/functions/api-gateway",
+      "description": "API Gateway público v1.8.0 com chaves Bearer SHA-256 e escopos granulares, consumidor assíncrono webhook-dispatcher com HMAC-SHA256 e retry exponencial via Vault pg_cron zero-idle, hardening de RPCs Fase 8 e gatilho fiscal não-bloqueante.",
+      "confidence": "confirmed",
+      "files": [
+        "supabase/functions/api-gateway/index.ts",
+        "supabase/functions/api-gateway/auth.ts",
+        "supabase/functions/api-gateway/types.ts",
+        "supabase/functions/api-gateway/routes/catalog.ts",
+        "supabase/functions/webhook-dispatcher/index.ts",
+        "supabase/functions/webhook-dispatcher/dispatcher.ts",
+        "supabase/migrations/20261205001000_phase_8_webhook_dispatcher_cron.sql",
+        "supabase/migrations/20261204133000_phase_8_rpc_hardening_and_grants.sql",
+        "domain/fiscal/fiscalTrigger.ts"
+      ],
+      "entities": [
+        {
+          "name": "ApiKeyRecord",
+          "source": "supabase/functions/api-gateway/types.ts",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "AuthContext",
+          "source": "supabase/functions/api-gateway/types.ts",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "ServiceRecord",
+          "source": "supabase/functions/api-gateway/routes/catalog.ts",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "ProductRecord",
+          "source": "supabase/functions/api-gateway/routes/catalog.ts",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "WebhookDelivery",
+          "source": "supabase/functions/webhook-dispatcher/dispatcher.ts",
+          "confidence": "confirmed"
+        }
+      ],
+      "complexity": "high"
+    },
+    {
+      "name": "frontend-shell-design-system",
+      "path": "components",
+      "description": "Bootstrap resiliente (index.tsx, lazyWithRetry), árvore de contextos e roteamento HashRouter multi-app/plano (App.tsx, moduleRegistry.ts), shell administrativo (Layout, Sidebar, MobileBottomNav, CommandPalette, RouteErrorBoundary) e Design System Tailwind v4 CSS-first em Warm Light Cream + Gold (index.css).",
+      "confidence": "confirmed",
+      "files": [
+        "index.tsx",
+        "App.tsx",
+        "index.css",
+        "vite.config.ts",
+        "vercel.json",
+        "components/Layout.tsx",
+        "components/Sidebar.tsx",
+        "components/MobileBottomNav.tsx",
+        "components/CommandPalette.tsx",
+        "components/RouteErrorBoundary.tsx",
+        "src/components/ErrorBoundary.tsx",
+        "src/lib/apps/moduleRegistry.ts",
+        "src/lib/apps/modules.ts",
+        "src/lib/apps/publicUrl.ts",
+        "src/lib/routing/lazyWithRetry.ts",
+        "context/ThemeContext.tsx",
+        "context/LoadingContext.tsx"
+      ],
+      "entities": [
+        {
+          "name": "AppModuleRegistry",
+          "source": "src/lib/apps/moduleRegistry.ts",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "ChunkRecoveryState",
+          "source": "src/lib/routing/lazyWithRetry.ts",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "LoadingState",
+          "source": "context/LoadingContext.tsx",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "CommandItem",
+          "source": "components/CommandPalette.tsx",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "MenuEntry",
+          "source": "components/Sidebar.tsx",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "DesignTokens",
+          "source": "index.css",
+          "confidence": "confirmed"
+        }
+      ],
+      "complexity": "high"
+    }
+  ]
+}
