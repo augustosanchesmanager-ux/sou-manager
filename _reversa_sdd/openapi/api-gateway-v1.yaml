@@ -1,0 +1,408 @@
+openapi: 3.0.3
+info:
+  title: SMG Barber Public API Gateway
+  version: v1.8.0
+  description: >
+    Especificação OpenAPI 3.0.3 extraída por engenharia reversa (Reversa SDD) da Edge Function
+    `supabase/functions/api-gateway/` do SMG Barber (SMG Platform).
+    Autenticação via Bearer API Key (`smg_live_` / `smg_test_`) armazenada exclusivamente como hash SHA-256 em `public.api_keys`.
+servers:
+  - url: https://<project-ref>.supabase.co/functions/v1/api-gateway
+    description: Supabase Edge Function (api-gateway)
+security:
+  - ApiKeyBearer: []
+tags:
+  - name: Health
+    description: Monitoramento público do gateway
+  - name: Auth
+    description: Verificação de credenciais e escopos da API Key
+  - name: Appointments
+    description: Consulta e criação de agendamentos
+  - name: Comandas
+    description: Operações de comandas e itens
+  - name: Catalog
+    description: Leitura de serviços e produtos do tenant
+paths:
+  /v1/health:
+    get:
+      tags: [Health]
+      summary: Healthcheck público do API Gateway
+      security: []
+      responses:
+        '200':
+          description: Gateway saudável
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+                format: uuid
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, service, version, timestamp]
+                properties:
+                  status:
+                    type: string
+                    example: healthy
+                  service:
+                    type: string
+                    example: smg-public-api-gateway
+                  version:
+                    type: string
+                    example: v1.8.0
+                  timestamp:
+                    type: string
+                    format: date-time
+  /v1/auth/verify:
+    get:
+      tags: [Auth]
+      summary: Verifica a API Key autenticada e retorna tenant e escopos
+      responses:
+        '200':
+          description: Credencial válida
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      valid:
+                        type: boolean
+                        example: true
+                      tenant_id:
+                        type: string
+                        format: uuid
+                      key_name:
+                        type: string
+                      key_prefix:
+                        type: string
+                      environment:
+                        type: string
+                        enum: [live, test]
+                      scopes:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/ApiScope'
+                  meta:
+                    $ref: '#/components/schemas/ResponseMeta'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/appointments:
+    get:
+      tags: [Appointments]
+      summary: Lista agendamentos do tenant autenticado (escopo appointments:read)
+      parameters:
+        - name: start_date
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: end_date
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: barber_id
+          in: query
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Lista de agendamentos
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Appointment'
+                  meta:
+                    $ref: '#/components/schemas/ResponseMeta'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [Appointments]
+      summary: Cria agendamento com validação de conflito de horário (escopo appointments:write)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [client_name, barber_id, service_id, start_time]
+              properties:
+                client_name:
+                  type: string
+                client_phone:
+                  type: string
+                barber_id:
+                  type: string
+                  format: uuid
+                service_id:
+                  type: string
+                  format: uuid
+                start_time:
+                  type: string
+                  format: date-time
+      responses:
+        '201':
+          description: Agendamento criado
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Conflito de horário detectado (checkSlotOverlap)
+  /v1/comandas:
+    get:
+      tags: [Comandas]
+      summary: Lista comandas do tenant (escopo comandas:read)
+      responses:
+        '200':
+          description: Lista de comandas
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [Comandas]
+      summary: Cria comanda com itens associados (escopo comandas:write)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                client_id:
+                  type: string
+                  format: uuid
+                staff_id:
+                  type: string
+                  format: uuid
+                items:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      service_id:
+                        type: string
+                        format: uuid
+                      product_id:
+                        type: string
+                        format: uuid
+                      quantity:
+                        type: number
+                      unit_price:
+                        type: number
+      responses:
+        '201':
+          description: Comanda criada
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/services:
+    get:
+      tags: [Catalog]
+      summary: Lista serviços do tenant (escopo services:read ou catalog:read)
+      parameters:
+        - $ref: '#/components/parameters/CatalogLimit'
+        - $ref: '#/components/parameters/CatalogOffset'
+        - name: include_inactive
+          in: query
+          schema:
+            type: boolean
+        - name: category
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Lista paginada de serviços (duration_minutes = duration || 30)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Service'
+                  meta:
+                    $ref: '#/components/schemas/ResponseMeta'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/products:
+    get:
+      tags: [Catalog]
+      summary: Lista produtos do tenant (escopo products:read ou catalog:read)
+      parameters:
+        - $ref: '#/components/parameters/CatalogLimit'
+        - $ref: '#/components/parameters/CatalogOffset'
+        - name: include_inactive
+          in: query
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: Lista paginada de produtos (preço normalizado via sale_price ?? price ?? 0)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Product'
+                  meta:
+                    $ref: '#/components/schemas/ResponseMeta'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+components:
+  securitySchemes:
+    ApiKeyBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: smg_live_* | smg_test_*
+  parameters:
+    CatalogLimit:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        default: 50
+        maximum: 100
+        minimum: 1
+    CatalogOffset:
+      name: offset
+      in: query
+      schema:
+        type: integer
+        default: 0
+        minimum: 0
+  responses:
+    Unauthorized:
+      description: Token ausente, inválido, revogado ou expirado
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiErrorResponse'
+    Forbidden:
+      description: API Key válida porém sem o escopo necessário
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiErrorResponse'
+  schemas:
+    ApiScope:
+      type: string
+      enum:
+        - appointments:read
+        - appointments:write
+        - comandas:read
+        - comandas:write
+        - financial:read
+        - customers:read
+        - customers:write
+        - services:read
+        - products:read
+        - catalog:read
+    ResponseMeta:
+      type: object
+      properties:
+        request_id:
+          type: string
+          format: uuid
+        timestamp:
+          type: string
+          format: date-time
+    ApiErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, request_id]
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+            request_id:
+              type: string
+              format: uuid
+    Appointment:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        tenant_id:
+          type: string
+          format: uuid
+        client_name:
+          type: string
+        client_phone:
+          type: string
+        service_id:
+          type: string
+          format: uuid
+        service_name:
+          type: string
+        staff_id:
+          type: string
+          format: uuid
+        staff_name:
+          type: string
+        start_time:
+          type: string
+          format: date-time
+        end_time:
+          type: string
+          format: date-time
+        duration:
+          type: integer
+        price:
+          type: number
+        status:
+          type: string
+        source:
+          type: string
+    Service:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        price:
+          type: number
+        duration_minutes:
+          type: integer
+    Product:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        price:
+          type: number
+        stock_quantity:
+          type: number

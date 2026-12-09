@@ -1,6 +1,7 @@
 import {
   generateWebhookSignature,
 } from './crypto.ts';
+import { validateWebhookTargetUrl } from './ssrf.ts';
 import type {
   WebhookDeliveryRecord,
   DispatchResult,
@@ -79,6 +80,27 @@ export async function dispatchSingleWebhook(
   const now = options.now ?? new Date();
 
   const startTime = Date.now();
+
+  // 0. Validação Anti-SSRF obrigatória antes de qualquer requisição de saída (Q-09)
+  const urlValidation = validateWebhookTargetUrl(targetUrl);
+  if (!urlValidation.ok) {
+    const durationMs = Date.now() - startTime;
+    return {
+      deliveryId: delivery.id,
+      status: 'failed',
+      attempts: delivery.attempts + 1,
+      nextRetryAt: null,
+      responseStatus: null,
+      responseBody: truncateString(
+        `URL bloqueada pela política anti-SSRF: ${urlValidation.reason}`,
+        maxBodyLength
+      ),
+      deliveredAt: null,
+      durationMs,
+      error: 'SSRF_BLOCKED',
+    };
+  }
+
   const rawPayload = JSON.stringify(delivery.payload);
 
   // 1. Gerar assinatura HMAC-SHA256
@@ -109,8 +131,9 @@ export async function dispatchSingleWebhook(
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
-    const response = await fetchFn(targetUrl, {
+    const response = await fetchFn(urlValidation.url.toString(), {
       method: 'POST',
+      redirect: 'manual',
       headers: {
         'Content-Type': 'application/json',
         'User-Agent': 'SMG-Webhook-Dispatcher/1.0',

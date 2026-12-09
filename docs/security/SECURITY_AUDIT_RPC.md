@@ -191,6 +191,13 @@ GRANT EXECUTE ON FUNCTION public.my_function(uuid) TO authenticated;
 
 **Já tratado nesta data:** as funções do módulo Billing/Team Invitations da 6.0.4 (migration `20260806030000_fix_auth_staff_id_to_profiles.sql`).
 
+### Verificação Ao Vivo em PROD (`Q-11` / Bloco D, 2026-12-09)
+
+Auditoria read-only executada diretamente em PROD (`ushsnmlbeurfvlkieiln`) confirmou:
+- `20260723000000_security_fix_rls_critical`, `20260813130200_h6_fix_f6_2_close_order_deactivation`, `20260831120000_seguranca_fix_bulk_close_comandas_admin` e `20260914120000_fix_approve_access_request_auth_guard` **já aplicadas em PROD**.
+- `FOR UPDATE` confirmado ativo em `finance_settle_comanda`, `finance_reverse_transaction`, `create_chef_club_subscription` e `approve_access_request`; `bulk_close_comandas_admin` opera via `UPDATE` atômico (sem janela check-then-act).
+- **Achado ADR-012:** identificadas **36 assinaturas internas** (financeiro, conciliação bancária, adiantamentos, assinaturas, worker D8, api-gateway/webhooks e helpers) com `EXECUTE` residual para `PUBLIC`/`anon`. Criada a migration corretiva idempotente `supabase/migrations/20261209023000_bloco_d_revoke_anon_public_internal_rpcs.sql` preservando as 13 RPCs intencionalmente públicas (**aguardando aprovação PO para aplicação em PROD**).
+
 ### Escopo expandido: Drift Audit inclui Function ACLs (PO, 2026-09-09)
 
 Decisão formal do PO durante investigação P2.1-OUTBOX-42501: o processo de **drift audit** do projeto deve incorporar a verificação de **privilegios de funções SECURITY DEFINER** e **Function ACLs** (`GRANT EXECUTE`). A auditoria de drift não se limita a schema/RLS — deve também detectar mudanças de grants em funções existentes (revogações, concessões indevidas, inclusão de `anon` em funções protegidas).
