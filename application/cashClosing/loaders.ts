@@ -54,7 +54,7 @@ export function getDayRange(dateStr: string): { start: string; end: string } {
 // ─── Loaders ─────────────────────────────────────────────────────
 
 export async function loadTransactions(tenantId: string, start: string, end: string): Promise<Transaction[]> {
-    return transactionRepository.list(tenantId, { dateFrom: start, dateTo: end });
+    return transactionRepository.list(tenantId, { dateFrom: start, dateTo: end, status: 'paid' });
 }
 
 export async function loadAppointments(tenantId: string, start: string, end: string): Promise<AppointmentSnapshot[]> {

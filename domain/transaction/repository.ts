@@ -21,38 +21,62 @@ export class TransactionRepository extends SupabaseRepository {
     appSlug?: string,
   ): Promise<Transaction[]> {
     try {
-      let query = this.from()
-        .select('*')
-        .eq('tenant_id', tenantId)
-        .order('date', { ascending: options?.orderAscending ?? false });
+      const buildQuery = () => {
+        let query = this.from()
+          .select('*')
+          .eq('tenant_id', tenantId)
+          .order('date', { ascending: options?.orderAscending ?? false });
 
-      if (options?.type) {
-        query = query.eq('type', options.type);
-      }
-      if (options?.status) {
-        query = query.eq('status', options.status);
-      }
-      if (options?.category) {
-        query = query.eq('category', options.category);
-      }
-      if (options?.dateFrom) {
-        query = query.gte('date', options.dateFrom);
-      }
-      if (options?.dateTo) {
-        query = query.lte('date', options.dateTo);
-      }
-      if (options?.sourceType) {
-        query = query.eq('source_type', options.sourceType);
-      }
-      if (options?.sourceId) {
-        query = query.eq('source_id', options.sourceId);
-      }
+        if (options?.type) {
+          query = query.eq('type', options.type);
+        }
+        if (options?.status) {
+          query = query.eq('status', options.status);
+        }
+        if (options?.category) {
+          query = query.eq('category', options.category);
+        }
+        if (options?.dateFrom) {
+          query = query.gte('date', options.dateFrom);
+        }
+        if (options?.dateTo) {
+          query = query.lte('date', options.dateTo);
+        }
+        if (options?.sourceType) {
+          query = query.eq('source_type', options.sourceType);
+        }
+        if (options?.sourceId) {
+          query = query.eq('source_id', options.sourceId);
+        }
+        return query;
+      };
+
       if (options?.limit) {
-        query = query.limit(options.limit);
+        const result = await buildQuery().limit(options.limit);
+        return this.extractData<Transaction[]>(result, 'list transactions');
       }
 
-      const result = await query;
-      return this.extractData<Transaction[]>(result, 'list transactions');
+      const PAGE_SIZE = 1000;
+      const firstQuery = buildQuery();
+      if (typeof (firstQuery as { range?: unknown }).range !== 'function') {
+        const result = await firstQuery;
+        return this.extractData<Transaction[]>(result, 'list transactions');
+      }
+
+      const allRows: Transaction[] = [];
+      for (let from = 0; ; from += PAGE_SIZE) {
+        const pageQuery = from === 0 ? firstQuery : buildQuery();
+        const result = await (
+          pageQuery as { range: (a: number, b: number) => Promise<{ data: Transaction[] | null; error: unknown }> }
+        ).range(from, from + PAGE_SIZE - 1);
+        const batch = this.extractData<Transaction[]>(result, 'list transactions');
+        allRows.push(...batch);
+        if (batch.length < PAGE_SIZE) {
+          break;
+        }
+      }
+
+      return allRows;
     } catch (error) {
       this.throwOnError(error, 'list transactions');
     }
@@ -194,17 +218,52 @@ export class TransactionRepository extends SupabaseRepository {
   async listTypeAmountsBefore(
     tenantId: string,
     beforeDate: string,
+    status: string = 'paid',
   ): Promise<Array<{ type: string; amount: number | string }>> {
     try {
-      const result = await this.from()
-        .select('type, amount')
-        .eq('tenant_id', tenantId)
-        .lt('date', beforeDate);
+      const PAGE_SIZE = 1000;
+      const buildQuery = () => {
+        let q = this.from()
+          .select('type, amount')
+          .eq('tenant_id', tenantId)
+          .lt('date', beforeDate);
+        if (status) {
+          q = q.eq('status', status);
+        }
+        return q;
+      };
 
-      return this.extractData<Array<{ type: string; amount: number | string }>>(
-        result,
-        'list transaction amounts before date',
-      );
+      const firstQuery = buildQuery();
+      if (typeof (firstQuery as { range?: unknown }).range !== 'function') {
+        const result = await firstQuery;
+        return this.extractData<Array<{ type: string; amount: number | string }>>(
+          result,
+          'list transaction amounts before date',
+        );
+      }
+
+      const allRows: Array<{ type: string; amount: number | string }> = [];
+      for (let from = 0; ; from += PAGE_SIZE) {
+        const pageQuery = from === 0 ? firstQuery : buildQuery();
+        const result = await (
+          pageQuery as {
+            range: (
+              a: number,
+              b: number,
+            ) => Promise<{ data: Array<{ type: string; amount: number | string }> | null; error: unknown }>;
+          }
+        ).range(from, from + PAGE_SIZE - 1);
+        const batch = this.extractData<Array<{ type: string; amount: number | string }>>(
+          result,
+          'list transaction amounts before date',
+        );
+        allRows.push(...batch);
+        if (batch.length < PAGE_SIZE) {
+          break;
+        }
+      }
+
+      return allRows;
     } catch (error) {
       this.throwOnError(error, 'list transaction amounts before date');
     }
@@ -235,7 +294,7 @@ export interface TransactionRepository extends IRepository<Transaction> {
   delete(id: string, tenantId: string, appSlug?: string): Promise<void>;
   createBulk(records: Array<CreateTransactionInput & { user_id?: string }>, tenantId: string, appSlug?: string): Promise<void>;
   listRecentCashEntries(tenantId: string, limit?: number): Promise<Array<{ id: string; type: string; amount: number | string; description: string | null; created_at: string | null; date: string | null }>>;
-  listTypeAmountsBefore(tenantId: string, beforeDate: string): Promise<Array<{ type: string; amount: number | string }>>;
+  listTypeAmountsBefore(tenantId: string, beforeDate: string, status?: string): Promise<Array<{ type: string; amount: number | string }>>;
 }
 
 export const transactionRepository = new TransactionRepository();
