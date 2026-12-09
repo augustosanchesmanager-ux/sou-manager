@@ -315,11 +315,15 @@ const Checkout: React.FC = () => {
         : checkoutEntryMode === 'open_comanda'
             ? 'Fechamento de Comanda'
             : 'Fechamento de Atendimento';
-    const subtotal = React.useMemo(() => cart.reduce((acc, item) => acc + (item.price * item.quantity), 0), [cart]);
-    const discountValue = React.useMemo(() => parseFloat(discount) || 0, [discount]);
-    const total = React.useMemo(() => Math.max(0, subtotal - discountValue), [subtotal, discountValue]);
+    const roundMoney = (val: number): number => Math.round((val + Number.EPSILON) * 100) / 100;
+    const subtotal = React.useMemo(
+        () => roundMoney(cart.reduce((acc, item) => acc + (item.price * item.quantity), 0)),
+        [cart]
+    );
+    const discountValue = React.useMemo(() => roundMoney(parseFloat(discount) || 0), [discount]);
+    const total = React.useMemo(() => roundMoney(Math.max(0, subtotal - discountValue)), [subtotal, discountValue]);
     const remainingToPay = React.useMemo(
-        () => Math.max(0, Math.round((total - (paymentSummary?.totalPaid || 0)) * 100) / 100),
+        () => Math.max(0, roundMoney(total - (paymentSummary?.totalPaid || 0))),
         [total, paymentSummary?.totalPaid],
     );
 
@@ -355,14 +359,14 @@ const Checkout: React.FC = () => {
         }
     }, [soundEnabled]);
 
-    // Frente 1.D: Atualiza o valor em dinheiro entregue ao selecionar dinheiro ou alterar total
+    // Frente 1.D: Atualiza o valor em dinheiro entregue ao selecionar dinheiro ou alterar saldo restante
     useEffect(() => {
         if (paymentMethod === 'cash') {
-            if (cashTendered === 0 || cashTendered < total) {
-                setCashTendered(total);
+            if (cashTendered === 0 || cashTendered < remainingToPay) {
+                setCashTendered(remainingToPay);
             }
         }
-    }, [paymentMethod, total]);
+    }, [paymentMethod, remainingToPay]);
 
     // Frente 1.D: Seleção em 1 toque de presets rápidos de pagamento com auto-focus consciente
     const handleSelectQuickPreset = useCallback((preset: QuickPayPresetType) => {
@@ -371,7 +375,7 @@ const Checkout: React.FC = () => {
             setPaymentMethod('pix');
         } else if (preset === 'cash_exact') {
             setPaymentMethod('cash');
-            setCashTendered(total);
+            setCashTendered(remainingToPay);
         } else if (preset === 'debit') {
             setPaymentMethod('debit');
             if (!selectedTerminalId && terminals.length > 0) {
@@ -948,9 +952,9 @@ const Checkout: React.FC = () => {
 
         if (promo) {
             if (promo.discount_type === 'fixed') {
-                return Math.max(0, basePrice - promo.discount_value);
+                return roundMoney(Math.max(0, basePrice - promo.discount_value));
             } else {
-                return basePrice * (1 - (promo.discount_value / 100));
+                return roundMoney(Math.max(0, basePrice * (1 - (promo.discount_value / 100))));
             }
         }
 
@@ -1293,8 +1297,11 @@ const Checkout: React.FC = () => {
             ? resolvePaymentTerms(chosenTerminal, toRateMethod(paymentMethod))
             : null;
         const feeSnapshot = chosenTerminal && resolvedTerms
-            ? computePaymentFeeSnapshot(total, resolvedTerms, new Date())
+            ? computePaymentFeeSnapshot(remainingToPay, resolvedTerms, new Date())
             : null;
+
+        const effectiveManualDiscount = appliedVoucher ? 0 : discountValue;
+        const effectiveVoucherDiscount = appliedVoucher ? discountValue : 0;
 
         const terminalSnapshot = chosenTerminal && feeSnapshot
             ? {
@@ -1343,7 +1350,7 @@ const Checkout: React.FC = () => {
                     cart: cart as any,
                     client: selectedClient as any,
                     total,
-                    discountValue,
+                    discountValue: effectiveManualDiscount,
                     paymentStatus: 'pending' as any,
                     paymentMethod: 'other',
                     paymentDescription: 'Split Payment (ADR-059)',
@@ -1365,7 +1372,7 @@ const Checkout: React.FC = () => {
                     discountAuditDraft,
                     voucherId: appliedVoucher?.id || null,
                     voucherCode: appliedVoucher?.voucher_code || null,
-                    voucherDiscount: appliedVoucher ? discountValue : 0,
+                    voucherDiscount: effectiveVoucherDiscount,
                     discountBearer: appliedVoucher?.discount_bearer || (discountType === 'barber_discount' ? 'barber' : 'split'),
                     internalSettlementTitle,
                     incomeCategory,
@@ -1441,7 +1448,7 @@ const Checkout: React.FC = () => {
             cart: cart as any,
             client: selectedClient as any,
             total,
-            discountValue,
+            discountValue: effectiveManualDiscount,
             paymentStatus: paymentStatus as any,
             paymentMethod,
             paymentDescription,
@@ -1463,14 +1470,14 @@ const Checkout: React.FC = () => {
             discountAuditDraft,
             voucherId: appliedVoucher?.id || null,
             voucherCode: appliedVoucher?.voucher_code || null,
-            voucherDiscount: appliedVoucher ? discountValue : 0,
+            voucherDiscount: effectiveVoucherDiscount,
             discountBearer: appliedVoucher?.discount_bearer || (discountType === 'barber_discount' ? 'barber' : 'split'),
             internalSettlementTitle,
             incomeCategory,
             terminalSnapshot,
-            cashAudit: (paymentMethod === 'cash' && paymentStatus === 'paid' && cashTendered >= total) ? {
+            cashAudit: (paymentMethod === 'cash' && paymentStatus === 'paid' && cashTendered >= remainingToPay) ? {
                 amountTendered: cashTendered,
-                changeReturned: Math.max(0, Math.round((cashTendered - total) * 100) / 100),
+                changeReturned: Math.max(0, roundMoney(cashTendered - remainingToPay)),
             } : null,
         };
 

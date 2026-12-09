@@ -245,10 +245,11 @@ const Cashflow: React.FC = () => {
 
         try {
             const [prevRows, periodTransactions] = await Promise.all([
-                transactionRepository.listTypeAmountsBefore(tenantId, startIso).catch(() => []),
+                transactionRepository.listTypeAmountsBefore(tenantId, startIso, 'paid'),
                 transactionRepository.list(tenantId, {
                     dateFrom: startIso,
                     dateTo: endIso,
+                    status: 'paid',
                     orderAscending: true,
                 }),
             ]);
@@ -258,7 +259,7 @@ const Cashflow: React.FC = () => {
                 const amt = Number(row.amount || 0);
                 computedPrev += row.type === 'income' ? amt : -amt;
             }
-            setPreviousBalance(computedPrev);
+            setPreviousBalance(Math.round((computedPrev + Number.EPSILON) * 100) / 100);
 
             const transactions = periodTransactions as TransactionRecord[];
             const transactionIds = transactions.map((transaction) => transaction.id).filter(Boolean);
@@ -660,8 +661,22 @@ const Cashflow: React.FC = () => {
         };
 
     const chartData = useMemo(() => {
-        const grouped = entries.reduce<Record<string, { entradas: number; saidas: number; saldo: number }>>((acc, entry) => {
-            const label = new Date(`${entry.date}`).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+        const formatShortDayLabel = (rawDate: string): string => {
+            if (/^\d{4}-\d{2}-\d{2}$/.test(rawDate)) {
+                const [, m, d] = rawDate.split('-');
+                return `${d}/${m}`;
+            }
+            const parsed = new Date(rawDate);
+            if (Number.isNaN(parsed.getTime())) return rawDate;
+            return parsed.toLocaleDateString('pt-BR', {
+                day: '2-digit',
+                month: '2-digit',
+                timeZone: 'America/Sao_Paulo',
+            });
+        };
+
+        const grouped = filteredEntries.reduce<Record<string, { entradas: number; saidas: number; saldo: number }>>((acc, entry) => {
+            const label = formatShortDayLabel(entry.date);
 
             if (!acc[label]) {
                 acc[label] = { entradas: 0, saidas: 0, saldo: 0 };
@@ -678,18 +693,19 @@ const Cashflow: React.FC = () => {
             return acc;
         }, {});
 
-        let runningBalance = 0;
+        const round2 = (v: number) => Math.round((v + Number.EPSILON) * 100) / 100;
+        let runningBalance = previousBalance;
         const entriesData = Object.entries(grouped) as [string, { entradas: number; saidas: number; saldo: number }][];
         return entriesData.map(([label, value]) => {
-            runningBalance += value.saldo;
+            runningBalance = round2(runningBalance + value.saldo);
             return {
                 label,
-                entradas: value.entradas,
-                saidas: value.saidas,
+                entradas: round2(value.entradas),
+                saidas: round2(value.saidas),
                 saldo: runningBalance,
             };
         });
-    }, [entries]);
+    }, [filteredEntries, previousBalance]);
 
     const handleExport = () => {
         if (filteredEntries.length === 0) {
