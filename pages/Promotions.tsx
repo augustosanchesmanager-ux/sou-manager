@@ -8,6 +8,7 @@ import Modal from '../components/ui/Modal';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
 import DatePickerInput from '../components/ui/DatePickerInput';
 import { getTodayDateKey, toLocalDateKey } from '../src/utils/dateTimezone';
+import { formatDateOnlyPtBr } from '../shared/dates/timezone';
 import { useAuth } from '../context/AuthContext';
 
 type Promotion = PromotionRecord;
@@ -208,7 +209,7 @@ const Promotions: React.FC = () => {
                                         <span className="material-symbols-outlined text-slate-400 text-lg">event</span>
                                         <div className="text-xs text-slate-600 dark:text-slate-300">
                                             Válido: <br />
-                                            <span className="font-bold">{new Date(promo.start_date).toLocaleDateString()}</span> até <span className="font-bold">{new Date(promo.end_date).toLocaleDateString()}</span>
+                                            <span className="font-bold">{formatDateOnlyPtBr(promo.start_date)}</span> até <span className="font-bold">{formatDateOnlyPtBr(promo.end_date)}</span>
                                         </div>
                                     </div>
                                 </div>

@@ -48,3 +48,42 @@ export const businessDateInTimeZone = (
 
   return `${partMap.year}-${partMap.month}-${partMap.day}`;
 };
+
+/**
+ * Formata uma data (coluna Postgres `DATE` `YYYY-MM-DD`, ISO timestamp ou `Date`)
+ * em `DD/MM/YYYY` sem sofrer deslocamento de -1 dia em UTC-3.
+ *
+ * Por que existe:
+ * `new Date('2026-12-09')` interpreta a string como `2026-12-09T00:00:00Z` (UTC);
+ * em America/Sao_Paulo (UTC-3), `.toLocaleDateString('pt-BR')` exibe `08/12/2026`.
+ */
+export const formatDateOnlyPtBr = (
+  value: string | Date | null | undefined,
+  timeZone: string = DEFAULT_TIMEZONE,
+): string => {
+  if (!value) return '—';
+
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    const dateOnlyMatch = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (dateOnlyMatch) {
+      return `${dateOnlyMatch[3]}/${dateOnlyMatch[2]}/${dateOnlyMatch[1]}`;
+    }
+    const parsed = new Date(trimmed);
+    if (Number.isNaN(parsed.getTime())) return '—';
+    return new Intl.DateTimeFormat('pt-BR', {
+      timeZone,
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+    }).format(parsed);
+  }
+
+  if (Number.isNaN(value.getTime())) return '—';
+  return new Intl.DateTimeFormat('pt-BR', {
+    timeZone,
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  }).format(value);
+};

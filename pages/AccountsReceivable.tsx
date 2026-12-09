@@ -12,6 +12,7 @@ import { useAuth } from '../context/AuthContext';
 import { useTenantOptional } from '../src/context/TenantContext';
 import { supabase, getScopedClient } from '../services/supabaseClient';
 import { formatCurrency } from '../shared/format/currency';
+import { formatDateOnlyPtBr } from '../shared/dates/timezone';
 import { getTodayDateKey } from '../src/utils/dateTimezone';
 import {
     settleCheckoutComanda,
@@ -1022,19 +1023,26 @@ const AccountsReceivable: React.FC = () => {
     }, [allEntries, paidComandaSettlements]);
 
     const totals = useMemo(() => {
-        const openComandaTotal = openComandas.reduce((sum, c) => sum + Number(c.total || 0), 0);
-        const clubTotal = clubReceivables.reduce((sum, r) => sum + Number(r.amount || 0), 0);
+        const openComandaTotal = openComandas.reduce((sum, c) => {
+            const totalAmount = Number(c.total || 0);
+            const alreadyPaid = paidByComandaId[c.id] || 0;
+            return sum + Math.max(0, Math.round((totalAmount - alreadyPaid) * 100) / 100);
+        }, 0);
+        const openClubReceivables = clubReceivables.filter(
+            (r) => !r.transaction_id && r.status !== 'paid' && r.status !== 'cancelled',
+        );
+        const clubTotal = openClubReceivables.reduce((sum, r) => sum + Number(r.amount || 0), 0);
         const receiptTotal = pendingReceipts.reduce((sum, r) => sum + r.amount, 0);
         return {
-            open: openComandaTotal + clubTotal + receiptTotal,
+            open: Math.round((openComandaTotal + clubTotal + receiptTotal) * 100) / 100,
             comandas: { count: openComandas.length, total: openComandaTotal },
             clube: {
-                count: clubReceivables.filter(r => r.status === 'overdue').length,
+                count: openClubReceivables.filter(r => r.status === 'overdue').length,
                 total: clubTotal,
             },
             recibos: { count: pendingReceipts.length, total: receiptTotal },
         };
-    }, [openComandas, clubReceivables, pendingReceipts]);
+    }, [openComandas, paidByComandaId, clubReceivables, pendingReceipts]);
 
     const groupedEntries = useMemo(() => {
         const groups = new Map<string, {
@@ -1893,7 +1901,7 @@ const AccountsReceivable: React.FC = () => {
                                                         </div>
                                                         <div className="flex justify-between items-center text-[11px] text-slate-400">
                                                             <span>Desde:</span>
-                                                            <span>{new Date(client.oldestDate).toLocaleDateString('pt-BR')}</span>
+                                                            <span>{formatDateOnlyPtBr(client.oldestDate)}</span>
                                                         </div>
                                                     </div>
                                                 </div>
@@ -1949,7 +1957,7 @@ const AccountsReceivable: React.FC = () => {
                                             </p>
                                         </div>
                                         <p className="text-xs font-semibold text-slate-500">
-                                            Última: {new Date(group.lastDate).toLocaleDateString('pt-BR')}
+                                            Última: {formatDateOnlyPtBr(group.lastDate)}
                                         </p>
                                     </div>
                                     <div className="mt-4 space-y-2">
@@ -2124,7 +2132,7 @@ const AccountsReceivable: React.FC = () => {
                                                 )}
                                             </td>
                                             <td className="px-5 py-4 text-sm text-slate-700 dark:text-slate-200">
-                                                <div>{new Date(entry.dateValue).toLocaleDateString('pt-BR')}</div>
+                                                <div>{formatDateOnlyPtBr(entry.dateValue)}</div>
                                                 {entry.status !== 'paid' && entry.status !== 'cancelled' && (() => {
                                                     const days = getDaysOverdue(entry.dateValue);
                                                     if (days > 0) {

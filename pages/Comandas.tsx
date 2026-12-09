@@ -904,12 +904,13 @@ const Comandas: React.FC = () => {
             const serviceSubtotal = services.reduce((sum, item) => sum + Number(item.unit_price || 0) * Number(item.quantity || 0), 0);
             const productSubtotal = products.reduce((sum, item) => sum + Number(item.unit_price || 0) * Number(item.quantity || 0), 0);
             const sharedService = services.some((item) => isSharedServiceItem(item, (participantsByItem[item.id] || []) as unknown as DomainParticipantRow[]));
-            const serviceValue = services.reduce((sum, item) => sum + Number(item.unit_price || 0), 0);
+            const serviceValue = services.reduce((sum, item) => sum + Number(item.unit_price || 0) * Number(item.quantity || 1), 0);
             const sharedDetails = sharedService
                 ? services.flatMap((item) => (participantsByItem[item.id] || []).map((participant) => {
                     const staffId = getParticipantStaffId(participant);
                     const name = staffId ? (staffById[staffId] || staffId) : 'Profissional';
-                    const participantBase = calculateParticipantBaseValue(Number(item.unit_price || 0), participant as unknown as DomainParticipantRow);
+                    const itemGross = Number(item.unit_price || 0) * Number(item.quantity || 1);
+                    const participantBase = calculateParticipantBaseValue(itemGross, participant as unknown as DomainParticipantRow);
                     return { participant, name, participantBase };
                 }))
                 : [];
