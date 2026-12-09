@@ -286,7 +286,6 @@ const AppRoutes: React.FC = () => {
         <Route path="/accept-invite/:token" element={<AcceptInvite />} />
         <Route path="/pending-approval" element={<PendingApproval />} />
 
-        <Route path="/kiosk/:tenantSlug" element={<ModuleRoute moduleName="kiosk"><KioskPage /></ModuleRoute>} />
         <Route path="/kiosk/:tenantSlug/client" element={<ModuleRoute moduleName="kiosk"><KioskClientPage /></ModuleRoute>} />
 
         <Route path="/c/:tenantSlug" element={<BookingSlugRedirect />} />
@@ -302,6 +301,7 @@ const AppRoutes: React.FC = () => {
         <Route path="/r/:tenantSlug" element={<PublicFeedbackPage />} />
 
         <Route element={<ProtectedRoute />}>
+          <Route path="/kiosk/:tenantSlug" element={<ModuleRoute moduleName="kiosk"><KioskPage /></ModuleRoute>} />
           <Route path="/onboarding/provision" element={<Provision />} />
           <Route path="/onboarding/welcome" element={<Welcome />} />
           <Route path="/onboarding/shop-setup" element={<ShopSetup />} />

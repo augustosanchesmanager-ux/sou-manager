@@ -274,8 +274,13 @@ const KioskAdmin: React.FC = () => {
     };
 
     const toggleDevice = async (deviceId: string, current: boolean) => {
-        await kioskRepository.toggleDeviceActive(deviceId, !current);
-        await loadDevices();
+        if (!tenantId) return;
+        try {
+            await kioskRepository.toggleDeviceActive(tenantId, deviceId, !current);
+            await loadDevices();
+        } catch {
+            setToast({ message: 'Erro ao atualizar status do dispositivo.', type: 'error' });
+        }
     };
 
     const deleteDevice = (deviceId: string) => {
@@ -283,12 +288,16 @@ const KioskAdmin: React.FC = () => {
     };
 
     const confirmDeleteDevice = async () => {
-        if (!deviceToDelete) return;
+        if (!deviceToDelete || !tenantId) return;
         const id = deviceToDelete;
         setDeviceToDelete(null);
-        await kioskRepository.deleteDevice(id);
-        await loadDevices();
-        setToast({ message: 'Dispositivo removido.', type: 'info' });
+        try {
+            await kioskRepository.deleteDevice(tenantId, id);
+            await loadDevices();
+            setToast({ message: 'Dispositivo removido.', type: 'info' });
+        } catch {
+            setToast({ message: 'Erro ao remover dispositivo.', type: 'error' });
+        }
     };
 
     const getTotemUrl = (slug?: string) => {

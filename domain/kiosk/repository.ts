@@ -108,6 +108,8 @@ export interface KioskAdminMetricsRaw {
   shopFeedback: Array<{ nps: number | null }>;
 }
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 class KioskRepositoryImpl {
   constructor(private readonly appSlug: AppSlug = 'barber') {}
 
@@ -116,26 +118,35 @@ class KioskRepositoryImpl {
   }
 
   async createSession(input: CreateKioskSessionInput): Promise<{ id: string } | null> {
-    const { data } = await this.table('kiosk_sessions')
+    const { data, error } = await this.table('kiosk_sessions')
       .insert(input)
       .select('id')
       .single();
+    if (error) throw error;
     return data ?? null;
   }
 
   async getTenantBySlug(slug: string): Promise<KioskTenantRecord | null> {
-    const { data } = await this.table('tenants')
+    const normalized = slug.trim();
+    if (!normalized) return null;
+    const { data, error } = await this.table('tenants')
       .select('id, name, slug')
-      .eq('slug', slug)
-      .single();
+      .eq('slug', normalized)
+      .maybeSingle();
+    if (error) throw error;
     return data ?? null;
   }
 
   async getTenantBySlugOrId(identifier: string): Promise<KioskTenantRecord | null> {
-    const { data } = await this.table('tenants')
-      .select('id, name, slug')
-      .or(`slug.eq.${identifier},id.eq.${identifier}`)
-      .single();
+    const normalized = identifier.trim();
+    if (!normalized) return null;
+
+    const query = this.table('tenants').select('id, name, slug');
+    const { data, error } = UUID_REGEX.test(normalized)
+      ? await query.eq('id', normalized).maybeSingle()
+      : await query.eq('slug', normalized).maybeSingle();
+
+    if (error) throw error;
     return data ?? null;
   }
 
@@ -179,32 +190,43 @@ class KioskRepositoryImpl {
   }
 
   async updateTotemQrLimits(tenantId: string, limits: Record<string, any>): Promise<void> {
-    await this.table('tenant_addons')
+    const { error } = await this.table('tenant_addons')
       .update({ limits })
       .eq('tenant_id', tenantId)
       .eq('addon_key', 'TOTEM_QR');
+    if (error) throw error;
   }
 
   async listDevices(tenantId: string): Promise<KioskDeviceRecord[]> {
-    const { data } = await this.table('kiosk_devices')
+    const { data, error } = await this.table('kiosk_devices')
       .select('*')
       .eq('tenant_id', tenantId)
       .order('created_at', { ascending: false });
+    if (error) throw error;
     return data || [];
   }
 
   async createDevice(input: CreateKioskDeviceInput): Promise<void> {
-    await this.table('kiosk_devices').insert(input);
+    const { error } = await this.table('kiosk_devices').insert(input);
+    if (error) throw error;
   }
 
-  async toggleDeviceActive(deviceId: string, isActive: boolean): Promise<void> {
-    await this.table('kiosk_devices')
+  async toggleDeviceActive(tenantId: string, deviceId: string, isActive: boolean): Promise<void> {
+    if (!tenantId) throw new Error('tenantId é obrigatório para atualizar dispositivo do kiosk.');
+    const { error } = await this.table('kiosk_devices')
       .update({ is_active: isActive })
+      .eq('tenant_id', tenantId)
       .eq('id', deviceId);
+    if (error) throw error;
   }
 
-  async deleteDevice(deviceId: string): Promise<void> {
-    await this.table('kiosk_devices').delete().eq('id', deviceId);
+  async deleteDevice(tenantId: string, deviceId: string): Promise<void> {
+    if (!tenantId) throw new Error('tenantId é obrigatório para remover dispositivo do kiosk.');
+    const { error } = await this.table('kiosk_devices')
+      .delete()
+      .eq('tenant_id', tenantId)
+      .eq('id', deviceId);
+    if (error) throw error;
   }
 
   async getAdminMetricsRaw(tenantId: string): Promise<KioskAdminMetricsRaw> {
@@ -251,15 +273,18 @@ class KioskRepositoryImpl {
   }
 
   async createKioskAppointment(input: CreateKioskAppointmentInput): Promise<void> {
-    await this.table('appointments').insert(input);
+    const { error } = await this.table('appointments').insert(input);
+    if (error) throw error;
   }
 
   async submitBarberFeedback(input: SubmitBarberFeedbackInput): Promise<void> {
-    await this.table('feedback_barber').insert(input);
+    const { error } = await this.table('feedback_barber').insert(input);
+    if (error) throw error;
   }
 
   async submitShopFeedback(input: SubmitShopFeedbackInput): Promise<void> {
-    await this.table('feedback_shop').insert(input);
+    const { error } = await this.table('feedback_shop').insert(input);
+    if (error) throw error;
   }
 }
 
