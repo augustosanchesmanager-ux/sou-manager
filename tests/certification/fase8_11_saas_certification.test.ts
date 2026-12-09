@@ -209,16 +209,11 @@ describe('FASE 8.11: SaaS Certification (Certificação Master dos 7 Pilares de 
       expect(content).toContain('public.settle_platform_invoice');
     });
 
-    it('CERT-SAAS-P7-002: deve possuir o serviço platformBillingService com métodos de gestão e métricas de SaaS', () => {
-      const servicePath = path.join(rootDir, 'services', 'platformBillingService.ts');
-      expect(fs.existsSync(servicePath), 'platformBillingService.ts deve existir').toBe(true);
-
-      const content = fs.readFileSync(servicePath, 'utf-8');
-      expect(content).toContain('listPlans');
-      expect(content).toContain('getTenantSubscription');
-      expect(content).toContain('createOrUpdateSubscription');
-      expect(content).toContain('settleInvoice');
-      expect(content).toContain('getSaaSExecutiveMetrics');
+    it('CERT-SAAS-P7-002: deve usar o Stack A canônico (ADR-055) com platformBillingService descomissionado', () => {
+      const legacyServicePath = path.join(rootDir, 'services', 'platformBillingService.ts');
+      const canonicalRepoPath = path.join(rootDir, 'domain', 'billing', 'supabaseBillingRepository.ts');
+      expect(fs.existsSync(legacyServicePath), 'platformBillingService.ts foi descomissionado na ADR-055 Fase 2').toBe(false);
+      expect(fs.existsSync(canonicalRepoPath), 'Stack A supabaseBillingRepository.ts deve existir').toBe(true);
     });
   });
 });
