@@ -392,13 +392,13 @@ const KioskAdmin: React.FC = () => {
                                 padding: '8px 18px',
                                 borderRadius: '10px',
                                 border: 'none',
-                                background: activeTab === tab.id ? 'rgba(99,102,241,0.15)' : 'transparent',
-                                color: activeTab === tab.id ? '#6366f1' : '#64748b',
+                                background: activeTab === tab.id ? 'rgba(184,138,68,0.15)' : 'transparent',
+                                color: activeTab === tab.id ? '#B88A44' : '#64748b',
                                 fontWeight: activeTab === tab.id ? 700 : 500,
                                 cursor: 'pointer',
                                 fontSize: '14px',
                                 transition: 'all 0.2s',
-                                borderBottom: activeTab === tab.id ? '2px solid #6366f1' : '2px solid transparent',
+                                borderBottom: activeTab === tab.id ? '2px solid #B88A44' : '2px solid transparent',
                             }}
                             onClick={() => setActiveTab(tab.id as any)}
                         >
@@ -487,8 +487,8 @@ const KioskAdmin: React.FC = () => {
 
                                     <div className="space-y-6">
                                         {[
-                                            { label: 'Agend. Totem', value: metrics?.appointments_totem, color: '#6366f1', icon: 'ads_click' },
-                                            { label: 'Agend. QR', value: metrics?.appointments_qr, color: '#8b5cf6', icon: 'qr_code_2' },
+                                            { label: 'Agend. Totem', value: metrics?.appointments_totem, color: '#B88A44', icon: 'ads_click' },
+                                            { label: 'Agend. QR', value: metrics?.appointments_qr, color: '#D4AF37', icon: 'qr_code_2' },
                                             { label: 'Nota Time', value: metrics?.avg_barber_rating, color: '#fbbf24', icon: 'star' },
                                             { label: 'NPS Global', value: metrics?.avg_nps, color: '#10b981', icon: 'favorite' },
                                         ].map(m => (

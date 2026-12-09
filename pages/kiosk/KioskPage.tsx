@@ -157,7 +157,7 @@ const KioskInner: React.FC<{ tenant: TenantInfo; timeout: number }> = ({ tenant,
             label: isSanchez ? 'Novo Agendamento' : 'Agendar Próximo',
             sub: 'Escolha data e barbeiro',
             target: 'schedule' as KioskView,
-            color: '#6366f1'
+            color: '#B88A44'
         },
         {
             id: 'barber',

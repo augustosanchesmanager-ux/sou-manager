@@ -4,7 +4,7 @@ import Sidebar from './Sidebar';
 import { RouteErrorBoundary } from './RouteErrorBoundary';
 import Logo from './Logo';
 import ThemeToggle from './ThemeToggle';
-import { useAuth } from '../context/AuthContext';
+import { isManagerAccessRole, useAuth } from '../context/AuthContext';
 import NotificationCenter from './NotificationCenter';
 import Modal from './ui/Modal';
 import SupportWidget from './SupportWidget';
@@ -36,7 +36,8 @@ const Layout: React.FC = () => {
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'annual'>('monthly');
   const userMenuRef = useRef<HTMLDivElement>(null);
 
-  const { user, appSlug, signOut } = useAuth();
+  const { user, appSlug, accessRole, signOut } = useAuth();
+  const canManageSettings = isManagerAccessRole(accessRole);
   const tenantContext = useTenantOptional();
   const currentTenant = tenantContext?.tenant ?? null;
   const currentPlanSlug = normalizeTenantPlanSlug(currentTenant?.plan);
@@ -296,31 +297,35 @@ const Layout: React.FC = () => {
                   </div>
 
                   <div className="space-y-0.5">
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setIsUserMenuOpen(false);
-                        navigate('/settings');
-                      }}
-                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium hover:bg-gold-pale dark:hover:bg-night-soft transition-colors cursor-pointer text-left"
-                    >
-                      <span className="material-symbols-outlined text-lg text-ink-soft">person</span>
-                      <span>Meu Perfil</span>
-                    </button>
+                    {canManageSettings && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setIsUserMenuOpen(false);
+                          navigate('/settings');
+                        }}
+                        className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium hover:bg-gold-pale dark:hover:bg-night-soft transition-colors cursor-pointer text-left"
+                      >
+                        <span className="material-symbols-outlined text-lg text-ink-soft">person</span>
+                        <span>Meu Perfil</span>
+                      </button>
+                    )}
 
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setIsUserMenuOpen(false);
-                        setIsPlanModalOpen(true);
-                      }}
-                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium hover:bg-gold-pale dark:hover:bg-night-soft transition-colors cursor-pointer text-left"
-                    >
-                      <span className="material-symbols-outlined text-lg text-ink-soft">workspace_premium</span>
-                      <span>Mudar de Plano</span>
-                    </button>
+                    {canManageSettings && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setIsUserMenuOpen(false);
+                          setIsPlanModalOpen(true);
+                        }}
+                        className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium hover:bg-gold-pale dark:hover:bg-night-soft transition-colors cursor-pointer text-left"
+                      >
+                        <span className="material-symbols-outlined text-lg text-ink-soft">workspace_premium</span>
+                        <span>Mudar de Plano</span>
+                      </button>
+                    )}
 
                     {!isEsteticaApp && (
                       <button

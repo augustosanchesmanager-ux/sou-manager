@@ -71,8 +71,8 @@ const STYLES = {
     fontSize: '14px',
     fontWeight: 600,
     cursor: 'pointer',
-    background: '#3b82f6',
-    color: '#ffffff',
+    background: '#B88A44',
+    color: '#0E0D0B',
   },
   details: {
     margin: '0 0 20px',

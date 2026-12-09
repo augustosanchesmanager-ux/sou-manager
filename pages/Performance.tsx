@@ -216,7 +216,7 @@ const Performance: React.FC = () => {
                 }
                 totals={result?.totals ?? null}
                 loading={loading}
-                onManageGoals={() => navigate('/settings')}
+                onManageGoals={() => navigate('/goals')}
                 onUseCurrentMonth={handleUseCurrentMonth}
               />
             </div>

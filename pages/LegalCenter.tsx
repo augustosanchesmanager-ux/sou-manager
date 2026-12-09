@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { FileCheck2, ShieldCheck, CheckCircle2 } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { ArrowLeft, FileCheck2, ShieldCheck, CheckCircle2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import Toast from '../components/Toast';
 import Button from '../components/ui/Button';
@@ -10,6 +11,7 @@ import {
 import { legalRepository, type LegalAcceptanceRecord } from '../domain/legal/repository';
 
 const LegalCenter: React.FC = () => {
+  const navigate = useNavigate();
   const { tenantId, user } = useAuth();
   const [acceptances, setAcceptances] = useState<LegalAcceptanceRecord[]>([]);
   const [loading, setLoading] = useState(false);
@@ -73,6 +75,14 @@ const LegalCenter: React.FC = () => {
             Documentos vigentes versionados e trilha imutável de aceite eletrônico da unidade.
           </p>
         </div>
+        <Button
+          variant="secondary"
+          onClick={() => (window.history.length > 1 ? navigate(-1) : navigate('/'))}
+          className="self-start md:self-center inline-flex items-center gap-2"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          Voltar
+        </Button>
       </div>
 
       <div className="space-y-4">
