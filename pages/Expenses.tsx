@@ -6,6 +6,7 @@ import { transactionRepository } from '../domain/transaction';
 import { useAuth } from '../context/AuthContext';
 import AccountsPayableWidget from '../components/AccountsPayableWidget';
 import { getTodayDateKey } from '../src/utils/dateTimezone';
+import { formatDateOnlyPtBr } from '../shared/dates/timezone';
 import {
     ExpenseScopeFilter,
     isPersonalExpenseCategory,
@@ -38,6 +39,7 @@ const Expenses: React.FC = () => {
     const { user, tenantId } = useAuth();
     const [expenses, setExpenses] = useState<Expense[]>([]);
     const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState<string | null>(null);
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [searchTerm, setSearchTerm] = useState('');
     const [filterStatus, setFilterStatus] = useState<'all' | 'paid' | 'pending'>('all');
@@ -62,6 +64,7 @@ const Expenses: React.FC = () => {
         }
 
         setLoading(true);
+        setLoadError(null);
         try {
             const data = await transactionRepository.list(tenantId, { type: 'expense' });
             setExpenses(data.map((item) => ({
@@ -74,8 +77,10 @@ const Expenses: React.FC = () => {
             })));
         } catch (err) {
             console.error('Error fetching expenses:', err);
+            setLoadError('Não foi possível carregar as despesas. Tente novamente.');
+        } finally {
+            setLoading(false);
         }
-        setLoading(false);
     }, [tenantId]);
 
     useEffect(() => {
@@ -311,6 +316,21 @@ const Expenses: React.FC = () => {
                                 <tr>
                                     <td colSpan={6} className="px-6 py-8 text-center text-xs text-slate-500">Carregando despesas...</td>
                                 </tr>
+                            ) : loadError ? (
+                                <tr>
+                                    <td colSpan={6} className="px-6 py-8 text-center text-xs text-red-400">
+                                        <div className="flex flex-col items-center gap-2">
+                                            <span>{loadError}</span>
+                                            <button
+                                                type="button"
+                                                onClick={() => void fetchExpenses()}
+                                                className="px-3 py-1 rounded-lg border border-red-400/40 text-red-300 hover:bg-red-500/10 text-xs font-semibold"
+                                            >
+                                                Tentar novamente
+                                            </button>
+                                        </div>
+                                    </td>
+                                </tr>
                             ) : filteredExpenses.length > 0 ? filteredExpenses.map((expense) => (
                                 <tr key={expense.id} className="hover:bg-slate-50 dark:hover:bg-white/[0.02] transition-colors">
                                     <td className="px-5 py-3">
@@ -329,7 +349,7 @@ const Expenses: React.FC = () => {
                                         </div>
                                     </td>
                                     <td className="px-5 py-3 text-xs text-slate-600 dark:text-slate-400">
-                                        {new Date(expense.date).toLocaleDateString('pt-BR')}
+                                        {formatDateOnlyPtBr(expense.date)}
                                     </td>
                                     <td className="px-5 py-3 text-xs font-bold">
                                         R$ {expense.amount.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}

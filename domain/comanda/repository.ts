@@ -397,6 +397,7 @@ class ComandaRepositoryImpl extends SupabaseRepository {
     discount?: number | null;
     payment_method?: string | null;
     status: string;
+    is_fiado?: boolean | null;
     created_at: string;
     clients?: { id: string; name: string; phone?: string | null } | null;
     staff?: { id: string; name: string } | null;
@@ -404,7 +405,7 @@ class ComandaRepositoryImpl extends SupabaseRepository {
   }>> {
     try {
       const result = await this.scopeClient(appSlug).from(this.tableName)
-        .select('id, client_id, staff_id, appointment_id, total, discount, payment_method, status, created_at, clients(id, name, phone), staff(id, name), appointments(id, start_time, date, time)')
+        .select('id, client_id, staff_id, appointment_id, total, discount, payment_method, status, is_fiado, created_at, clients(id, name, phone), staff(id, name), appointments(id, start_time, date, time)')
         .eq('tenant_id', tenantId)
         .eq('status', 'open')
         .order('created_at', { ascending: false });
@@ -606,6 +607,7 @@ export interface ComandaRepository extends IRepository<Comanda> {
     discount?: number | null;
     payment_method?: string | null;
     status: string;
+    is_fiado?: boolean | null;
     created_at: string;
     clients?: { id: string; name: string; phone?: string | null } | null;
     staff?: { id: string; name: string } | null;
