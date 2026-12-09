@@ -30,6 +30,7 @@ const KioskInner: React.FC<{ tenant: TenantInfo; timeout: number }> = ({ tenant,
     const [sessionId, setSessionId] = useState<string | undefined>(undefined);
     const [countdown, setCountdown] = useState(timeout);
     const [showAmbient, setShowAmbient] = useState(false);
+    const [ambientResetTick, setAmbientResetTick] = useState(0);
     const [currentImageIdx, setCurrentImageIdx] = useState(0);
 
     const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -56,6 +57,10 @@ const KioskInner: React.FC<{ tenant: TenantInfo; timeout: number }> = ({ tenant,
             return;
         }
 
+        if (showAmbient) {
+            return;
+        }
+
         const startAmbient = () => {
             if (tenant.ambient_images && tenant.ambient_images.length > 0) {
                 setShowAmbient(true);
@@ -68,7 +73,7 @@ const KioskInner: React.FC<{ tenant: TenantInfo; timeout: number }> = ({ tenant,
         return () => {
             if (ambientTimerRef.current) clearTimeout(ambientTimerRef.current);
         };
-    }, [view, tenant.ambient_images]);
+    }, [view, showAmbient, ambientResetTick, tenant.ambient_images]);
 
     // Auto-cycle images
     useEffect(() => {
@@ -106,9 +111,13 @@ const KioskInner: React.FC<{ tenant: TenantInfo; timeout: number }> = ({ tenant,
     const handleActivity = () => {
         if (showAmbient) {
             setShowAmbient(false);
+            setAmbientResetTick((t) => t + 1);
             return;
         }
-        if (view === 'home') return;
+        if (view === 'home') {
+            setAmbientResetTick((t) => t + 1);
+            return;
+        }
         setCountdown(timeout);
         if (timerRef.current) clearTimeout(timerRef.current);
         if (countRef.current) clearInterval(countRef.current);
