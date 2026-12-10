@@ -209,7 +209,7 @@ class ProfileRepositoryImpl extends SupabaseRepository {
   async listAllProfiles(limit = 200): Promise<ProfileAdminRow[]> {
     try {
       const result = await this.from()
-        .select('id, tenant_id, full_name, email, role, status, created_at, updated_at')
+        .select('id, tenant_id, full_name, role, status, created_at, updated_at')
         .order('created_at', { ascending: false })
         .limit(limit);
       return this.extractData<ProfileAdminRow[]>(result, 'Erro ao listar perfis') ?? [];
