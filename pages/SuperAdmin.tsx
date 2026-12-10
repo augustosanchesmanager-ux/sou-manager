@@ -168,7 +168,15 @@ const SuperAdmin: React.FC = () => {
   }, []);
 
   useEffect(() => { fetchData(); }, [fetchData]);
-  useEffect(() => { setActivityPage(1); setUserPage(1); setSubscriptionPage(1); setCompanyPage(1); }, [filters, search]);
+  useEffect(() => {
+    setActivityPage(1);
+    setUserPage(1);
+    setSubscriptionPage(1);
+    setCompanyPage(1);
+    setAuditPage(1);
+    setEnterpriseAuditPage(1);
+    setExportPage(1);
+  }, [filters, search]);
 
   const tenantMap = useMemo(() => tenants.reduce<Record<string, TenantRow>>((acc, tenant) => { acc[tenant.id] = tenant; return acc; }, {}), [tenants]);
   const profileMap = useMemo(() => profiles.reduce<Record<string, ProfileRow>>((acc, profile) => { acc[profile.id] = profile; return acc; }, {}), [profiles]);
@@ -372,8 +380,37 @@ const SuperAdmin: React.FC = () => {
     const matchesSearch = (values: (string | undefined)[]) => !term || values.some((value) => value && normalize(value).includes(term));
     const inRange = (value: string) => new Date(value) >= start;
 
+    const subStatusByTenant = billingSubscriptions.reduce<Record<string, string>>((acc, sub) => {
+      if (sub.tenant_id && !acc[sub.tenant_id]) {
+        acc[sub.tenant_id] = String(sub.status || '').toLowerCase();
+      }
+      return acc;
+    }, {});
+
+    const matchesFinancial = (tenantId: string) => {
+      if (filters.financial === 'all') return true;
+      const st = subStatusByTenant[tenantId] || '';
+      if (filters.financial === 'regular') return st === 'active' || st === 'trialing' || st === '';
+      if (filters.financial === 'inadimplente') return st === 'past_due' || st === 'unpaid';
+      if (filters.financial === 'aguardando pagamento') return st === 'incomplete' || st === 'pending';
+      return true;
+    };
+
+    const matchesBlocked = (row: CompanyRow) => {
+      if (filters.blockedState === 'all') return true;
+      const isBlocked = row.rawStatus === 'suspended' || row.rawStatus === 'inactive' || row.status === 'inativo';
+      if (normalize(filters.blockedState).includes('bloque')) return isBlocked;
+      return !isBlocked;
+    };
+
     return {
-      companies: companies.filter((row) => (filters.company === 'all' || row.name === filters.company) && matchesSearch([row.name, row.slug])),
+      companies: companies.filter(
+        (row) =>
+          (filters.company === 'all' || row.name === filters.company) &&
+          matchesFinancial(row.id) &&
+          matchesBlocked(row) &&
+          matchesSearch([row.name, row.slug]),
+      ),
       users: users.filter((row) => (filters.company === 'all' || row.company === filters.company) && (filters.user === 'all' || row.name === filters.user) && (filters.status === 'all' || normalize(row.status) === normalize(filters.status)) && matchesSearch([row.name, row.company, row.role, row.id])),
       subscriptions: subscriptions.filter((row) => inRange(row.requestDate) && (filters.company === 'all' || row.company === filters.company) && (filters.plan === 'all' || row.plan === filters.plan) && (filters.status === 'all' || normalize(row.status) === normalize(filters.status)) && matchesSearch([row.company, row.owner, row.plan, row.id])),
       activities: activities.filter((row) => inRange(row.dateTime) && (filters.company === 'all' || row.company === filters.company) && (filters.status === 'all' || normalize(row.status) === normalize(filters.status)) && (filters.movementType === 'all' || row.type === filters.movementType) && (filters.user === 'all' || row.user === filters.user) && matchesSearch([row.type, row.company, row.user, row.origin, row.actor])),
@@ -382,7 +419,7 @@ const SuperAdmin: React.FC = () => {
       enterpriseAudits: enterpriseAuditLogs.filter((row) => matchesSearch([row.actor_email || undefined, row.actor_role || undefined, row.action, row.category || undefined, row.resource_type || undefined, row.severity || undefined])),
       dataExports: enterpriseDataExports.filter((row) => matchesSearch([row.export_type, row.status, row.tenant_id ? tenantMap[row.tenant_id]?.name : undefined, row.file_checksum_sha256 || undefined])),
     };
-  }, [activities, alertItems, audits, companies, enterpriseAuditLogs, enterpriseDataExports, filters, search, subscriptions, tenantMap, users]);
+  }, [activities, alertItems, audits, billingSubscriptions, companies, enterpriseAuditLogs, enterpriseDataExports, filters, search, subscriptions, tenantMap, users]);
 
   const pagedActivities = paginate(filtered.activities, activityPage);
   const pagedUsers = paginate(filtered.users, userPage);

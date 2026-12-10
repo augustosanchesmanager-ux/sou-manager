@@ -12,6 +12,7 @@ interface ProfileColumnProps {
   permissions: Record<string, boolean>;
   onToggle: (key: string, enabled: boolean) => void;
   modules: PermissionModule[];
+  searchKeys?: string[] | null;
   activeCount: number;
   totalCount: number;
 }
@@ -25,12 +26,15 @@ const ProfileColumn: React.FC<ProfileColumnProps> = ({
   permissions,
   onToggle,
   modules,
+  searchKeys,
   activeCount,
   totalCount,
 }) => {
   const visibleModules = modules.filter((mod) => {
     const modulePerms = getPermissionsByModule(mod);
-    return modulePerms.some((p) => !p.forbidden?.includes(role));
+    return modulePerms.some(
+      (p) => !p.forbidden?.includes(role) && (!searchKeys || searchKeys.includes(p.key)),
+    );
   });
 
   return (
@@ -48,15 +52,20 @@ const ProfileColumn: React.FC<ProfileColumnProps> = ({
       </div>
 
       <div className="space-y-3">
-        {visibleModules.map((mod) => (
-          <ModuleSection
-            key={mod}
-            module={mod}
-            role={role}
-            permissions={permissions}
-            onToggle={onToggle}
-          />
-        ))}
+        {visibleModules.length === 0 ? (
+          <p className="text-xs text-slate-400 py-4 text-center">Nenhuma permissão encontrada para a busca.</p>
+        ) : (
+          visibleModules.map((mod) => (
+            <ModuleSection
+              key={mod}
+              module={mod}
+              role={role}
+              permissions={permissions}
+              onToggle={onToggle}
+              searchKeys={searchKeys}
+            />
+          ))
+        )}
       </div>
     </div>
   );

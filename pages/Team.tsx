@@ -413,13 +413,19 @@ const Team: React.FC = () => {
             _profile: sanitizedProfile,
         };
 
+        const parseCommissionRate = (raw: string): number => {
+            const parsed = Number.parseFloat(String(raw ?? '').replace(',', '.'));
+            if (!Number.isFinite(parsed) || parsed < 0) return 0;
+            return Math.min(100, Math.round(parsed * 100) / 100);
+        };
+
         const editableFields = {
             name: form.name.trim(),
             email: sanitizeNullableString(form.email) || '',
             phone: sanitizeNullableString(form.phone) || '',
             role: form.role,
-            commission_rate: parseInt(form.commission_rate) || 0,
-            product_commission_rate: form.comissiona_produtos ? (parseInt(form.product_commission_rate) || 0) : 0,
+            commission_rate: parseCommissionRate(form.commission_rate),
+            product_commission_rate: form.comissiona_produtos ? parseCommissionRate(form.product_commission_rate) : 0,
             status: form.status,
             avatar: form.name
                 ? `https://ui-avatars.com/api/?name=${encodeURIComponent(form.name.trim())}&background=random`

@@ -192,16 +192,18 @@ const Orders: React.FC = () => {
                                     Carregando pedidos...
                                 </td></tr>
                             ) : orders.length === 0 ? (
-                                <tr><td colSpan={6} className="px-6 py-12 text-center text-slate-500 flex flex-col items-center gap-2">
-                                    <span className="material-symbols-outlined text-4xl text-slate-300">shopping_basket</span>
-                                    Nenhum pedido de compra realizado ainda.
+                                <tr><td colSpan={6} className="px-6 py-12 text-center text-slate-500">
+                                    <div className="flex flex-col items-center gap-2">
+                                        <span className="material-symbols-outlined text-4xl text-slate-300">shopping_basket</span>
+                                        <span>Nenhum pedido de compra realizado ainda.</span>
+                                    </div>
                                 </td></tr>
                             ) : (
                                 orders.map(order => (
                                     <tr key={order.id} className="hover:bg-slate-50 dark:hover:bg-white/5 transition-colors group">
                                         <td className="px-6 py-4">
                                             <p className="font-bold text-slate-900 dark:text-white">#{order.id.slice(0, 4).toUpperCase()}</p>
-                                            <p className="text-[10px] text-slate-400">{new Date(order.created_at).toLocaleDateString()}</p>
+                                            <p className="text-[10px] text-slate-400">{new Date(order.created_at).toLocaleDateString('pt-BR')}</p>
                                         </td>
                                         <td className="px-6 py-4 font-medium text-slate-900 dark:text-white">
                                             <div className="flex items-center gap-2">
@@ -504,7 +506,7 @@ const Orders: React.FC = () => {
                                             DOC: <span className="font-bold text-slate-600 dark:text-slate-300">{s.document || '—'}</span>
                                         </div>
                                         <div className="bg-white dark:bg-black/20 p-2 rounded text-[10px] text-slate-400">
-                                            CONTÊ: <span className="font-bold text-slate-600 dark:text-slate-300 truncate inline-block w-full">{s.phone || '—'}</span>
+                                            CONTATO: <span className="font-bold text-slate-600 dark:text-slate-300 truncate inline-block w-full">{s.phone || '—'}</span>
                                         </div>
                                     </div>
                                 </div>

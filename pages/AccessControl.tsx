@@ -285,6 +285,7 @@ const AccessControl: React.FC = () => {
             permissions={barberPerms}
             onToggle={(key, enabled) => updatePermission('Barber', key, enabled)}
             modules={filteredModules}
+            searchKeys={filteredSearchKeys}
             activeCount={barberActiveCount}
             totalCount={TOTAL_PERMISSIONS}
           />
@@ -300,6 +301,7 @@ const AccessControl: React.FC = () => {
             permissions={receptionistPerms}
             onToggle={(key, enabled) => updatePermission('Receptionist', key, enabled)}
             modules={filteredModules}
+            searchKeys={filteredSearchKeys}
             activeCount={receptionistActiveCount}
             totalCount={TOTAL_PERMISSIONS}
           />

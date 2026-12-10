@@ -350,7 +350,7 @@ const Services: React.FC = () => {
               </div>
               <div>
                 <label className="block text-xs font-bold uppercase text-slate-500 mb-1.5">Preço (R$)</label>
-                <input type="number" step="0.01" required value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })}
+                <input type="number" min="0" step="0.01" required value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })}
                   className="w-full bg-slate-50 dark:bg-background-dark border border-slate-200 dark:border-border-dark rounded-lg p-3 text-sm text-slate-900 dark:text-white outline-none focus:ring-1 focus:ring-primary"
                   placeholder="45.00" />
               </div>
@@ -531,7 +531,7 @@ const Services: React.FC = () => {
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-bold uppercase text-slate-500 mb-1.5">Duração (min)</label>
-                <input type="number" required value={form.duration} onChange={(e) => setForm({ ...form, duration: e.target.value })}
+                <input type="number" min="1" required value={form.duration} onChange={(e) => setForm({ ...form, duration: e.target.value })}
                   className="w-full bg-slate-50 dark:bg-background-dark border border-slate-200 dark:border-border-dark rounded-lg p-3 text-sm text-slate-900 dark:text-white outline-none focus:ring-1 focus:ring-primary"
                   placeholder="30" />
               </div>
