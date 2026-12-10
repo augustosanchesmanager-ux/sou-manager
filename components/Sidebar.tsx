@@ -44,6 +44,7 @@ import {
   Building2,
   Star,
   Target,
+  Webhook,
   type LucideIcon,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -219,6 +220,7 @@ export const buildRawSidebarMenu = ({
       { name: 'Dados da Unidade', icon: Settings, path: '/settings', module: 'settings' },
       { name: 'Agendamento Online', icon: Globe, path: '/booking-settings', module: 'portal' },
       { name: 'Totem / Kiosk', icon: MonitorDot, path: '/kiosk-admin', hideFromEsteticaMenu: true },
+      { name: 'Ecossistema & API', icon: Webhook, path: '/ecosystem', hideFromEsteticaMenu: true },
       { name: 'Permissões e Perfis', icon: ShieldCheck, path: '/access-control' },
       { name: 'Centro Jurídico', icon: ShieldCheck, path: '/legal', operationalAllowed: true },
       { name: 'Sincronização Offline', icon: RefreshCw, path: '/offline-sync', operationalAllowed: true },

@@ -2,7 +2,22 @@
 
 > **Fonte Única de Verdade (Single Source of Truth)** para o backlog operacional e técnico do SMG Barber.
 > Leia este índice e **apenas o arquivo da frente ativa** antes de iniciar qualquer implementação.
-> **Norte atual (PO, 2026-11-26):** Sprints 1–5+ e estabilização (`F-01`–`F-03`, `P0`, `P1` e `P2` — `PRs #369–#441`) promovidas em produção no Run `#45609827004` (`4/4 SUCCESS`, `barber.soumanager.com`); todos os 31 itens encerrados como `DONE`.
+> **Norte atual (PO, 2026-12-10):** Sprints 1–5+ e estabilização (`F-01`–`F-03`, `P0`, `P1` e `P2` — `PRs #369–#441`) promovidas em produção no Run `#45609827004` (`4/4 SUCCESS`, `barber.soumanager.com`); todos os 31 itens anteriores encerrados como `DONE`. Novo ciclo pós-Fase 8 priorizado e aberto abaixo (`POST8-*`).
+
+---
+
+## Ciclo Atual — Frentes Pós-Fase 8 (Priorizado em 2026-12-10)
+
+| Prioridade | ID | Frente / Origem | Título | Status | Evidência / Observações |
+|---|---|---|---|---|---|
+| **P1 (Crítico)** | `OPS-001` | Reversa SDD (`GAP-08`) | **Checklist do Worker D8:** validar injeção de `EDGE_JWT_SECRET` no Edge Runtime, saúde do `worker-dispatcher`, fila outbox e `pg_cron` | `DONE` | Validado ao vivo em PROD (`ushsnmlbeurfvlkieiln`, 2026-12-10 07:18Z): `worker-dispatcher` v38 `ACTIVE`, `pg_cron` job `#4` ativo com 5/5 HTTP `200 {"ok":true}`, `worker_heartbeat.queue_healthy=true`, `outbox_items` com `0 pending` (`936 published`, `2 dead_letter` históricos) e `npm run d8:verify` OK |
+| **P2 (Comercial)** | `P8UI-001` | Fase 8 UI ([PROJECT_STATUS.md](../../PROJECT_STATUS.md)) | **Telas de UI da Fase 8 — Bloco 1:** API Pública & Webhooks (API Keys, escopos, assinaturas e log de entregas) | `REVIEW` | Implementado na branch `feat/phase8-ui-ecosystem` (`services/publicApiService.ts`, `components/ecosystem/ApiWebhooksTab.tsx`, 20/20 unit tests); aguarda autorização PO para commit/PR/deploy |
+| **P2 (Comercial)** | `P8UI-002` | Fase 8 UI ([PROJECT_STATUS.md](../../PROJECT_STATUS.md)) | **Telas de UI da Fase 8 — Bloco 2:** Integrações & Marketplace (conectores de pagamento/ERP e extensões) | `REVIEW` | Implementado na branch `feat/phase8-ui-ecosystem` (`components/ecosystem/IntegrationsTab.tsx`, `components/ecosystem/MarketplaceTab.tsx`); aguarda autorização PO para commit/PR/deploy |
+| **P2 (Comercial)** | `P8UI-003` | Fase 8 UI ([PROJECT_STATUS.md](../../PROJECT_STATUS.md)) | **Telas de UI da Fase 8 — Bloco 3:** Enterprise (trilho forense `enterprise_audit_logs` e exportações LGPD) | `REVIEW` | Implementado na branch `feat/phase8-ui-ecosystem` (`components/ecosystem/EnterpriseTab.tsx`, `pages/EcosystemHub.tsx`, rota `/ecosystem` sob `<ManagerRoute>`); aguarda autorização PO para commit/PR/deploy |
+| **P3 (Sob Demanda)** | `FIS-001` | Reversa SDD (`GAP-09` / `Q-10`) | **Evolução Fiscal (NFS-e) & Documentação de Integrações:** transição de piloto/homologação para produção sob demanda comercial | `TODO` | Ativar quando houver demanda fiscal/parceiros |
+| **P3 (Sob Demanda)** | `GTM-010` | Reversa SDD (`Q-07`) | **Checkout Self-Service Stripe:** automatizar upgrade sem intervenção do SuperAdmin | `TODO` | Hoje mantido como upgrade assistido por decisão do PO |
+| **P4 (Baixo Risco)** | `UXQ-011` | Reversa SDD (`GAP-10`) | **Catálogo do Design System:** mapear tabela completa de props de `components/ui/*` e trechos finais de shell | `TODO` | Executar em frente formal de Design System |
+| **Congelado** | `P8-I18N` | Roadmap (`8.7`–`8.9` / `ADR-042`) | **Multi Idioma, Multi Moeda e Internacionalização** (`8.1` White Label cancelado) | `BLOCKED` | Congelado pelo PO para v2.0 (foco 100% pt-BR) |
 
 ---
 
