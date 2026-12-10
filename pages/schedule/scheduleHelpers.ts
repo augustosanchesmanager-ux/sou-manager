@@ -291,3 +291,72 @@ export const toLocalDatetimeInput = (iso: string) => {
   const pad = (value: number) => String(value).padStart(2, '0');
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 };
+
+export const DEFAULT_BARBER_DAILY_SLOTS = 10;
+
+export interface BarberOccupancyStats {
+  count: number;
+  availableSlots: number;
+  effectiveCapacity: number;
+  occupancy: number;
+}
+
+const parseTimeToHours = (timeStr?: string | null): number | null => {
+  if (!timeStr) return null;
+  const [hoursStr, minutesStr] = timeStr.split(':');
+  const hours = Number(hoursStr);
+  const minutes = Number(minutesStr || 0);
+  if (Number.isNaN(hours) || Number.isNaN(minutes)) return null;
+  return hours + minutes / 60;
+};
+
+/**
+ * Calcula agendamentos ativos, vagas livres e percentual de ocupação por barbeiro,
+ * descontando bloqueios de dia inteiro ou faixas de horário da data selecionada.
+ */
+export const calculateBarberOccupancyStats = (params: {
+  bookedCount: number;
+  blocks?: Pick<ScheduleBlock, 'block_type' | 'start_time' | 'end_time'>[];
+  baseDailySlots?: number;
+}): BarberOccupancyStats => {
+  const baseCapacity = Math.max(0, params.baseDailySlots ?? DEFAULT_BARBER_DAILY_SLOTS);
+  const count = Math.max(0, params.bookedCount);
+  const blocks = params.blocks || [];
+
+  const hasFullDayBlock = blocks.some((b) => b.block_type === 'full_day');
+  if (hasFullDayBlock) {
+    return {
+      count,
+      availableSlots: 0,
+      effectiveCapacity: 0,
+      occupancy: count > 0 ? 100 : 0,
+    };
+  }
+
+  let blockedHours = 0;
+  for (const block of blocks) {
+    if (block.block_type === 'time_range') {
+      const start = parseTimeToHours(block.start_time);
+      const end = parseTimeToHours(block.end_time);
+      if (start !== null && end !== null && end > start) {
+        blockedHours += end - start;
+      }
+    }
+  }
+
+  const effectiveCapacity = Math.max(0, baseCapacity - Math.round(blockedHours));
+  const availableSlots = Math.max(0, effectiveCapacity - count);
+  const occupancy =
+    effectiveCapacity > 0
+      ? Math.min(Math.round((count / effectiveCapacity) * 100), 100)
+      : count > 0
+        ? 100
+        : 0;
+
+  return {
+    count,
+    availableSlots,
+    effectiveCapacity,
+    occupancy,
+  };
+};

@@ -115,6 +115,7 @@ import {
 } from '../src/utils/clientFamilySearch';
 
 import {
+  calculateBarberOccupancyStats,
   type DBStaff,
   type DBService,
   type DBClient,
@@ -2322,10 +2323,13 @@ const Schedule: React.FC = () => {
   const barberOccupancies = React.useMemo(() => {
     const activeStaff = staffList.filter((s) => shouldAppearOnSchedule(s));
     if (activeStaff.length === 0) return [];
-    const maxAppointmentsPerDay = 10;
     return activeStaff.map((staff) => {
-      const count = visibleAppointments.filter((a) => a.staffId === staff.id && !['cancelled', 'canceled'].includes(normalizeAppointmentStatus(a.status))).length;
-      const occupancy = Math.min(Math.round((count / maxAppointmentsPerDay) * 100), 100);
+      const bookedCount = visibleAppointments.filter((a) => a.staffId === staff.id && !['cancelled', 'canceled'].includes(normalizeAppointmentStatus(a.status))).length;
+      const dayBlocks = viewMode === 'day' ? getBlocksForDate(scheduleBlocks, selectedDateKey, staff.id) : [];
+      const stats = calculateBarberOccupancyStats({
+        bookedCount,
+        blocks: dayBlocks,
+      });
       const nameParts = (staff.name || '').trim().split(/\s+/);
       const shortName = nameParts.length > 1 ? `${nameParts[0]} ${nameParts[1][0]}.` : nameParts[0] || 'Barbeiro';
       const initials = nameParts.length > 1 ? `${nameParts[0][0]}${nameParts[1][0]}`.toUpperCase() : (nameParts[0]?.[0] || 'B').toUpperCase();
@@ -2333,12 +2337,13 @@ const Schedule: React.FC = () => {
         id: staff.id,
         name: shortName,
         fullName: staff.name,
-        count,
-        occupancy,
+        count: stats.count,
+        availableSlots: stats.availableSlots,
+        occupancy: stats.occupancy,
         initials,
       };
     });
-  }, [staffList, visibleAppointments]);
+  }, [staffList, visibleAppointments, scheduleBlocks, selectedDateKey, viewMode]);
   const visibleRangeLabel = React.useMemo(() => viewMode === 'week'
     ? `${weekDays[0].toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })} a ${weekDays[6].toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' })}`
     : formatDateDisplay(selectedDate), [viewMode, weekDays, selectedDate]);
@@ -3241,10 +3246,10 @@ Podemos confirmar? 😄`;
                       <span
                         key={b.id}
                         className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-[10px] text-stone-300 font-mono"
-                        title={`${b.fullName}: ${b.count} agendamento(s)`}
+                        title={`${b.fullName}: ${b.count} agendamento(s) · ${b.availableSlots} vaga(s) livre(s) · ${b.occupancy}% de ocupação`}
                       >
                         <span className="font-bold text-[#B88A44]">{b.initials}:</span>
-                        <span>{b.occupancy}%</span>
+                        <span>{b.count}/{b.availableSlots}/{b.occupancy}%</span>
                       </span>
                     ))}
                   </div>
@@ -3519,18 +3524,19 @@ Podemos confirmar? 😄`;
                             const occData = barberOccupancies.find(b => b.id === resource.id);
                             const occ = occData?.occupancy ?? 0;
                             const count = occData?.count ?? 0;
+                            const availableSlots = occData?.availableSlots ?? 10;
 
                             return (
                               <div
-                                className="w-full max-w-[100px] mt-1.5 space-y-1 cursor-default"
-                                title={`${resource.name}: ${count} atendimento(s) agendado(s) hoje (${occ}% de ocupação)`}
+                                className="w-full max-w-[136px] mt-1.5 space-y-1 cursor-default"
+                                title={`${resource.name}: ${count} agendamento(s) · ${availableSlots} vaga(s) livre(s) · ${occ}% de ocupação`}
                               >
-                                <div className="flex items-center justify-between text-[9px] font-mono leading-none">
-                                  <span className="text-[8px] uppercase tracking-wider text-slate-400 dark:text-zinc-500 font-sans font-semibold">
+                                <div className="flex items-center justify-between gap-1 text-[9px] font-mono leading-none">
+                                  <span className="text-[8px] uppercase tracking-wider text-slate-400 dark:text-zinc-500 font-sans font-semibold shrink-0">
                                     Ocupação
                                   </span>
-                                  <span className={`font-bold ${occ >= 80 ? 'text-amber-500' : occ > 0 ? 'text-[#B88A44]' : 'text-slate-400 dark:text-zinc-600'}`}>
-                                    {occ}%
+                                  <span className={`font-bold whitespace-nowrap ${occ >= 80 ? 'text-amber-500' : occ > 0 ? 'text-[#B88A44]' : 'text-slate-400 dark:text-zinc-600'}`}>
+                                    {count}/{availableSlots}/{occ}%
                                   </span>
                                 </div>
                                 <div className="w-full h-1 bg-slate-200 dark:bg-zinc-800 rounded-full overflow-hidden">
