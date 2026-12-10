@@ -40,3 +40,13 @@
 | **M10** | `faturamento-plataforma-superadmin/` | Planos/assinaturas SaaS (Stack A — ADR-055), trial 7d PRO, SuperAdmin |
 | **M11** | `api-publica-webhooks-ecossistema/` | `api-gateway` (API Keys + rate limit Free Tier), `webhook-dispatcher` (anti-SSRF), fiscal/integrações |
 | **M12** | `shell-frontend-design-system/` | Layout, navegação, rotas, componentes UI e Design System |
+
+---
+
+## 3. Baseline Pós-Auditoria (2026-12-10)
+
+- **Reversa SDD (`Q-01`–`Q-11`) + Backlog:** 100% resolvido e promovido em produção (`PRs #474–#482`, `deploy-production.yml` Run `#48251068789`).
+- **Auditoria Técnica & UX — Onda 1 (`PRs #483–#486`, Frentes A–D):** promovida em produção (`Run #48398333703`).
+- **Auditoria Técnica & UX — Onda 2 (`PRs #487–#490`, Frentes E–H):** promovida em produção (`Run #48455205794`), incluindo hardening RLS `public.tenant_goals` (`20261209224500`).
+- **Escala >1.000, Hardening SQL & Refino UX (`PRs #491–#492`, Frentes I–J):** mergeados em `main` (`1de8697`), incluindo migration `20261210004000` aplicada em PROD (`submit_public_review` + `receive_purchase_order`).
+- **Architecture Guard:** `0` violações (`repository=0`, `forbidden=0`, `circular=0`).
