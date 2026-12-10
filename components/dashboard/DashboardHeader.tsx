@@ -251,7 +251,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
         label: 'Equipe Ativa',
         value: `${Math.round(metrics?.activeStaffPercent ?? 0)}%`,
         icon: 'groups',
-        tone: 'text-sky-500',
+        tone: 'text-primary',
       },
     ];
   }, [period, todayKpis, metrics]);

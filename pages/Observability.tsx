@@ -309,7 +309,10 @@ const Observability: React.FC = () => {
                       <span className="text-sm text-slate-700 dark:text-slate-200">{alert.rule.message}</span>
                     </div>
                     <button
-                      onClick={() => alerts.resolve(alert.rule.name)}
+                      onClick={() => {
+                        alerts.resolve(alert.rule.name);
+                        refresh();
+                      }}
                       className="text-xs text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
                     >
                       Resolver
@@ -358,7 +361,7 @@ const Observability: React.FC = () => {
               <p className="text-sm text-slate-400 dark:text-slate-500">Nenhum alerta registrado</p>
             ) : (
               <div className="space-y-2">
-                {alertHistory.reverse().map((alert, i) => (
+                {[...alertHistory].reverse().map((alert, i) => (
                   <div key={i} className="flex items-center gap-3 text-xs py-1.5">
                     <span className={`font-bold px-1.5 py-0.5 rounded ${severityColor(alert.rule.severity)}`}>
                       {alert.rule.severity.charAt(0).toUpperCase()}

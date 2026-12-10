@@ -928,11 +928,11 @@ const Landing: React.FC = () => {
             <div className="md:col-span-3 space-y-2">
               <p className="text-xs font-code-mono font-bold uppercase tracking-widest text-white">NAVEGAÇÃO</p>
               <ul className="space-y-1.5 text-xs text-slate-400 font-code-reg">
-                <li><a href="#conteudo" className="hover:text-primary transition-colors">Sistema Operacional</a></li>
-                <li><a href="#arquitetura" className="hover:text-primary transition-colors">Arquitetura em Camadas</a></li>
-                <li><a href="#cockpit" className="hover:text-primary transition-colors">Cockpit de Bancada</a></li>
-                <li><a href="#clube" className="hover:text-primary transition-colors">Clube dos Chefes</a></li>
-                <li><a href="#planos" className="hover:text-primary transition-colors">Planos de Implantação</a></li>
+                <li><a href="#conteudo" onClick={(e) => handleNavClick(e, '#conteudo', 'SISTEMA')} className="hover:text-primary transition-colors">Sistema Operacional</a></li>
+                <li><a href="#arquitetura" onClick={(e) => handleNavClick(e, '#arquitetura', 'ARQUITETURA')} className="hover:text-primary transition-colors">Arquitetura em Camadas</a></li>
+                <li><a href="#cockpit" onClick={(e) => handleNavClick(e, '#cockpit', 'COCKPIT')} className="hover:text-primary transition-colors">Cockpit de Bancada</a></li>
+                <li><a href="#clube" onClick={(e) => handleNavClick(e, '#clube', 'CLUBE')} className="hover:text-primary transition-colors">Clube dos Chefes</a></li>
+                <li><a href="#planos" onClick={(e) => handleNavClick(e, '#planos', 'PLANOS')} className="hover:text-primary transition-colors">Planos de Implantação</a></li>
               </ul>
             </div>
 
