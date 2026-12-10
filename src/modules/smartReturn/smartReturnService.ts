@@ -113,6 +113,35 @@ export const fetchSmartReturnData = async (
   const todayStartStr = `${formatLocalYMD(now)}T00:00:00-03:00`;
 
   // 1. Consultas paralelas isoladas por tenant_id
+  const fetchAllSmartReturnPages = async <T,>(
+    buildQuery: () => unknown,
+  ): Promise<{ data: T[] | null; error: { message?: string } | null }> => {
+    const PAGE_SIZE = 1000;
+    const firstQuery = buildQuery();
+    if (typeof (firstQuery as { range?: unknown }).range !== 'function') {
+      return (await firstQuery) as { data: T[] | null; error: { message?: string } | null };
+    }
+
+    const allRows: T[] = [];
+    for (let from = 0; ; from += PAGE_SIZE) {
+      const pageQuery = from === 0 ? firstQuery : buildQuery();
+      const res = await (
+        pageQuery as {
+          range: (a: number, b: number) => Promise<{ data: T[] | null; error: { message?: string } | null }>;
+        }
+      ).range(from, from + PAGE_SIZE - 1);
+      if (res?.error) {
+        return { data: null, error: res.error };
+      }
+      const batch = res?.data ?? [];
+      allRows.push(...batch);
+      if (batch.length < PAGE_SIZE) {
+        break;
+      }
+    }
+    return { data: allRows, error: null };
+  };
+
   const [
     clientsRes,
     appointmentsRes,
@@ -121,23 +150,29 @@ export const fetchSmartReturnData = async (
     subsRes,
     settingsRes,
   ] = await Promise.all([
-    clientsClient
-      .from('clients')
-      .select('id, name, phone, email, avatar, last_visit, created_at')
-      .eq('tenant_id', tenantId)
-      .eq('status', 'active'),
-    appointmentsClient
-      .from('appointments')
-      .select('id, client_id, start_time, status, staff:staff_id(id, name)')
-      .eq('tenant_id', tenantId)
-      .in('status', ['completed', 'confirmed', 'attended', 'paid'])
-      .order('start_time', { ascending: false }),
-    comandasClient
-      .from('comandas')
-      .select('id, client_id, closed_at, status, total')
-      .eq('tenant_id', tenantId)
-      .in('status', ['paid', 'closed'])
-      .order('closed_at', { ascending: false }),
+    fetchAllSmartReturnPages<Record<string, unknown>>(() =>
+      clientsClient
+        .from('clients')
+        .select('id, name, phone, email, avatar, last_visit, created_at')
+        .eq('tenant_id', tenantId)
+        .eq('status', 'active')
+    ),
+    fetchAllSmartReturnPages<Record<string, unknown>>(() =>
+      appointmentsClient
+        .from('appointments')
+        .select('id, client_id, start_time, status, staff:staff_id(id, name)')
+        .eq('tenant_id', tenantId)
+        .in('status', ['completed', 'confirmed', 'attended', 'paid'])
+        .order('start_time', { ascending: false })
+    ),
+    fetchAllSmartReturnPages<Record<string, unknown>>(() =>
+      comandasClient
+        .from('comandas')
+        .select('id, client_id, closed_at, status, total')
+        .eq('tenant_id', tenantId)
+        .in('status', ['paid', 'closed'])
+        .order('closed_at', { ascending: false })
+    ),
     appointmentsClient
       .from('appointments')
       .select('client_id, start_time')

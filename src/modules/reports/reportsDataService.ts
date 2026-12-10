@@ -366,6 +366,35 @@ async function fetchInChunks<T>(
   return results;
 }
 
+async function fetchAllPages<T>(
+  buildQuery: () => unknown,
+): Promise<{ data: T[]; error: unknown }> {
+  const PAGE_SIZE = 1000;
+  const firstQuery = buildQuery();
+  if (typeof (firstQuery as { range?: unknown }).range !== 'function') {
+    const res = (await firstQuery) as { data: T[] | null; error: unknown };
+    return { data: res?.data ?? [], error: res?.error ?? null };
+  }
+
+  const allRows: T[] = [];
+  for (let from = 0; ; from += PAGE_SIZE) {
+    const pageQuery = from === 0 ? firstQuery : buildQuery();
+    const res = await (
+      pageQuery as { range: (a: number, b: number) => Promise<{ data: T[] | null; error: unknown }> }
+    ).range(from, from + PAGE_SIZE - 1);
+    if (res?.error) {
+      return { data: [], error: res.error };
+    }
+    const batch = res?.data ?? [];
+    allRows.push(...batch);
+    if (batch.length < PAGE_SIZE) {
+      break;
+    }
+  }
+
+  return { data: allRows, error: null };
+}
+
 /**
  * Busca comandas finalizadas (paid/closed) no período BRT e processa os itens
  * pelo motor contábil allocateComandaDiscounts().
@@ -386,17 +415,19 @@ export async function fetchPaidComandasReport(
   const startBuffer = new Date(startMs - 48 * 60 * 60 * 1000).toISOString();
   const endBuffer = new Date(endMs + 48 * 60 * 60 * 1000).toISOString();
 
-  const { data: rawComandas, error: comandasError } = await barberSupabase
-    .from('comandas')
-    .select(
-      'id, client_id, staff_id, status, total, discount, payment_method, closure_mode, financial_effect, closed_at, settled_at, payment_date_real, created_at'
-    )
-    .eq('tenant_id', tenantId)
-    .in('status', ['paid', 'closed'])
-    .or(
-      `and(closed_at.gte.${startBuffer},closed_at.lte.${endBuffer}),and(payment_date_real.gte.${startBuffer},payment_date_real.lte.${endBuffer}),and(closed_at.is.null,created_at.gte.${startBuffer},created_at.lte.${endBuffer})`
-    )
-    .order('closed_at', { ascending: false, nullsFirst: false });
+  const { data: rawComandas, error: comandasError } = await fetchAllPages<RawComandaQueryRow>(() =>
+    barberSupabase
+      .from('comandas')
+      .select(
+        'id, client_id, staff_id, status, total, discount, payment_method, closure_mode, financial_effect, closed_at, settled_at, payment_date_real, created_at'
+      )
+      .eq('tenant_id', tenantId)
+      .in('status', ['paid', 'closed'])
+      .or(
+        `and(closed_at.gte.${startBuffer},closed_at.lte.${endBuffer}),and(payment_date_real.gte.${startBuffer},payment_date_real.lte.${endBuffer}),and(closed_at.is.null,created_at.gte.${startBuffer},created_at.lte.${endBuffer})`
+      )
+      .order('closed_at', { ascending: false, nullsFirst: false })
+  );
 
   if (comandasError) {
     throw comandasError;
@@ -626,13 +657,15 @@ export async function fetchAppointmentsReport(
   const sharedSupabase = getSharedClient();
   const { startIso, endIso } = buildBrtRangeBounds(dateFrom, dateTo);
 
-  const { data: appts, error } = await barberSupabase
-    .from('appointments')
-    .select('id, client_id, staff_id, service_id, start_time, end_time, status, notes')
-    .eq('tenant_id', tenantId)
-    .gte('start_time', startIso)
-    .lte('start_time', endIso)
-    .order('start_time', { ascending: false });
+  const { data: appts, error } = await fetchAllPages<RawAppointmentQueryRow>(() =>
+    barberSupabase
+      .from('appointments')
+      .select('id, client_id, staff_id, service_id, start_time, end_time, status, notes')
+      .eq('tenant_id', tenantId)
+      .gte('start_time', startIso)
+      .lte('start_time', endIso)
+      .order('start_time', { ascending: false })
+  );
 
   if (error) {
     throw error;
@@ -714,11 +747,13 @@ export async function fetchProductsReport(
 }> {
   const barberSupabase = getScopedClient('barber');
 
-  const { data: productsData, error } = await barberSupabase
-    .from('products')
-    .select('id, name, category, price, sale_price, cost_price, stock_quantity, minimum_stock, min_stock_alert, active')
-    .eq('tenant_id', tenantId)
-    .order('name');
+  const { data: productsData, error } = await fetchAllPages<RawProductQueryRow>(() =>
+    barberSupabase
+      .from('products')
+      .select('id, name, category, price, sale_price, cost_price, stock_quantity, minimum_stock, min_stock_alert, active')
+      .eq('tenant_id', tenantId)
+      .order('name')
+  );
 
   if (error) {
     throw error;
@@ -977,14 +1012,16 @@ export async function fetchBarberAdvancesInPeriod(
   const barberSupabase = getScopedClient('barber');
   const { startIso, endIso } = buildBrtRangeBounds(dateFrom, dateTo);
 
-  const { data, error } = await barberSupabase
-    .from('barber_advances')
-    .select('id, staff_id, amount, issued_at, notes, reversed_at')
-    .eq('tenant_id', tenantId)
-    .is('reversed_at', null)
-    .gte('issued_at', startIso)
-    .lte('issued_at', endIso)
-    .order('issued_at', { ascending: false });
+  const { data, error } = await fetchAllPages<RawBarberAdvanceQueryRow>(() =>
+    barberSupabase
+      .from('barber_advances')
+      .select('id, staff_id, amount, issued_at, notes, reversed_at')
+      .eq('tenant_id', tenantId)
+      .is('reversed_at', null)
+      .gte('issued_at', startIso)
+      .lte('issued_at', endIso)
+      .order('issued_at', { ascending: false })
+  );
 
   if (error) {
     // Se a tabela ainda não existir no ambiente demo/sandbox, degrada graciosamente
@@ -1022,20 +1059,26 @@ export async function fetchFinancialTitlesReport(
   const todayYmd = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
 
   const [clubRes, fiadoRes, payableRes] = await Promise.all([
-    barberSupabase
-      .from('customer_subscription_receivables')
-      .select('id, customer_id, due_date, amount, status, paid_at, clients(name)')
-      .eq('tenant_id', tenantId),
-    barberSupabase
-      .from('comandas')
-      .select('id, client_id, total, discount, status, is_fiado, fiado_due_date, fiado_marked_at, closed_at, settled_at, payment_date_real, created_at, clients(name)')
-      .eq('tenant_id', tenantId)
-      .eq('is_fiado', true),
-    barberSupabase
-      .from('accounts_payable')
-      .select('id, name, amount, due_date, category, status, paid_at, notes')
-      .eq('tenant_id', tenantId)
-      .neq('status', 'cancelled'),
+    fetchAllPages<RawClubReceivableRow>(() =>
+      barberSupabase
+        .from('customer_subscription_receivables')
+        .select('id, customer_id, due_date, amount, status, paid_at, clients(name)')
+        .eq('tenant_id', tenantId)
+    ),
+    fetchAllPages<Record<string, unknown>>(() =>
+      barberSupabase
+        .from('comandas')
+        .select('id, client_id, total, discount, status, is_fiado, fiado_due_date, fiado_marked_at, closed_at, settled_at, payment_date_real, created_at, clients(name)')
+        .eq('tenant_id', tenantId)
+        .eq('is_fiado', true)
+    ),
+    fetchAllPages<Record<string, unknown>>(() =>
+      barberSupabase
+        .from('accounts_payable')
+        .select('id, name, amount, due_date, category, status, paid_at, notes')
+        .eq('tenant_id', tenantId)
+        .neq('status', 'cancelled')
+    ),
   ]);
 
   const receivables: FinancialTitleRow[] = [];
