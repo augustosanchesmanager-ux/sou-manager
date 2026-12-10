@@ -165,17 +165,24 @@ export const biService = {
       supabase
         .from('usage_logs')
         .select('resource_type, value, limit_value, unit, created_at')
-        .order('created_at', { ascending: true }),
+        .order('created_at', { ascending: false })
+        .limit(500),
       supabase
         .from('alerts')
         .select('id, resource_type, message, level, usage_pct, created_at, resolved_at')
-        .order('created_at', { ascending: false }),
+        .order('created_at', { ascending: false })
+        .limit(200),
       supabase
         .from('notification_channels')
         .select('id, channel_type, target, is_enabled, last_triggered_at')
-        .order('created_at', { ascending: true }),
+        .order('created_at', { ascending: true })
+        .limit(100),
     ]);
 
-    return { usageLogsRes, alertsRes, channelsRes };
+    const normalizedUsageLogsRes = usageLogsRes.data
+      ? { ...usageLogsRes, data: [...usageLogsRes.data].reverse() }
+      : usageLogsRes;
+
+    return { usageLogsRes: normalizedUsageLogsRes, alertsRes, channelsRes };
   },
 };
