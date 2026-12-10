@@ -76,10 +76,15 @@ const KioskAdmin: React.FC = () => {
 
     const loadAll = async () => {
         setLoading(true);
-        const slug = await kioskRepository.getTenantSlugById(tenantId);
-        if (slug) setTenantSlug(slug);
-        await Promise.all([loadAddon(), loadDevices(), loadMetrics()]);
-        setLoading(false);
+        try {
+            const slug = await kioskRepository.getTenantSlugById(tenantId);
+            if (slug) setTenantSlug(slug);
+            await Promise.all([loadAddon(), loadDevices(), loadMetrics()]);
+        } catch (err) {
+            console.error('[KioskAdmin] Erro ao carregar dados do Kiosk:', err);
+        } finally {
+            setLoading(false);
+        }
     };
 
     const loadAddon = async () => {
@@ -119,8 +124,11 @@ const KioskAdmin: React.FC = () => {
             ? ratingData.reduce((sum, r) => sum + (r.rating || 0), 0) / ratingData.length
             : 0;
 
+        // NPS canônico: (% Promotores [9-10] - % Detratores [0-6]) em escala -100 a +100
+        const promotersCount = npsData.filter((r) => Number(r.nps ?? 0) >= 9).length;
+        const detractorsCount = npsData.filter((r) => Number(r.nps ?? 0) <= 6).length;
         const avgNps = npsData.length > 0
-            ? npsData.reduce((sum, r) => sum + (r.nps || 0), 0) / npsData.length
+            ? Math.round(((promotersCount - detractorsCount) / npsData.length) * 100)
             : 0;
 
         setMetrics({
@@ -664,7 +672,7 @@ const KioskAdmin: React.FC = () => {
                 {activeTab === 'metrics' && (
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: '16px' }}>
                         {[
-                            { label: 'Sessões Iniciadas', value: metrics?.total_sessions, color: '#06b6d4', icon: 'bolt' },
+                            { label: 'Sessões Iniciadas', value: metrics?.total_sessions, color: '#B88A44', icon: 'bolt' },
                             { label: 'Taxa de Retenção', value: `${metrics && metrics.total_sessions > 0 ? Math.round((metrics.completed_sessions / metrics.total_sessions) * 100) : 0}%`, color: '#f59e0b', icon: 'handshake' },
                             { label: 'Feedbacks Coletados', value: (metrics?.feedback_barber_count || 0) + (metrics?.feedback_shop_count || 0), color: '#fbbf24', icon: 'reviews' },
                         ].map(m => (

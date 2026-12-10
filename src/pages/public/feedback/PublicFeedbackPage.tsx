@@ -77,8 +77,8 @@ const PublicFeedbackPage: React.FC = () => {
           if (initialStaffId && ctx?.staff.some((s) => s.id === initialStaffId)) {
             setScope('staff');
             setSelectedStaffId(initialStaffId);
-          } else if (ctx?.staff && ctx.staff.length > 0 && !selectedStaffId) {
-            setSelectedStaffId(ctx.staff[0].id);
+          } else if (ctx?.staff && ctx.staff.length > 0) {
+            setSelectedStaffId((prev) => prev || ctx.staff[0].id);
           }
         }
       } catch {
@@ -91,7 +91,7 @@ const PublicFeedbackPage: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [tenantIdentifier, sessionToken, initialStaffId, selectedStaffId]);
+  }, [tenantIdentifier, sessionToken, initialStaffId]);
 
   const selectedStaff = useMemo(() => {
     if (scope !== 'staff' || !context) return null;

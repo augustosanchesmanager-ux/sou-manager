@@ -1,9 +1,26 @@
-import React from 'react';
+import React, { useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import Logo from '../components/Logo';
 
 const PendingApproval: React.FC = () => {
-    const { user, signOut } = useAuth();
+    const navigate = useNavigate();
+    const { user, session, loading, profileStatus, signOut } = useAuth();
+    const isSuspended = profileStatus === 'suspended';
+
+    useEffect(() => {
+        if (loading) return;
+        if (!session) {
+            navigate('/login', { replace: true });
+        } else if (profileStatus === 'active') {
+            navigate('/dashboard', { replace: true });
+        }
+    }, [loading, session, profileStatus, navigate]);
+
+    const handleSignOut = async () => {
+        await signOut();
+        navigate('/login', { replace: true });
+    };
 
     return (
         <div className="min-h-screen bg-[#080808] flex items-center justify-center p-6">
@@ -28,10 +45,12 @@ const PendingApproval: React.FC = () => {
                 {/* Content */}
                 <div className="space-y-3">
                     <h1 className="text-3xl font-black text-white tracking-tight">
-                        Aguardando Aprovação
+                        {isSuspended ? 'Acesso Suspenso' : 'Aguardando Aprovação'}
                     </h1>
                     <p className="text-slate-400 leading-relaxed">
-                        Seu cadastro foi recebido com sucesso! Nossa equipe irá analisar e aprovar seu acesso em breve.
+                        {isSuspended
+                            ? 'Seu acesso está temporariamente suspenso. Entre em contato com o administrador da sua unidade ou com o suporte.'
+                            : 'Seu cadastro foi recebido com sucesso! Nossa equipe irá analisar e aprovar seu acesso em breve.'}
                     </p>
                 </div>
 
@@ -79,7 +98,7 @@ const PendingApproval: React.FC = () => {
                         Verificar Status do Acesso
                     </button>
                     <button
-                        onClick={signOut}
+                        onClick={handleSignOut}
                         className="w-full py-3 rounded-xl bg-white/5 text-slate-400 font-bold text-sm hover:bg-white/10 transition-all border border-white/10"
                     >
                         Sair da Conta
