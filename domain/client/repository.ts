@@ -64,11 +64,38 @@ class ClientRepositoryImpl extends SupabaseRepository {
 
   async list(tenantId: string): Promise<Client[]> {
     try {
-      const result = await this.from()
-        .select('*')
-        .eq('tenant_id', tenantId)
-        .order('name');
-      return this.extractData<Record<string, unknown>[]>(result, 'Erro ao listar clientes').map(toClient);
+      const PAGE_SIZE = 1000;
+      const buildQuery = () =>
+        this.from()
+          .select('*')
+          .eq('tenant_id', tenantId)
+          .order('name');
+
+      const firstQuery = buildQuery();
+      if (typeof (firstQuery as { range?: unknown }).range !== 'function') {
+        const result = await firstQuery;
+        return this.extractData<Record<string, unknown>[]>(result, 'Erro ao listar clientes').map(toClient);
+      }
+
+      const allRows: Record<string, unknown>[] = [];
+      for (let from = 0; ; from += PAGE_SIZE) {
+        const pageQuery = from === 0 ? firstQuery : buildQuery();
+        const result = await (
+          pageQuery as {
+            range: (
+              a: number,
+              b: number,
+            ) => Promise<{ data: Record<string, unknown>[] | null; error: unknown }>;
+          }
+        ).range(from, from + PAGE_SIZE - 1);
+        const batch = this.extractData<Record<string, unknown>[]>(result, 'Erro ao listar clientes');
+        allRows.push(...batch);
+        if (batch.length < PAGE_SIZE) {
+          break;
+        }
+      }
+
+      return allRows.map(toClient);
     } catch (err) {
       this.throwOnError(err, 'Erro ao listar clientes');
     }
@@ -583,5 +610,10 @@ export interface ClientRepository extends IRepository<Client> {
     tenantId: string,
   ): Promise<Array<{ table: string; status: 'success' | 'error'; detail?: string }>>;
 }
+
+export const createClientRepository = (
+  db?: DatabaseClient,
+  appSlug: AppSlug = 'barber',
+): ClientRepository => new ClientRepositoryImpl(db, appSlug);
 
 export const clientRepository: ClientRepository = new ClientRepositoryImpl();
