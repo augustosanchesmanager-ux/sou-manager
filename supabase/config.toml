@@ -105,6 +105,16 @@ verify_jwt = false
 # Validacao de Bearer (EDGE_JWT_SECRET / SUPABASE_SERVICE_ROLE_KEY) executada internamente.
 verify_jwt = false
 
+[functions.evolution-manager]
+# ADR-062 (Fase A): Gerenciamento multi-tenant de instancias WhatsApp (Evolution API v2 / WHATSAPP-BAILEYS).
+# Exige JWT autenticado + validacao interna de tenant_id, role (owner/manager) e FeatureKey 'whatsapp'.
+verify_jwt = true
+
+[functions.evolution-webhook]
+# ADR-062 (Fase A): Receptor de eventos inbound da Evolution API v2 (QRCODE_UPDATED, CONNECTION_UPDATE).
+# Autenticado via header x-evolution-webhook-secret comparado em tempo constante.
+verify_jwt = false
+
 [functions.stripe-checkout]
 # GTM-010 (ADR-061): Criacao de sessao Stripe Checkout / Billing Portal (feature-flagged).
 # Exige JWT autenticado + validacao interna de tenant_id e role (owner/manager/super_admin).

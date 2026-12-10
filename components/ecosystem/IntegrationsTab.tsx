@@ -22,6 +22,7 @@ import Button from '../ui/Button';
 import Modal from '../ui/Modal';
 import ConfirmDialog from '../ui/ConfirmDialog';
 import StatusBadge from '../ui/StatusBadge';
+import WhatsAppConnectionCard from './WhatsAppConnectionCard';
 
 interface IntegrationsTabProps {
   tenantId: string;
@@ -183,6 +184,9 @@ const IntegrationsTab: React.FC<IntegrationsTabProps> = ({ tenantId, onNotify })
 
   return (
     <div className="space-y-6">
+      {/* WhatsApp Evolution API (Baileys — ADR-062 Fase A) */}
+      <WhatsAppConnectionCard tenantId={tenantId} onNotify={onNotify} />
+
       {/* KPI strip */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="rounded-2xl border border-line bg-card p-4">

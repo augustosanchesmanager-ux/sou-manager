@@ -1,0 +1,266 @@
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { createClient } from "jsr:@supabase/supabase-js@2";
+import {
+  buildCreateInstancePayload,
+  buildTenantInstanceName,
+  isValidEvolutionManagerAction,
+  normalizeEvolutionConnectionState,
+  parseEvolutionQrPayload,
+  validateEvolutionBaseUrl,
+} from "./contract.ts";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+
+const jsonResponse = (body: Record<string, unknown>, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+
+const ALLOWED_ROLES = new Set(["owner", "manager", "admin", "super_admin", "superadmin"]);
+
+Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") {
+    return new Response("ok", { headers: corsHeaders });
+  }
+
+  if (req.method !== "POST") {
+    return jsonResponse({ ok: false, code: "METHOD_NOT_ALLOWED", error: "Use POST." }, 405);
+  }
+
+  const supabaseUrl = Deno.env.get("SUPABASE_URL") || "";
+  const supabaseAnonKey = Deno.env.get("SUPABASE_ANON_KEY") || "";
+  const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+  const authHeader = req.headers.get("Authorization") || "";
+
+  if (!supabaseUrl || !supabaseAnonKey || !serviceRoleKey) {
+    return jsonResponse({ ok: false, code: "MISCONFIGURED_BACKEND", error: "Configuração Supabase ausente." }, 500);
+  }
+
+  if (!authHeader.startsWith("Bearer ")) {
+    return jsonResponse({ ok: false, code: "UNAUTHORIZED", error: "Token de autenticação ausente." }, 401);
+  }
+
+  // 1. Validar usuário autenticado via JWT
+  const userClient = createClient(supabaseUrl, supabaseAnonKey, {
+    global: { headers: { Authorization: authHeader } },
+  });
+
+  const {
+    data: { user },
+    error: userError,
+  } = await userClient.auth.getUser();
+
+  if (userError || !user) {
+    return jsonResponse({ ok: false, code: "UNAUTHORIZED", error: "Sessão inválida ou expirada." }, 401);
+  }
+
+  const adminClient = createClient(supabaseUrl, serviceRoleKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+
+  // 2. Resolver tenant_id e role do usuário (fail-closed)
+  const { data: profile, error: profileError } = await adminClient
+    .from("profiles")
+    .select("tenant_id, role, is_super_admin")
+    .eq("id", user.id)
+    .maybeSingle();
+
+  if (profileError || !profile?.tenant_id) {
+    return jsonResponse({ ok: false, code: "NO_TENANT", error: "Usuário sem barbearia vinculada." }, 403);
+  }
+
+  const role = String(profile.role || "").toLowerCase();
+  const isSuperAdmin = Boolean(profile.is_super_admin);
+  if (!isSuperAdmin && !ALLOWED_ROLES.has(role)) {
+    return jsonResponse(
+      { ok: false, code: "FORBIDDEN", error: "Apenas gestores ou proprietários podem configurar o WhatsApp." },
+      403,
+    );
+  }
+
+  const tenantId = String(profile.tenant_id);
+
+  // 3. Verificar FeatureKey 'whatsapp' no plano efetivo do tenant
+  const { data: hasWhatsappFeature, error: featureError } = await adminClient.rpc("tenant_has_feature", {
+    p_tenant_id: tenantId,
+    p_feature_key: "whatsapp",
+  });
+
+  if (featureError || (!isSuperAdmin && !hasWhatsappFeature)) {
+    return jsonResponse(
+      {
+        ok: false,
+        code: "FEATURE_UNAVAILABLE",
+        error: "A automação WhatsApp (Evolution API) não está habilitada no plano atual.",
+      },
+      403,
+    );
+  }
+
+  const body = await req.json().catch(() => ({}));
+  const action = body?.action || "status";
+  if (!isValidEvolutionManagerAction(action)) {
+    return jsonResponse({ ok: false, code: "INVALID_ACTION", error: "Ação inválida." }, 400);
+  }
+
+  // 4. Validar segredos server-side da Evolution API (Zero Mock)
+  const rawBaseUrl = Deno.env.get("EVOLUTION_API_BASE_URL") || "";
+  const apiKey = (Deno.env.get("EVOLUTION_API_KEY") || "").trim();
+  const webhookSecret = (Deno.env.get("EVOLUTION_WEBHOOK_SECRET") || "").trim();
+
+  if (!rawBaseUrl.trim() || !apiKey) {
+    return jsonResponse(
+      {
+        ok: false,
+        code: "EVOLUTION_NOT_CONFIGURED",
+        error: "Servidor Evolution API ainda não configurado nos secrets do ambiente.",
+      },
+      503,
+    );
+  }
+
+  const urlCheck = validateEvolutionBaseUrl(rawBaseUrl);
+  if (!urlCheck.valid || !urlCheck.normalized) {
+    return jsonResponse(
+      { ok: false, code: "INVALID_EVOLUTION_URL", error: urlCheck.error || "URL Evolution inválida." },
+      500,
+    );
+  }
+
+  const baseUrl = urlCheck.normalized;
+  const instanceName = buildTenantInstanceName(tenantId);
+  const webhookUrl = `${supabaseUrl.replace(/\/+$/, "")}/functions/v1/evolution-webhook`;
+  const evoHeaders = {
+    "Content-Type": "application/json",
+    apikey: apiKey,
+  };
+
+  try {
+    if (action === "status") {
+      const stateRes = await fetch(`${baseUrl}/instance/connectionState/${encodeURIComponent(instanceName)}`, {
+        method: "GET",
+        headers: evoHeaders,
+      });
+
+      if (stateRes.status === 404) {
+        return jsonResponse({
+          ok: true,
+          instanceName,
+          status: "disconnected",
+          qrCodeBase64: null,
+        });
+      }
+
+      const stateData = await stateRes.json().catch(() => ({}));
+      const rawState = stateData?.instance?.state ?? stateData?.state ?? "close";
+      const status = normalizeEvolutionConnectionState(rawState);
+
+      await adminClient.from("tenant_whatsapp_instances").upsert(
+        {
+          tenant_id: tenantId,
+          instance_name: instanceName,
+          integration_type: "WHATSAPP-BAILEYS",
+          status,
+          last_qr_code: status === "connected" ? null : undefined,
+          last_connected_at: status === "connected" ? new Date().toISOString() : undefined,
+          last_error: null,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "tenant_id" },
+      );
+
+      return jsonResponse({
+        ok: true,
+        instanceName,
+        status,
+      });
+    }
+
+    if (action === "connect" || action === "refresh_qr") {
+      // Garantir existência da instância (tolerando 403/409 caso já exista)
+      const createRes = await fetch(`${baseUrl}/instance/create`, {
+        method: "POST",
+        headers: evoHeaders,
+        body: JSON.stringify(
+          buildCreateInstancePayload({
+            instanceName,
+            webhookUrl,
+            webhookSecret,
+          }),
+        ),
+      });
+
+      const createData = await createRes.json().catch(() => ({}));
+      let qr = parseEvolutionQrPayload(createData);
+
+      if (!qr.qrCodeBase64) {
+        const connectRes = await fetch(`${baseUrl}/instance/connect/${encodeURIComponent(instanceName)}`, {
+          method: "GET",
+          headers: evoHeaders,
+        });
+        const connectData = await connectRes.json().catch(() => ({}));
+        if (!connectRes.ok) {
+          throw new Error(connectData?.message || `Evolution API retornou HTTP ${connectRes.status}.`);
+        }
+        qr = parseEvolutionQrPayload(connectData);
+      }
+
+      const nextStatus = qr.qrCodeBase64 ? "connecting" : "connected";
+      await adminClient.from("tenant_whatsapp_instances").upsert(
+        {
+          tenant_id: tenantId,
+          instance_name: instanceName,
+          integration_type: "WHATSAPP-BAILEYS",
+          status: nextStatus,
+          last_qr_code: qr.qrCodeBase64,
+          last_qr_at: qr.qrCodeBase64 ? new Date().toISOString() : null,
+          last_connected_at: nextStatus === "connected" ? new Date().toISOString() : undefined,
+          last_error: null,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "tenant_id" },
+      );
+
+      return jsonResponse({
+        ok: true,
+        instanceName,
+        status: nextStatus,
+        qrCodeBase64: qr.qrCodeBase64,
+        pairingCode: qr.pairingCode,
+      });
+    }
+
+    // action === "disconnect"
+    await fetch(`${baseUrl}/instance/logout/${encodeURIComponent(instanceName)}`, {
+      method: "DELETE",
+      headers: evoHeaders,
+    });
+
+    await adminClient.from("tenant_whatsapp_instances").upsert(
+      {
+        tenant_id: tenantId,
+        instance_name: instanceName,
+        integration_type: "WHATSAPP-BAILEYS",
+        status: "disconnected",
+        last_qr_code: null,
+        last_error: null,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "tenant_id" },
+    );
+
+    return jsonResponse({
+      ok: true,
+      instanceName,
+      status: "disconnected",
+    });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : "Erro ao comunicar com a Evolution API.";
+    return jsonResponse({ ok: false, code: "EVOLUTION_UPSTREAM_ERROR", error: message }, 502);
+  }
+});
