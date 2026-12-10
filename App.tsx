@@ -37,6 +37,7 @@ const Comandas = lazy(() => import('./pages/Comandas'));
 const Commissions = lazy(() => import('./pages/Commissions'));
 const DailySummary = lazy(() => import('./pages/DailySummary'));
 const Dashboard = lazy(() => import('./pages/Dashboard'));
+const EcosystemHub = lazy(() => import('./pages/EcosystemHub'));
 const Expenses = lazy(() => import('./pages/Expenses'));
 const AccountsReceivable = lazy(() => import('./pages/AccountsReceivable'));
 const BankReconciliation = lazy(() => import('./pages/BankReconciliation'));
@@ -325,6 +326,7 @@ const AppRoutes: React.FC = () => {
             <Route path="/portal-admin" element={<ModuleRoute moduleName="portal"><ManagerRoute><Navigate to="/booking-settings" replace /></ManagerRoute></ModuleRoute>} />
             <Route path="/booking-settings" element={<ModuleRoute moduleName="portal"><ManagerRoute><OnlineBookingSettings /></ManagerRoute></ModuleRoute>} />
             <Route path="/quality" element={<ManagerRoute><QualityDashboard /></ManagerRoute>} />
+            <Route path="/ecosystem" element={<ManagerRoute><EcosystemHub /></ManagerRoute>} />
             <Route path="/settings" element={<ManagerRoute><Settings /></ManagerRoute>} />
             <Route path="/clients" element={<ManagerRoute><Clients /></ManagerRoute>} />
             <Route path="/bi" element={<ManagerRoute><FeatureRoute feature="bi"><BusinessIntelligence /></FeatureRoute></ManagerRoute>} />
