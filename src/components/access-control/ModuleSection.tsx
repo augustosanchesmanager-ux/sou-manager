@@ -9,6 +9,7 @@ interface ModuleSectionProps {
   role: PermissionRole;
   permissions: Record<string, boolean>;
   onToggle: (key: string, enabled: boolean) => void;
+  searchKeys?: string[] | null;
 }
 
 const ModuleSection: React.FC<ModuleSectionProps> = ({
@@ -16,10 +17,13 @@ const ModuleSection: React.FC<ModuleSectionProps> = ({
   role,
   permissions,
   onToggle,
+  searchKeys,
 }) => {
   const [isExpanded, setIsExpanded] = useState(true);
   const modulePerms = getPermissionsByModule(module);
-  const visiblePerms = modulePerms.filter((p) => !p.forbidden?.includes(role));
+  const visiblePerms = modulePerms.filter(
+    (p) => !p.forbidden?.includes(role) && (!searchKeys || searchKeys.includes(p.key)),
+  );
   const { total, active } = getModulePermissionsCount(module, permissions);
 
   if (visiblePerms.length === 0) return null;
