@@ -156,8 +156,20 @@ export const fetchSmartReturnData = async (
       .maybeSingle(),
   ]);
 
+  const queryError =
+    clientsRes.error ||
+    appointmentsRes.error ||
+    comandasRes.error ||
+    upcomingRes.error ||
+    subsRes.error;
+  if (queryError) {
+    throw new Error(`Erro ao carregar dados do Retorno Inteligente: ${queryError.message || 'falha de consulta'}`);
+  }
+
   const rawClients = (clientsRes.data || []) as any[];
-  const rawAppointments = (appointmentsRes.data || []) as any[];
+  const rawAppointments = ((appointmentsRes.data || []) as any[]).filter(
+    (a) => !a.start_time || new Date(a.start_time).getTime() <= now.getTime(),
+  );
   const rawComandas = (comandasRes.data || []) as any[];
   const rawUpcoming = (upcomingRes.data || []) as any[];
   const rawSubs = (subsRes.data || []) as any[];
@@ -255,7 +267,10 @@ export const fetchSmartReturnData = async (
       visitDate = visitInfo.date;
       visitRaw = visitInfo.raw;
     } else if (client.last_visit) {
-      visitDate = new Date(client.last_visit);
+      const rawLastVisit = String(client.last_visit).trim();
+      visitDate = /^\d{4}-\d{2}-\d{2}$/.test(rawLastVisit)
+        ? new Date(`${rawLastVisit}T12:00:00`)
+        : new Date(rawLastVisit);
       visitRaw = client.last_visit;
     } else if (client.created_at) {
       visitDate = new Date(client.created_at);
@@ -268,7 +283,7 @@ export const fetchSmartReturnData = async (
     const { status, label: statusLabel } = determineInactivityStatus(daysSinceLastVisit);
 
     const rfmStats = clientRfmMap.get(clientId) || { visitsCount: 0, totalSpent: 0 };
-    const totalVisits = Math.max(1, rfmStats.visitsCount);
+    const totalVisits = rfmStats.visitsCount;
     const totalSpent = Math.round(rfmStats.totalSpent * 100) / 100;
     const avgTicket = totalVisits > 0 ? Math.round((totalSpent / totalVisits) * 100) / 100 : 0;
     const { segment: rfmSegment, label: rfmSegmentLabel } = determineRfmSegment(

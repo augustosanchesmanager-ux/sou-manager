@@ -11,6 +11,7 @@ import { getTodayDateKey } from '../src/utils/dateTimezone';
 
 interface Appointment {
     id: string;
+    service_id?: string | null;
     client_name: string;
     service_name: string;
     staff_name: string;
@@ -470,12 +471,12 @@ const Operations: React.FC = () => {
                                 onClick={() => {
                                     const cartWithParticipants = [{
                                         id: selectedAppointment.id,
-                                        service_id: selectedAppointment.id,
+                                        service_id: selectedAppointment.service_id || undefined,
                                         name: selectedAppointment.service_name,
                                         price: selectedAppointment.price || 0,
                                         quantity: 1,
                                         staff_id: selectedAppointment.staff_id,
-                                        execution_participants: []
+                                        execution_participants: sharedExecutionParticipants
                                     }];
 
                                     setShowDetailsModal(false);
@@ -607,7 +608,7 @@ const Operations: React.FC = () => {
                                 onClick={() => {
                                     const cartWithParticipants = [{
                                         id: selectedAppointment!.id,
-                                        service_id: selectedAppointment!.id,
+                                        service_id: selectedAppointment!.service_id || undefined,
                                         name: selectedAppointment!.service_name,
                                         price: selectedAppointment!.price || 0,
                                         quantity: 1,
