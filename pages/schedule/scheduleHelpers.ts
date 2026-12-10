@@ -8,6 +8,7 @@ import type {
   ScheduleBlockInput,
 } from '../../services/scheduleBlocksApi';
 import type { RecurrenceFrequency } from '../../src/utils/recurringSchedule';
+import type { DayWorkingHours, StaffDayKey, StaffWorkingHours } from '../../domain/staff/types';
 
 export interface DBStaff {
   id: string;
@@ -15,6 +16,7 @@ export interface DBStaff {
   role: string;
   avatar: string;
   commission_rate?: number | string | null;
+  working_hours?: StaffWorkingHours;
 }
 
 export interface DBService {
@@ -294,6 +296,77 @@ export const toLocalDatetimeInput = (iso: string) => {
 
 export const DEFAULT_BARBER_DAILY_SLOTS = 10;
 
+export const STAFF_DAY_KEYS_BY_JS_DAY: readonly StaffDayKey[] = [
+  'sunday',
+  'monday',
+  'tuesday',
+  'wednesday',
+  'thursday',
+  'friday',
+  'saturday',
+] as const;
+
+export const ALL_STAFF_DAY_KEYS: readonly StaffDayKey[] = [
+  'monday',
+  'tuesday',
+  'wednesday',
+  'thursday',
+  'friday',
+  'saturday',
+  'sunday',
+] as const;
+
+/**
+ * Retorna true apenas se houver ao menos uma chave de dia da semana configurada
+ * (ignora `_profile`, evitando falsos positivos quando só há dados cadastrais).
+ */
+export const hasCustomWorkingHours = (workingHours?: StaffWorkingHours | null): boolean => {
+  if (!workingHours || typeof workingHours !== 'object') return false;
+  return ALL_STAFF_DAY_KEYS.some((key) => Object.prototype.hasOwnProperty.call(workingHours, key));
+};
+
+/**
+ * Mescla a grade de horários preservando `_profile` (CPF, RG, PIX, show_in_calendar).
+ * Quando `nextSchedule` é null (herdar horário da barbearia), remove apenas as chaves de dias.
+ */
+export const mergeStaffSchedulePreservingProfile = (
+  existingWorkingHours: StaffWorkingHours | null | undefined,
+  nextSchedule: StaffWorkingHours | null,
+): StaffWorkingHours => {
+  const existingProfile =
+    existingWorkingHours && typeof existingWorkingHours === 'object'
+      ? existingWorkingHours._profile ?? null
+      : null;
+
+  if (!nextSchedule) {
+    return existingProfile ? { _profile: existingProfile } : null;
+  }
+
+  const merged: Record<string, unknown> = {};
+  for (const dayKey of ALL_STAFF_DAY_KEYS) {
+    if (Object.prototype.hasOwnProperty.call(nextSchedule, dayKey)) {
+      merged[dayKey] = nextSchedule[dayKey] ?? null;
+    }
+  }
+  if (existingProfile) {
+    merged._profile = existingProfile;
+  }
+  return merged as StaffWorkingHours;
+};
+
+export interface ResolvedStaffDaySchedule {
+  hasCustomSchedule: boolean;
+  isDayOff: boolean;
+  openHour: number | null;
+  closeHour: number | null;
+  breakStartHour: number | null;
+  breakEndHour: number | null;
+  openLabel: string | null;
+  closeLabel: string | null;
+  breakStartLabel: string | null;
+  breakEndLabel: string | null;
+}
+
 export interface BarberOccupancyStats {
   count: number;
   availableSlots: number;
@@ -310,18 +383,173 @@ const parseTimeToHours = (timeStr?: string | null): number | null => {
   return hours + minutes / 60;
 };
 
+export const getStaffDayKeyForDate = (dateKey: string): StaffDayKey | null => {
+  const parsed = parseDateInputValue(dateKey);
+  if (!parsed) return null;
+  return STAFF_DAY_KEYS_BY_JS_DAY[parsed.getDay()] || null;
+};
+
+export const getStaffDaySchedule = (
+  workingHours: StaffWorkingHours | null | undefined,
+  dateKey: string,
+): ResolvedStaffDaySchedule => {
+  if (!hasCustomWorkingHours(workingHours)) {
+    return {
+      hasCustomSchedule: false,
+      isDayOff: false,
+      openHour: null,
+      closeHour: null,
+      breakStartHour: null,
+      breakEndHour: null,
+      openLabel: null,
+      closeLabel: null,
+      breakStartLabel: null,
+      breakEndLabel: null,
+    };
+  }
+
+  const dayKey = getStaffDayKeyForDate(dateKey);
+  if (!dayKey || !workingHours || !Object.prototype.hasOwnProperty.call(workingHours, dayKey)) {
+    return {
+      hasCustomSchedule: false,
+      isDayOff: false,
+      openHour: null,
+      closeHour: null,
+      breakStartHour: null,
+      breakEndHour: null,
+      openLabel: null,
+      closeLabel: null,
+      breakStartLabel: null,
+      breakEndLabel: null,
+    };
+  }
+
+  const dayConfig = workingHours[dayKey] as DayWorkingHours | null | undefined;
+  if (!dayConfig) {
+    return {
+      hasCustomSchedule: true,
+      isDayOff: true,
+      openHour: null,
+      closeHour: null,
+      breakStartHour: null,
+      breakEndHour: null,
+      openLabel: null,
+      closeLabel: null,
+      breakStartLabel: null,
+      breakEndLabel: null,
+    };
+  }
+
+  const openHour = parseTimeToHours(dayConfig.open);
+  const closeHour = parseTimeToHours(dayConfig.close);
+  const breakStartHour = parseTimeToHours(dayConfig.break_start);
+  const breakEndHour = parseTimeToHours(dayConfig.break_end);
+
+  return {
+    hasCustomSchedule: true,
+    isDayOff: false,
+    openHour,
+    closeHour,
+    breakStartHour,
+    breakEndHour,
+    openLabel: dayConfig.open || null,
+    closeLabel: dayConfig.close || null,
+    breakStartLabel: dayConfig.break_start || null,
+    breakEndLabel: dayConfig.break_end || null,
+  };
+};
+
+export const validateAppointmentAgainstWorkingHours = (params: {
+  staffName: string;
+  workingHours: StaffWorkingHours | null | undefined;
+  dateKey: string;
+  startHour: number;
+  durationHours: number;
+}): { allowed: boolean; reason?: string } => {
+  const schedule = getStaffDaySchedule(params.workingHours, params.dateKey);
+  if (!schedule.hasCustomSchedule) {
+    return { allowed: true };
+  }
+
+  if (schedule.isDayOff) {
+    return {
+      allowed: false,
+      reason: `${params.staffName} está de folga nesta data conforme sua escala individual.`,
+    };
+  }
+
+  const endHour = params.startHour + Math.max(0.25, params.durationHours);
+  const EPS = 0.001;
+
+  if (
+    (schedule.openHour !== null && params.startHour < schedule.openHour - EPS) ||
+    (schedule.closeHour !== null && endHour > schedule.closeHour + EPS)
+  ) {
+    return {
+      allowed: false,
+      reason: `Fora do expediente de ${params.staffName} (atende das ${schedule.openLabel || '—'} às ${schedule.closeLabel || '—'}).`,
+    };
+  }
+
+  if (
+    schedule.breakStartHour !== null &&
+    schedule.breakEndHour !== null &&
+    schedule.breakEndHour > schedule.breakStartHour &&
+    params.startHour < schedule.breakEndHour - EPS &&
+    endHour > schedule.breakStartHour + EPS
+  ) {
+    return {
+      allowed: false,
+      reason: `Conflito com o intervalo de ${params.staffName} (${schedule.breakStartLabel} às ${schedule.breakEndLabel}).`,
+    };
+  }
+
+  return { allowed: true };
+};
+
 /**
  * Calcula agendamentos ativos, vagas livres e percentual de ocupação por barbeiro,
- * descontando bloqueios de dia inteiro ou faixas de horário da data selecionada.
+ * considerando a jornada individual (`working_hours`) e descontando bloqueios da data selecionada.
  */
 export const calculateBarberOccupancyStats = (params: {
   bookedCount: number;
   blocks?: Pick<ScheduleBlock, 'block_type' | 'start_time' | 'end_time'>[];
   baseDailySlots?: number;
+  workingHours?: StaffWorkingHours | null;
+  dateKey?: string;
 }): BarberOccupancyStats => {
-  const baseCapacity = Math.max(0, params.baseDailySlots ?? DEFAULT_BARBER_DAILY_SLOTS);
+  let baseCapacity = Math.max(0, params.baseDailySlots ?? DEFAULT_BARBER_DAILY_SLOTS);
   const count = Math.max(0, params.bookedCount);
   const blocks = params.blocks || [];
+
+  if (params.workingHours && params.dateKey) {
+    const daySchedule = getStaffDaySchedule(params.workingHours, params.dateKey);
+    if (daySchedule.hasCustomSchedule) {
+      if (daySchedule.isDayOff) {
+        return {
+          count,
+          availableSlots: 0,
+          effectiveCapacity: 0,
+          occupancy: count > 0 ? 100 : 0,
+        };
+      }
+      if (
+        daySchedule.openHour !== null &&
+        daySchedule.closeHour !== null &&
+        daySchedule.closeHour > daySchedule.openHour
+      ) {
+        let shiftHours = daySchedule.closeHour - daySchedule.openHour;
+        if (
+          daySchedule.breakStartHour !== null &&
+          daySchedule.breakEndHour !== null &&
+          daySchedule.breakEndHour > daySchedule.breakStartHour
+        ) {
+          shiftHours -= daySchedule.breakEndHour - daySchedule.breakStartHour;
+        }
+        baseCapacity = Math.max(0, Math.round(shiftHours));
+      }
+    }
+  }
 
   const hasFullDayBlock = blocks.some((b) => b.block_type === 'full_day');
   if (hasFullDayBlock) {

@@ -116,6 +116,8 @@ import {
 
 import {
   calculateBarberOccupancyStats,
+  getStaffDaySchedule,
+  validateAppointmentAgainstWorkingHours,
   type DBStaff,
   type DBService,
   type DBClient,
@@ -1308,6 +1310,21 @@ const Schedule: React.FC = () => {
       return;
     }
 
+    const dropStaff = staffList.find((s) => s.id === dropStaffId);
+    if (dropStaff) {
+      const shiftValidation = validateAppointmentAgainstWorkingHours({
+        staffName: dropStaff.name,
+        workingHours: dropStaff.working_hours,
+        dateKey: blockDateKey,
+        startHour: roundedHour,
+        durationHours: apt.duration,
+      });
+      if (!shiftValidation.allowed) {
+        setToast({ message: shiftValidation.reason || 'Horário fora do expediente do profissional.', type: 'error' });
+        return;
+      }
+    }
+
     // Frente 1.H: Guardrail contábil preventivo antes de mover agendamento para outro profissional
     if (tenantId && dropStaffId !== apt.staffId) {
       try {
@@ -1941,6 +1958,23 @@ const Schedule: React.FC = () => {
       return;
     }
 
+    const targetStaffForSave = staffList.find((s) => s.id === formData.staffId);
+    if (targetStaffForSave) {
+      const shiftValidation = validateAppointmentAgainstWorkingHours({
+        staffName: targetStaffForSave.name,
+        workingHours: targetStaffForSave.working_hours,
+        dateKey: selectedDateKeyForSave,
+        startHour: formData.start,
+        durationHours: Number(formData.duration),
+      });
+      if (!shiftValidation.allowed) {
+        setError(shiftValidation.reason || 'Horário fora do expediente do profissional.');
+        scheduleCreateLockRef.current = false;
+        scheduleIdempotencyKeyRef.current = null;
+        return;
+      }
+    }
+
     if (!forceOverbook) {
       const selectedDateKeyForCheck = toDateKey(formData.date);
       const overlapCheck = detectAppointmentOverlap(
@@ -2329,6 +2363,8 @@ const Schedule: React.FC = () => {
       const stats = calculateBarberOccupancyStats({
         bookedCount,
         blocks: dayBlocks,
+        workingHours: viewMode === 'day' ? staff.working_hours : null,
+        dateKey: viewMode === 'day' ? selectedDateKey : undefined,
       });
       const nameParts = (staff.name || '').trim().split(/\s+/);
       const shortName = nameParts.length > 1 ? `${nameParts[0]} ${nameParts[1][0]}.` : nameParts[0] || 'Barbeiro';
@@ -3643,7 +3679,9 @@ Podemos confirmar? 😄`;
                         ))}
                       </div>
 
-                      {staffList.map(resource => (
+                      {staffList.map(resource => {
+                        const staffDayShift = getStaffDaySchedule(resource.working_hours, selectedDateKey);
+                        return (
                         <div
                           key={resource.id}
                           className="min-w-[128px] flex-1 border-r border-slate-200 dark:border-border-dark last:border-r-0 relative z-10 group overflow-hidden"
@@ -3651,6 +3689,54 @@ Podemos confirmar? 😄`;
                           onDrop={(e) => handleDropAppointment(e, resource.id)}
                         >
                           <div className="absolute inset-0 opacity-0 group-hover:opacity-100 bg-slate-50/50 dark:bg-white/[0.02] pointer-events-none transition-opacity"></div>
+
+                          {/* Faixas visuais de expediente individual do barbeiro */}
+                          {staffDayShift.hasCustomSchedule && staffDayShift.isDayOff && (
+                            <div
+                              className="absolute inset-0 z-[1] bg-slate-200/50 dark:bg-zinc-900/75 pointer-events-none flex items-start justify-center pt-6"
+                              title={`${resource.name}: folga nesta data`}
+                            >
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-slate-300/80 dark:bg-zinc-800 text-slate-600 dark:text-zinc-400 border border-slate-300 dark:border-zinc-700">
+                                Folga
+                              </span>
+                            </div>
+                          )}
+                          {staffDayShift.hasCustomSchedule && !staffDayShift.isDayOff && staffDayShift.openHour !== null && staffDayShift.openHour > SCHEDULE_START_HOUR && (
+                            <div
+                              className="absolute left-0 right-0 top-0 z-[1] bg-slate-200/45 dark:bg-zinc-900/65 border-b border-dashed border-slate-300 dark:border-zinc-700 pointer-events-none flex items-end justify-center pb-1.5"
+                              style={{ height: `${getTimelinePercent(staffDayShift.openHour)}%` }}
+                              title={`Fora do expediente de ${resource.name} (entra às ${staffDayShift.openLabel})`}
+                            >
+                              <span className="text-[9px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-500">
+                                Entra {staffDayShift.openLabel}
+                              </span>
+                            </div>
+                          )}
+                          {staffDayShift.hasCustomSchedule && !staffDayShift.isDayOff && staffDayShift.closeHour !== null && staffDayShift.closeHour < SCHEDULE_END_HOUR && (
+                            <div
+                              className="absolute left-0 right-0 bottom-0 z-[1] bg-slate-200/45 dark:bg-zinc-900/65 border-t border-dashed border-slate-300 dark:border-zinc-700 pointer-events-none flex items-start justify-center pt-1.5"
+                              style={{ top: `${getTimelinePercent(staffDayShift.closeHour)}%` }}
+                              title={`Fora do expediente de ${resource.name} (encerra às ${staffDayShift.closeLabel})`}
+                            >
+                              <span className="text-[9px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-500">
+                                Encerra {staffDayShift.closeLabel}
+                              </span>
+                            </div>
+                          )}
+                          {staffDayShift.hasCustomSchedule && !staffDayShift.isDayOff && staffDayShift.breakStartHour !== null && staffDayShift.breakEndHour !== null && staffDayShift.breakEndHour > staffDayShift.breakStartHour && (
+                            <div
+                              className="absolute left-0 right-0 z-[1] bg-amber-500/10 border-y border-dashed border-amber-500/30 pointer-events-none flex items-center justify-center"
+                              style={{
+                                top: `${getTimelinePercent(staffDayShift.breakStartHour)}%`,
+                                height: `${getTimelinePercent(staffDayShift.breakEndHour) - getTimelinePercent(staffDayShift.breakStartHour)}%`,
+                              }}
+                              title={`Intervalo de ${resource.name} (${staffDayShift.breakStartLabel} às ${staffDayShift.breakEndLabel})`}
+                            >
+                              <span className="text-[9px] font-semibold uppercase tracking-wider text-amber-600 dark:text-amber-400">
+                                Intervalo
+                              </span>
+                            </div>
+                          )}
                           {!showOnlyBlocks && appointments
                             .filter(apt => apt.staffId === resource.id)
                             .map((apt, idx) => {
@@ -3792,7 +3878,8 @@ Podemos confirmar? 😄`;
                             );
                           })}
                         </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   </div>
                 )}

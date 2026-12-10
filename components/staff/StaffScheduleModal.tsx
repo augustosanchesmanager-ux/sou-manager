@@ -41,7 +41,12 @@ export const StaffScheduleModal: React.FC<StaffScheduleModalProps> = ({
     useEffect(() => {
         if (!isOpen) return;
 
-        if (workingHours && typeof workingHours === 'object' && Object.keys(workingHours).length > 0) {
+        const hasDayKeys =
+            workingHours &&
+            typeof workingHours === 'object' &&
+            DAYS_OF_WEEK.some((day) => Object.prototype.hasOwnProperty.call(workingHours, day.key));
+
+        if (hasDayKeys) {
             setIsCustom(true);
             const init: Record<string, DayWorkingHours | null> = {};
             for (const day of DAYS_OF_WEEK) {
