@@ -16,7 +16,7 @@
 | **P2 (Comercial)** | `P8UI-003` | Fase 8 UI ([PROJECT_STATUS.md](../../PROJECT_STATUS.md)) | **Telas de UI da Fase 8 — Bloco 3:** Enterprise (trilho forense `enterprise_audit_logs` e exportações LGPD) | `DONE` | Mergeado no `PR #494` (`d5a9a71`) e promovido em PROD (`Run #48500024469`, 4/4 `SUCCESS`, `barber.soumanager.com/#/ecosystem?tab=enterprise`) |
 | **P3 (Sob Demanda)** | `FIS-001` | Reversa SDD (`GAP-09` / `Q-10`) | **Evolução Fiscal (NFS-e) & Documentação de Integrações:** transição de piloto/homologação para produção sob demanda comercial | `TODO` | Ativar quando houver demanda fiscal/parceiros |
 | **P3 (Sob Demanda)** | `GTM-010` | Reversa SDD (`Q-07`) | **Checkout Self-Service Stripe:** automatizar upgrade sem intervenção do SuperAdmin | `TODO` | Hoje mantido como upgrade assistido por decisão do PO |
-| **P4 (Baixo Risco)** | `UXQ-011` | Reversa SDD (`GAP-10`) | **Catálogo do Design System:** mapear tabela completa de props de `components/ui/*` e trechos finais de shell | `TODO` | Executar em frente formal de Design System |
+| **P4 (Baixo Risco)** | `UXQ-011` | Reversa SDD (`GAP-10`) | **Catálogo do Design System:** mapear tabela completa de props de `components/ui/*` e trechos finais de shell | `REVIEW` | Catalogado na branch `docs/uxq-011-design-system-catalog` (`_reversa_sdd/shell-frontend-design-system/design-system-componentes-ui/design.md` + `gaps.md`); aguarda autorização PO para commit/PR |
 | **Congelado** | `P8-I18N` | Roadmap (`8.7`–`8.9` / `ADR-042`) | **Multi Idioma, Multi Moeda e Internacionalização** (`8.1` White Label cancelado) | `BLOCKED` | Congelado pelo PO para v2.0 (foco 100% pt-BR) |
 
 ---

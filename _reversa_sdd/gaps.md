@@ -34,5 +34,5 @@
 | ID | Módulo | Escopo Pendente | Status / Impacto |
 |---|---|---|---|
 | **GAP-09** | `M11` (`api-publica-webhooks-ecossistema`) | `services/{integrationService,marketplaceService,enterpriseService}.ts` e miolo de `fiscalService.issueNfse` | **Sob demanda (`Q-10`):** NFS-e em piloto/homologação; detalhar quando houver evolução fiscal/integrações. |
-| **GAP-10** | `M12` (`shell-frontend-design-system`) | Tabela completa de props de `components/ui/*` e trechos finais de `Layout.tsx` / `Sidebar.tsx` / `CommandPalette.tsx` | **Backlog baixo risco:** catalogar quando houver frente formal de Design System. |
+| **GAP-10** | `M12` (`shell-frontend-design-system`) | Tabela completa de props de `components/ui/*` e trechos finais de `Layout.tsx` / `Sidebar.tsx` / `CommandPalette.tsx` | **Resolvido (`UXQ-011`, 2026-12-10):** catalogado integralmente em `_reversa_sdd/shell-frontend-design-system/design-system-componentes-ui/design.md`. |
 | **GAP-11** | `M11` (`api-publica-webhooks-ecossistema`) | Rate limiting por API Key no `api-gateway` e filtro anti-SSRF em `webhook-dispatcher` | **Corrigido no PR #478** (cotas Free Tier + anti-SSRF no cadastro e dispatcher; migration/deploy pendentes em PROD). |
