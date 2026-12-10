@@ -6,9 +6,13 @@ import {
   getDecimalTimeLabel,
   getOriginLabel,
   getShortNotes,
+  getStaffDaySchedule,
   getTimelinePercent,
+  hasCustomWorkingHours,
   isHiddenFromScheduleMissingError,
+  mergeStaffSchedulePreservingProfile,
   SCHEDULE_START_HOUR,
+  validateAppointmentAgainstWorkingHours,
 } from './scheduleHelpers';
 
 describe('pages/schedule/scheduleHelpers (UXQ-007 #397)', () => {
@@ -73,6 +77,90 @@ describe('pages/schedule/scheduleHelpers (UXQ-007 #397)', () => {
       availableSlots: 0,
       effectiveCapacity: 0,
       occupancy: 0,
+    });
+  });
+
+  it('should_ignore_profile_key_when_detecting_custom_working_hours_and_preserve_profile_on_merge', () => {
+    const profileOnly = { _profile: { cpf: '12345678900', show_in_calendar: true } };
+    expect(hasCustomWorkingHours(profileOnly)).toBe(false);
+    expect(
+      hasCustomWorkingHours({
+        ...profileOnly,
+        thursday: { open: '10:00', close: '19:00', break_start: '13:00', break_end: '14:00' },
+      }),
+    ).toBe(true);
+
+    const merged = mergeStaffSchedulePreservingProfile(profileOnly, {
+      thursday: { open: '10:00', close: '19:00', break_start: null, break_end: null },
+    });
+    expect(merged?._profile?.cpf).toBe('12345678900');
+    expect(merged?.thursday?.open).toBe('10:00');
+
+    const reset = mergeStaffSchedulePreservingProfile(merged, null);
+    expect(reset?._profile?.cpf).toBe('12345678900');
+    expect(hasCustomWorkingHours(reset)).toBe(false);
+  });
+
+  it('should_block_appointments_outside_individual_working_hours_break_or_day_off', () => {
+    // 2026-12-10 is Thursday
+    const heronHours = {
+      thursday: { open: '10:00', close: '19:00', break_start: '13:00', break_end: '14:00' },
+      sunday: null,
+    };
+
+    const beforeShift = validateAppointmentAgainstWorkingHours({
+      staffName: 'Heron',
+      workingHours: heronHours,
+      dateKey: '2026-12-10',
+      startHour: 8,
+      durationHours: 1,
+    });
+    expect(beforeShift.allowed).toBe(false);
+    expect(beforeShift.reason).toContain('10:00');
+
+    const duringBreak = validateAppointmentAgainstWorkingHours({
+      staffName: 'Heron',
+      workingHours: heronHours,
+      dateKey: '2026-12-10',
+      startHour: 13,
+      durationHours: 0.5,
+    });
+    expect(duringBreak.allowed).toBe(false);
+    expect(duringBreak.reason).toContain('intervalo');
+
+    const insideShift = validateAppointmentAgainstWorkingHours({
+      staffName: 'Heron',
+      workingHours: heronHours,
+      dateKey: '2026-12-10',
+      startHour: 10,
+      durationHours: 1,
+    });
+    expect(insideShift.allowed).toBe(true);
+
+    // 2026-12-13 is Sunday (day off)
+    const dayOff = validateAppointmentAgainstWorkingHours({
+      staffName: 'Heron',
+      workingHours: heronHours,
+      dateKey: '2026-12-13',
+      startHour: 11,
+      durationHours: 1,
+    });
+    expect(dayOff.allowed).toBe(false);
+    expect(dayOff.reason).toContain('folga');
+
+    // Individual shift capacity: 10:00-19:00 minus 1h break = 8 slots
+    expect(getStaffDaySchedule(heronHours, '2026-12-10').openHour).toBe(10);
+    expect(
+      calculateBarberOccupancyStats({
+        bookedCount: 2,
+        workingHours: heronHours,
+        dateKey: '2026-12-10',
+      }),
+    ).toEqual({
+      count: 2,
+      availableSlots: 6,
+      effectiveCapacity: 8,
+      occupancy: 25,
     });
   });
 });

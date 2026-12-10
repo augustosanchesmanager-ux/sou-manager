@@ -13,6 +13,7 @@ import { useBarberPayoutConfig } from '../src/hooks/usePayoutService';
 import type { PayoutFrequency } from '../domain/payout/types';
 import { PayoutCycleConfigFields } from '../components/payroll/PayoutCycleConfigModal';
 import { StaffScheduleModal } from '../components/staff/StaffScheduleModal';
+import { mergeStaffSchedulePreservingProfile } from './schedule/scheduleHelpers';
 import type { StaffWorkingHours, StaffProfileDetails, PixKeyType } from '../domain/staff/types';
 import { cardFeeRepository } from '../domain/paymentTerminal/cardFeeRepository';
 import type { CardFeePolicy } from '../domain/paymentTerminal/cardFeeSplitEngine';
@@ -181,7 +182,11 @@ const Team: React.FC = () => {
     const handleSaveStaffSchedule = async (workingHours: StaffWorkingHours) => {
         if (!scheduleModalMember || !tenantId) return;
         try {
-            await staffRepository.update(scheduleModalMember.id, { working_hours: workingHours }, tenantId);
+            const mergedWorkingHours = mergeStaffSchedulePreservingProfile(
+                scheduleModalMember.working_hours,
+                workingHours,
+            );
+            await staffRepository.update(scheduleModalMember.id, { working_hours: mergedWorkingHours }, tenantId);
             setToast({ message: 'Horários de atendimento atualizados com sucesso!', type: 'success' });
             fetchTeam();
         } catch (err) {
