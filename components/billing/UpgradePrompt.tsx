@@ -18,6 +18,10 @@ import Logo from '../Logo';
 import type { FeatureKey } from '../../domain/billing/featureKey';
 import { useTenantOptional } from '../../src/context/TenantContext';
 import { openAssistedUpgradeChannel } from '../../src/lib/billing/assistedUpgrade';
+import {
+  isStripeSelfServiceEnabled,
+  stripeCheckoutService,
+} from '../../services/stripeCheckoutService';
 
 interface FeatureMeta {
   title: string;
@@ -53,6 +57,27 @@ const UpgradePrompt: React.FC<{ feature: FeatureKey }> = ({ feature }) => {
   const tenantContext = useTenantOptional();
   const currentTenant = tenantContext?.tenant ?? null;
   const meta = FEATURE_META[feature];
+  const selfServiceEnabled = isStripeSelfServiceEnabled();
+
+  const handleUpgradeClick = async () => {
+    if (selfServiceEnabled) {
+      const targetPlan = currentTenant?.plan === 'pro' ? 'premium' : 'pro';
+      const result = await stripeCheckoutService.createCheckoutSession({
+        planCode: targetPlan,
+        billingCycle: 'monthly',
+      });
+      if (result.ok && result.url) {
+        window.location.assign(result.url);
+        return;
+      }
+    }
+
+    openAssistedUpgradeChannel({
+      tenantName: currentTenant?.name,
+      currentPlan: currentTenant?.plan,
+      contextReason: `Desbloquear módulo ${meta.title}`,
+    });
+  };
 
   return (
     <div className="min-h-screen bg-[#080808] flex items-center justify-center p-6">
@@ -95,16 +120,10 @@ const UpgradePrompt: React.FC<{ feature: FeatureKey }> = ({ feature }) => {
         <div className="flex flex-col gap-3">
           <button
             type="button"
-            onClick={() =>
-              openAssistedUpgradeChannel({
-                tenantName: currentTenant?.name,
-                currentPlan: currentTenant?.plan,
-                contextReason: `Desbloquear módulo ${meta.title}`,
-              })
-            }
+            onClick={handleUpgradeClick}
             className="w-full py-3.5 rounded-xl bg-amber-500 text-black font-black text-sm hover:bg-amber-400 transition-all shadow-lg shadow-amber-500/20"
           >
-            Solicitar Upgrade Assistido
+            {selfServiceEnabled ? 'Fazer Upgrade Agora' : 'Solicitar Upgrade Assistido'}
           </button>
           <button
             type="button"

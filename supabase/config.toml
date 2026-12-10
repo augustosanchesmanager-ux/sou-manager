@@ -105,6 +105,15 @@ verify_jwt = false
 # Validacao de Bearer (EDGE_JWT_SECRET / SUPABASE_SERVICE_ROLE_KEY) executada internamente.
 verify_jwt = false
 
+[functions.stripe-checkout]
+# GTM-010 (ADR-061): Criacao de sessao Stripe Checkout / Billing Portal (feature-flagged).
+# Exige JWT autenticado + validacao interna de tenant_id e role (owner/manager/super_admin).
+verify_jwt = true
+
+[functions.stripe-webhook]
+# GTM-010 (ADR-061): Receptor de webhooks Stripe autenticado via assinatura HMAC `stripe-signature`.
+verify_jwt = false
+
 # Habilita o servidor local de Edge Functions
 # local = true
 
