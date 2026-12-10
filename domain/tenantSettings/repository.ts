@@ -219,7 +219,7 @@ class TenantSettingsRepositoryImpl extends SupabaseRepository {
       const result = await this.from()
         .select('*')
         .eq('tenant_id', tenantId)
-        .single();
+        .maybeSingle();
       const data = this.extractData(result, 'Erro ao buscar configurações do tenant');
       return data ? toTenantSettings(data as Record<string, unknown>) : null;
     } catch (err) {
@@ -598,3 +598,4 @@ export interface TenantSettingsRepository {
 }
 
 export const tenantSettingsRepository: TenantSettingsRepository = new TenantSettingsRepositoryImpl();
+export { TenantSettingsRepositoryImpl };
