@@ -21,6 +21,10 @@ import {
   normalizeTenantPlanSlug,
   openAssistedUpgradeChannel,
 } from '../src/lib/billing/assistedUpgrade';
+import {
+  isStripeSelfServiceEnabled,
+  stripeCheckoutService,
+} from '../services/stripeCheckoutService';
 
 const Layout: React.FC = () => {
   const location = useLocation();
@@ -103,8 +107,21 @@ const Layout: React.FC = () => {
     navigate('/login');
   };
 
-  const handleRequestAssistedUpgrade = (targetPlan: string) => {
+  const handleRequestAssistedUpgrade = async (targetPlan: string) => {
     if (targetPlan === currentPlanSlug) return;
+
+    if (isStripeSelfServiceEnabled() && (targetPlan === 'pro' || targetPlan === 'premium')) {
+      const result = await stripeCheckoutService.createCheckoutSession({
+        planCode: targetPlan,
+        billingCycle,
+        customerEmail: userEmail || null,
+      });
+      if (result.ok && result.url) {
+        window.location.assign(result.url);
+        return;
+      }
+    }
+
     openAssistedUpgradeChannel({
       tenantName: currentTenant?.name,
       currentPlan: currentPlanSlug,
