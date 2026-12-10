@@ -466,15 +466,20 @@ const PublicBookingPage: React.FC = () => {
         // Close Phase 3 modal
         setIsDateTimeModalOpen(false);
 
-        // Build structured confirmation message
-        const dateStr = result.start_time.split('T')[0];
+        // Build structured confirmation message (resolve date in tenant timezone to prevent +1 day after 21h BRT)
+        const startDate = new Date(result.start_time);
+        const timezone = tenantProfile.booking_rules?.timezone || 'America/Sao_Paulo';
+        const dateStr = new Intl.DateTimeFormat('en-CA', {
+          timeZone: timezone,
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit',
+        }).format(startDate);
         const dateDisplay = formatDateForDisplay(dateStr);
         const formattedDate = dateDisplay.dayLabel
           ? `${dateDisplay.dayLabel} (${dateDisplay.weekday}, ${dateDisplay.day})`
           : `${dateDisplay.weekday}, ${dateDisplay.day}`;
 
-        const startDate = new Date(result.start_time);
-        const timezone = tenantProfile.booking_rules?.timezone || 'America/Sao_Paulo';
         const timeStr = startDate.toLocaleTimeString('pt-BR', {
           hour: '2-digit',
           minute: '2-digit',
@@ -648,10 +653,15 @@ const PublicBookingPage: React.FC = () => {
             onNewBooking={startNewBooking}
             onCancelBooking={() => {
               if (bookingResult.public_token) {
-                const dateStr = bookingResult.start_time.split('T')[0];
-                const dateDisplay = formatDateForDisplay(dateStr);
                 const startDate = new Date(bookingResult.start_time);
                 const timezone = tenantProfile.booking_rules?.timezone || 'America/Sao_Paulo';
+                const dateStr = new Intl.DateTimeFormat('en-CA', {
+                  timeZone: timezone,
+                  year: 'numeric',
+                  month: '2-digit',
+                  day: '2-digit',
+                }).format(startDate);
+                const dateDisplay = formatDateForDisplay(dateStr);
                 const timeStr = startDate.toLocaleTimeString('pt-BR', {
                   hour: '2-digit',
                   minute: '2-digit',

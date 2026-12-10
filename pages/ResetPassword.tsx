@@ -10,29 +10,44 @@ const ResetPassword: React.FC = () => {
     const [loading, setLoading] = useState(false);
     const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
     const [isReady, setIsReady] = useState(false);
+    const [linkExpired, setLinkExpired] = useState(false);
 
     useEffect(() => {
+        let resolved = false;
+        const markReady = () => {
+            resolved = true;
+            setLinkExpired(false);
+            setIsReady(true);
+        };
+
         // Supabase puts the token in the URL fragment as:
         // https://app.vercel.app/reset-password#access_token=...&type=recovery
         // The supabase client reads this automatically when you call getSession or onAuthStateChange.
         const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
             if (event === 'PASSWORD_RECOVERY') {
-                // Session is set, user can now update their password
-                setIsReady(true);
+                markReady();
             } else if (event === 'SIGNED_IN' && session) {
-                // Also handle if already signed in via recovery token
-                setIsReady(true);
+                markReady();
             }
         });
 
         // Also check if we already have a session with recovery (e.g. page reload)
         supabase.auth.getSession().then(({ data: { session } }) => {
             if (session) {
-                setIsReady(true);
+                markReady();
             }
         });
 
-        return () => subscription.unsubscribe();
+        const timeoutId = window.setTimeout(() => {
+            if (!resolved) {
+                setLinkExpired(true);
+            }
+        }, 7000);
+
+        return () => {
+            window.clearTimeout(timeoutId);
+            subscription.unsubscribe();
+        };
     }, []);
 
     const handleReset = async (e: React.FormEvent) => {
@@ -41,8 +56,8 @@ const ResetPassword: React.FC = () => {
             setMessage({ type: 'error', text: 'As senhas não coincidem.' });
             return;
         }
-        if (password.length < 6) {
-            setMessage({ type: 'error', text: 'A senha deve ter pelo menos 6 caracteres.' });
+        if (password.length < 8) {
+            setMessage({ type: 'error', text: 'A senha deve ter pelo menos 8 caracteres.' });
             return;
         }
 
@@ -91,9 +106,27 @@ const ResetPassword: React.FC = () => {
                     )}
 
                     {!isReady ? (
-                        <div className="flex justify-center py-8">
-                            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" />
-                        </div>
+                        linkExpired ? (
+                            <div className="space-y-4 py-4 text-center">
+                                <p className="text-sm text-red-400 font-semibold">
+                                    Link de recuperação inválido ou expirado.
+                                </p>
+                                <p className="text-xs text-slate-400">
+                                    Solicite um novo e-mail de redefinição na tela de login.
+                                </p>
+                                <button
+                                    type="button"
+                                    onClick={() => navigate('/login', { replace: true })}
+                                    className="w-full py-3 rounded-xl bg-primary text-night font-bold text-sm hover:opacity-90 transition-all"
+                                >
+                                    Voltar para o Login
+                                </button>
+                            </div>
+                        ) : (
+                            <div className="flex justify-center py-8">
+                                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" />
+                            </div>
+                        )
                     ) : (
                         <form onSubmit={handleReset} className="space-y-5">
                             <div className="space-y-1.5">
@@ -103,7 +136,7 @@ const ResetPassword: React.FC = () => {
                                     <input
                                         type="password"
                                         required
-                                        minLength={6}
+                                        minLength={8}
                                         placeholder="••••••••"
                                         value={password}
                                         onChange={(e) => setPassword(e.target.value)}

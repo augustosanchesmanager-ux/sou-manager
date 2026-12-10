@@ -58,12 +58,12 @@ const Support: React.FC = () => {
     }, [messages]);
 
     const fetchTickets = async () => {
-        if (!user) return;
+        if (!user || !tenantId) return;
         setIsLoading(true);
         try {
             const data = await supportRepository.listTickets({
                 userId: accessRole === 'barber' ? user.id : undefined,
-                tenantId: tenantId ?? undefined,
+                tenantId,
             });
             setTickets(data);
         } catch {
@@ -83,12 +83,15 @@ const Support: React.FC = () => {
     };
 
     useEffect(() => {
+        if (!user || !tenantId) return;
         fetchTickets();
 
-        // Add Realtime for tickets status updates
+        // Add Realtime for tickets status updates (explicitly scoped by tenant or barber)
         const channelOptions: any = { event: 'UPDATE', schema: 'public', table: 'support_tickets' };
         if (accessRole === 'barber' && user?.id) {
             channelOptions.filter = `user_id=eq.${user.id}`;
+        } else {
+            channelOptions.filter = `tenant_id=eq.${tenantId}`;
         }
         const channel = supabase.channel('support_updates')
             .on('postgres_changes', channelOptions, (payload) => {
@@ -102,7 +105,7 @@ const Support: React.FC = () => {
         return () => {
             supabase.removeChannel(channel);
         };
-    }, [user, accessRole]);
+    }, [user, accessRole, tenantId]);
 
     // Realtime for messages
     useEffect(() => {
