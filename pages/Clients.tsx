@@ -6,6 +6,7 @@ import Toast from '../components/Toast';
 import Modal from '../components/ui/Modal';
 import DatePickerInput from '../components/ui/DatePickerInput';
 import { getTodayDateKey } from '../src/utils/dateTimezone';
+import { formatDateOnlyPtBr } from '../shared/dates/timezone';
 import { LoadingBlock } from '../components/ui/Loading';
 import ClientProfile360Drawer, {
     type UpcomingAppointmentSummary,
@@ -482,7 +483,7 @@ const Clients: React.FC = () => {
 
     const formatDate = (d: string) => {
         if (!d) return '-';
-        return new Date(d).toLocaleDateString('pt-BR');
+        return formatDateOnlyPtBr(d);
     };
 
     const [exportingExcel, setExportingExcel] = useState(false);

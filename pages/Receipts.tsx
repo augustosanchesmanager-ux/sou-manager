@@ -6,6 +6,7 @@ import { AuditAdjustmentButton } from '../components/audit';
 import { useAuth } from '../context/AuthContext';
 import { transactionRepository } from '../domain/transaction/repository';
 import { financialReversalRepository } from '../domain/financial/reversal-repository';
+import { businessDateInTimeZone, formatDateOnlyPtBr } from '../shared/dates/timezone';
 
 type ReversalStatus = 'none' | 'partial' | 'full';
 
@@ -234,21 +235,29 @@ const Receipts: React.FC = () => {
     }, [fetchReceipts]);
 
     // Filter Logic
+    const toReceiptDateKey = (value: string): string => {
+        const trimmed = String(value || '').trim();
+        if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+        const parsed = new Date(trimmed);
+        return Number.isNaN(parsed.getTime()) ? '' : businessDateInTimeZone(parsed);
+    };
+
     const filteredReceipts = receipts.filter(receipt => {
         const matchType = filterType === 'Todos' ||
             (filterType === 'Salário' && receipt.type === 'Salário') ||
-            (filterType === 'Receita' && receipt.type === 'Venda de Balcão') ||
-            (filterType === 'Despesa' && receipt.type !== 'Salário' && receipt.type !== 'Venda de Balcão');
+            (filterType === 'Receita' && receipt.transactionType === 'income') ||
+            (filterType === 'Despesa' && receipt.transactionType === 'expense' && receipt.type !== 'Salário');
         const matchStatus = filterStatus === 'Todos' || receipt.status === filterStatus;
         const matchName = receipt.name.toLowerCase().includes(searchName.toLowerCase()) ||
             receipt.number.toLowerCase().includes(searchName.toLowerCase());
 
+        const receiptDateKey = toReceiptDateKey(receipt.date);
         let matchPeriod = true;
-        if (filterPeriodStart) {
-            matchPeriod = matchPeriod && new Date(receipt.date) >= new Date(filterPeriodStart);
+        if (filterPeriodStart && receiptDateKey) {
+            matchPeriod = matchPeriod && receiptDateKey >= filterPeriodStart;
         }
-        if (filterPeriodEnd) {
-            matchPeriod = matchPeriod && new Date(receipt.date) <= new Date(filterPeriodEnd);
+        if (filterPeriodEnd && receiptDateKey) {
+            matchPeriod = matchPeriod && receiptDateKey <= filterPeriodEnd;
         }
 
         return matchType && matchStatus && matchName && matchPeriod;
@@ -517,7 +526,7 @@ const Receipts: React.FC = () => {
                                         </div>
                                     </td>
                                     <td className="px-6 py-4 text-sm text-slate-500 whitespace-nowrap">
-                                        {new Date(receipt.date).toLocaleDateString('pt-BR')}
+                                        {formatDateOnlyPtBr(receipt.date)}
                                     </td>
                                     <td className="px-6 py-4 whitespace-nowrap">
                                         <span className={`px-2.5 py-1 rounded-md text-xs font-bold border ${receipt.type === 'Salário' ? 'bg-teal-50 text-teal-700 border-teal-100 dark:bg-teal-500/10 dark:text-teal-300 dark:border-teal-500/20' :
@@ -691,7 +700,7 @@ const Receipts: React.FC = () => {
                         {/* Corpo */}
                         <div className="space-y-6 text-[15px] leading-relaxed text-slate-700 bg-white">
                             <p className="text-lg">
-                                Recebi(emos) de <span className="font-bold text-slate-900 text-lg uppercase px-1">{shopName}</span>, a quantia de <span className="font-bold text-slate-900 text-lg underline decoration-slate-200 underline-offset-4 px-1">R$ {selectedReceipt?.amount.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span> (valor por extenso).
+                                Recebi(emos) de <span className="font-bold text-slate-900 text-lg uppercase px-1">{shopName}</span>, a quantia de <span className="font-bold text-slate-900 text-lg underline decoration-slate-200 underline-offset-4 px-1">R$ {selectedReceipt?.amount.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>.
                             </p>
 
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 pt-6 border-t border-slate-100">
@@ -739,7 +748,6 @@ const Receipts: React.FC = () => {
                                 <div className="absolute bottom-12 left-1/2 -translate-x-1/2 flex flex-col items-center">
                                     <div className="border border-teal-500 text-teal-700 bg-teal-50 text-[8px] font-bold px-2 py-0.5 rounded-sm mt-2 uppercase tracking-widest shadow-sm -rotate-2">
                                         ✔ Autenticado: {shopName}
-                                        <br /> IP: 192.168.1.1
                                     </div>
                                 </div>
                                 <div className="border-t border-slate-300 mb-3 relative z-10"></div>

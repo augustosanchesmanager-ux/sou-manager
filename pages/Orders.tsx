@@ -369,8 +369,6 @@ const Orders: React.FC = () => {
                                     <p className="text-sm font-bold uppercase tracking-widest text-slate-500">Gestão Profissional de Barbearia</p>
                                     <div className="mt-4 text-xs font-medium space-y-0.5">
                                         <p>CONTROLE DE REPOSIÇÃO DE ESTOQUE</p>
-                                        <p>CNPJ: 12.345.678/0001-90</p>
-                                        <p>Rua Exemplo, 123 - Centro</p>
                                     </div>
                                 </div>
                                 <div className="text-right">
@@ -378,7 +376,7 @@ const Orders: React.FC = () => {
                                         <p className="text-[10px] font-bold uppercase">Pedido de Compra</p>
                                         <p className="text-2xl font-black">#{selectedOrder.id.slice(0, 8).toUpperCase()}</p>
                                     </div>
-                                    <p className="text-xs font-bold text-slate-500">DATA: {new Date(selectedOrder.created_at).toLocaleDateString()}</p>
+                                    <p className="text-xs font-bold text-slate-500">DATA: {new Date(selectedOrder.created_at).toLocaleDateString('pt-BR')}</p>
                                 </div>
                             </div>
 

@@ -101,7 +101,7 @@ const getErrorMessage = (err: unknown, fallback: string): string => {
 export function useProductsController(): UseProductsControllerReturn {
     const { tenantId: authTenantId } = useAuth();
     const tenantCtx = useTenantOptional();
-    const activeTenantId = authTenantId || tenantCtx?.tenant?.id || 'demo-tenant';
+    const activeTenantId = authTenantId || tenantCtx?.tenant?.id || '';
 
     const [searchParams, setSearchParams] = useSearchParams();
     const initialTab = (searchParams.get('tab') as StockTab) || 'sale';
@@ -166,6 +166,12 @@ export function useProductsController(): UseProductsControllerReturn {
 
     // Carregamento de dados
     const loadData = useCallback(async () => {
+        if (!activeTenantId) {
+            setProducts([]);
+            setStaffList([]);
+            setLoading(false);
+            return;
+        }
         setLoading(true);
         try {
             const [prods, staff] = await Promise.all([
@@ -230,28 +236,36 @@ export function useProductsController(): UseProductsControllerReturn {
         if (stockStatusFilter === 'out') {
             list = list.filter(p => p.stock_quantity <= 0);
         } else if (stockStatusFilter === 'low') {
-            list = list.filter(p => p.stock_quantity > 0 && isStockLow(p));
+            list = list.filter(p => isStockLow(p));
         }
 
         return list;
     }, [products, activeTab, searchTerm, categoryFilter, stockStatusFilter]);
 
+    const physicalActiveProducts = useMemo(
+        () => products.filter(p => p.active !== false && !p.is_combo),
+        [products],
+    );
+
     const potentialSaleValue = useMemo(() => {
-        return products.reduce((sum, p) => {
+        return physicalActiveProducts.reduce((sum, p) => {
             if (p.purpose === 'internal_use') return sum;
             return sum + Math.max(0, p.stock_quantity) * Number(p.sale_price || 0);
         }, 0);
-    }, [products]);
+    }, [physicalActiveProducts]);
 
-    // Métricas Resumo
+    // Métricas Resumo (somente produtos físicos ativos, sem dupla contagem de combos)
     const metrics: ProductsMetrics = useMemo(() => {
-        const totalItems = products.length;
-        const totalStockValue = products.reduce((acc, p) => acc + (p.stock_quantity * p.cost_price), 0);
-        const internalUseCount = products.filter(p => p.purpose === 'internal_use' || p.purpose === 'both').length;
-        const lowStockCount = products.filter(p => isStockLow(p)).length;
+        const totalItems = physicalActiveProducts.length;
+        const totalStockValue = physicalActiveProducts.reduce(
+            (acc, p) => acc + Math.max(0, p.stock_quantity) * Number(p.cost_price || 0),
+            0,
+        );
+        const internalUseCount = physicalActiveProducts.filter(p => p.purpose === 'internal_use' || p.purpose === 'both').length;
+        const lowStockCount = physicalActiveProducts.filter(p => isStockLow(p)).length;
 
         return { totalItems, totalStockValue, internalUseCount, lowStockCount };
-    }, [products]);
+    }, [physicalActiveProducts]);
 
     // Handlers do Modal de Produto
     const handleOpenNewProduct = () => {
@@ -448,9 +462,9 @@ export function useProductsController(): UseProductsControllerReturn {
         }
     };
 
-    // Handlers de Conferência / Auditoria com PIN
+    // Handlers de Conferência / Auditoria com PIN (apenas itens físicos ativos, sem combos virtuais)
     const auditItems: InventoryAuditItem[] = useMemo(() => {
-        return products.map(prod => {
+        return physicalActiveProducts.map(prod => {
             const counted = auditCounts[prod.id] !== undefined ? auditCounts[prod.id] : prod.stock_quantity;
             const { difference, divergenceValue } = calculateInventoryDiscrepancy(
                 prod.stock_quantity,
@@ -469,7 +483,7 @@ export function useProductsController(): UseProductsControllerReturn {
                 divergence_value: divergenceValue,
             };
         });
-    }, [products, auditCounts]);
+    }, [physicalActiveProducts, auditCounts]);
 
     const auditDiscrepancies = useMemo(() => {
         return auditItems.filter(item => item.difference !== 0);
@@ -499,8 +513,8 @@ export function useProductsController(): UseProductsControllerReturn {
 
     const handleConfirmAuditWithPin = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!managerPin || managerPin.length < 4) {
-            setPinError('Informe o PIN do Gestor (mínimo 4 dígitos)');
+        if (!/^\d{6}$/.test(managerPin.trim())) {
+            setPinError('Informe o PIN do Gestor com 6 dígitos numéricos');
             return;
         }
 
