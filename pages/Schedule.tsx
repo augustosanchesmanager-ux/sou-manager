@@ -136,6 +136,7 @@ import {
   SCHEDULE_START_HOUR,
   SCHEDULE_END_HOUR,
   SCHEDULE_SLOT_DURATION,
+  SCHEDULE_GRID_SLOT_MINUTES,
   SCHEDULE_TOTAL_HOURS,
   buildSelectableTimeSlots,
   isHiddenFromScheduleMissingError,
@@ -380,12 +381,10 @@ const Schedule: React.FC = () => {
     }
   }, [showCancelModal]);
 
-  const dynamicTimeSlots = React.useMemo(() => {
-    return Array.from(
-      { length: (SCHEDULE_TOTAL_HOURS / SCHEDULE_SLOT_DURATION) },
-      (_, i) => SCHEDULE_START_HOUR + i * SCHEDULE_SLOT_DURATION,
-    );
-  }, []);
+  const dynamicTimeSlots = React.useMemo(
+    () => buildSelectableTimeSlots(SCHEDULE_START_HOUR, SCHEDULE_END_HOUR, SCHEDULE_GRID_SLOT_MINUTES),
+    [],
+  );
 
   const selectableTimeSlots = React.useMemo(() => buildSelectableTimeSlots(), []);
 
@@ -3391,13 +3390,27 @@ Podemos confirmar? 😄`;
                     <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" />
                   </div>
                 ) : (
-                  <div className="flex min-h-[2600px]" style={{ minWidth: (viewMode as 'day' | 'week') === 'week' ? weekGridMinWidth : dayGridMinWidth }}>
+                  <div className="flex min-h-[3468px]" style={{ minWidth: (viewMode as 'day' | 'week') === 'week' ? weekGridMinWidth : dayGridMinWidth }}>
                     <div className="sticky left-0 z-30 w-20 shrink-0 border-r border-slate-200 dark:border-border-dark bg-slate-50 dark:bg-white/5 flex flex-col">
-                      {dynamicTimeSlots.map(hour => (
-                        <div key={hour} className="flex-1 border-b border-slate-200 dark:border-border-dark text-xs font-bold text-slate-400 flex items-start justify-center pt-2 tabular-nums tracking-[-0.02em]">
-                          {getDecimalTimeLabel(hour)}
-                        </div>
-                      ))}
+                      {dynamicTimeSlots.map(hour => {
+                        const slotMinutes = decimalHoursToMinutes(hour);
+                        const isFullHour = slotMinutes % 60 === 0;
+                        const isHalfHour = slotMinutes % 60 === 30;
+                        return (
+                          <div
+                            key={slotMinutes}
+                            className={`flex-1 flex items-start justify-center pt-1.5 tabular-nums tracking-[-0.02em] ${
+                              isFullHour
+                                ? 'border-b border-slate-200 dark:border-border-dark text-xs font-bold text-slate-600 dark:text-slate-300'
+                                : isHalfHour
+                                  ? 'border-b border-slate-200/80 dark:border-border-dark/70 text-[11px] font-semibold text-slate-500 dark:text-slate-400'
+                                  : 'border-b border-slate-100 dark:border-border-dark/40 text-[10px] font-medium text-slate-400 dark:text-slate-500'
+                            }`}
+                          >
+                            {getDecimalTimeLabel(hour)}
+                          </div>
+                        );
+                      })}
                     </div>
                     <div className="flex-1 flex">
                       {weekDays.map((day, di) => {
@@ -3441,7 +3454,20 @@ Podemos confirmar? 😄`;
                                 );
                               })}
                             <div className="absolute inset-0 flex flex-col z-0">
-                              {dynamicTimeSlots.map(h => <div key={h} className="flex-1 border-b border-slate-100 dark:border-border-dark/50" />)}
+                              {dynamicTimeSlots.map(h => {
+                                const slotMinutes = decimalHoursToMinutes(h);
+                                const isFullHour = slotMinutes % 60 === 0;
+                                return (
+                                  <div
+                                    key={slotMinutes}
+                                    className={`flex-1 border-b ${
+                                      isFullHour
+                                        ? 'border-slate-200/90 dark:border-border-dark/70'
+                                        : 'border-slate-100/80 dark:border-border-dark/35'
+                                    }`}
+                                  />
+                                );
+                              })}
                             </div>
                             {!showOnlyBlocks && dayApts.map((apt, idx) => {
                               const startOffset = getTimelinePercent(apt.start);
@@ -3668,20 +3694,45 @@ Podemos confirmar? 😄`;
                     <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
                   </div>
                 ) : (
-                  <div className="flex min-h-[2600px]" style={{ minWidth: (viewMode as 'day' | 'week') === 'week' ? weekGridMinWidth : dayGridMinWidth }}>
+                  <div className="flex min-h-[3468px]" style={{ minWidth: (viewMode as 'day' | 'week') === 'week' ? weekGridMinWidth : dayGridMinWidth }}>
                     <div className="sticky left-0 z-30 w-20 shrink-0 border-r border-slate-200 dark:border-border-dark bg-slate-50 dark:bg-white/5 flex flex-col">
-                      {dynamicTimeSlots.map(hour => (
-                        <div key={hour} className="flex-1 border-b border-slate-200 dark:border-border-dark text-xs font-bold text-slate-400 flex items-start justify-center pt-2 relative tabular-nums tracking-[-0.02em]">
-                          {getDecimalTimeLabel(hour)}
-                        </div>
-                      ))}
+                      {dynamicTimeSlots.map(hour => {
+                        const slotMinutes = decimalHoursToMinutes(hour);
+                        const isFullHour = slotMinutes % 60 === 0;
+                        const isHalfHour = slotMinutes % 60 === 30;
+                        return (
+                          <div
+                            key={slotMinutes}
+                            className={`flex-1 flex items-start justify-center pt-1.5 relative tabular-nums tracking-[-0.02em] ${
+                              isFullHour
+                                ? 'border-b border-slate-200 dark:border-border-dark text-xs font-bold text-slate-600 dark:text-slate-300'
+                                : isHalfHour
+                                  ? 'border-b border-slate-200/80 dark:border-border-dark/70 text-[11px] font-semibold text-slate-500 dark:text-slate-400'
+                                  : 'border-b border-slate-100 dark:border-border-dark/40 text-[10px] font-medium text-slate-400 dark:text-slate-500'
+                            }`}
+                          >
+                            {getDecimalTimeLabel(hour)}
+                          </div>
+                        );
+                      })}
                     </div>
 
                     <div className="flex-1 flex relative">
                       <div className="absolute inset-0 flex flex-col z-0">
-                        {dynamicTimeSlots.map(hour => (
-                          <div key={hour} className="flex-1 border-b border-slate-100 dark:border-border-dark/50"></div>
-                        ))}
+                        {dynamicTimeSlots.map(hour => {
+                          const slotMinutes = decimalHoursToMinutes(hour);
+                          const isFullHour = slotMinutes % 60 === 0;
+                          return (
+                            <div
+                              key={slotMinutes}
+                              className={`flex-1 border-b ${
+                                isFullHour
+                                  ? 'border-slate-200/90 dark:border-border-dark/70'
+                                  : 'border-slate-100/80 dark:border-border-dark/35'
+                              }`}
+                            />
+                          );
+                        })}
                       </div>
 
                       {staffList.map(resource => {
