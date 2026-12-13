@@ -35,17 +35,25 @@ const getTenantErrorMessage = (error: unknown, appSlug: AppSlug): string => {
 export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { appSlug } = useApp();
   const { session: authSession } = useAuthSession();
+  const authUser = authSession?.user ?? null;
+  const authUserId = authUser?.id ?? null;
+  const authUserRef = useRef(authUser);
+  authUserRef.current = authUser;
+
   const [tenant, setTenant] = useState<TenantRecord | null>(null);
   const [role, setRole] = useState<TenantRole>('unknown');
   const [memberships, setMemberships] = useState<UserTenantMembership[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const requestCounterRef = useRef(0);
+  const loadedScopeRef = useRef<{ userId: string; appSlug: AppSlug } | null>(null);
 
   const refreshTenant = useCallback(async (): Promise<void> => {
     const thisRequest = ++requestCounterRef.current;
-    if (!authSession?.user) {
+    const currentUser = authUserRef.current;
+    if (!authUserId || !currentUser) {
       if (thisRequest !== requestCounterRef.current) return;
+      loadedScopeRef.current = null;
       setTenant(null);
       setRole('unknown');
       setMemberships([]);
@@ -54,12 +62,18 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       return;
     }
 
-    setLoading(true);
+    const isSameLoadedScope =
+      loadedScopeRef.current?.userId === authUserId &&
+      loadedScopeRef.current?.appSlug === appSlug;
+
+    if (!isSameLoadedScope) {
+      setLoading(true);
+    }
     setError(null);
     if (thisRequest !== requestCounterRef.current) return;
 
     try {
-      const resolved = await resolveTenantForUser(authSession.user, appSlug);
+      const resolved = await resolveTenantForUser(currentUser, appSlug);
       if (thisRequest !== requestCounterRef.current) return;
       let effectiveResolved = resolved;
 
@@ -67,7 +81,7 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         try {
           const { data: syncResult } = await getSharedClient().rpc('sync_expired_trial_for_current_tenant');
           if (syncResult && typeof syncResult === 'object' && (syncResult as { expired?: boolean }).expired) {
-            effectiveResolved = await resolveTenantForUser(authSession.user, appSlug);
+            effectiveResolved = await resolveTenantForUser(currentUser, appSlug);
             if (thisRequest !== requestCounterRef.current) return;
           }
         } catch {
@@ -78,6 +92,7 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setTenant(effectiveResolved.tenant);
       setRole(effectiveResolved.role);
       setMemberships(effectiveResolved.memberships);
+      loadedScopeRef.current = { userId: authUserId, appSlug };
 
       if (!effectiveResolved.tenant && effectiveResolved.role !== 'superadmin') {
         setError(`Nenhum tenant compativel com o app ${appSlug} foi encontrado para o usuario atual.`);
@@ -87,19 +102,21 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       console.warn('[TenantContext] Failed to resolve tenant context', {
         error: err,
         appSlug,
-        userId: authSession?.user?.id,
+        userId: authUserId,
         timestamp: new Date().toISOString(),
       });
-      setTenant(null);
-      setRole('unknown');
-      setMemberships([]);
+      if (!isSameLoadedScope) {
+        setTenant(null);
+        setRole('unknown');
+        setMemberships([]);
+      }
       setError(getTenantErrorMessage(err, appSlug));
     } finally {
       if (thisRequest === requestCounterRef.current) {
         setLoading(false);
       }
     }
-  }, [appSlug, authSession?.user]);
+  }, [appSlug, authUserId]);
 
   useEffect(() => {
     void refreshTenant();

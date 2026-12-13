@@ -68,7 +68,25 @@ export type QuickChip = 'all' | 'today' | 'pending' | 'confirmed' | 'in_progress
 export const SCHEDULE_START_HOUR = 7;
 export const SCHEDULE_END_HOUR = 24;
 export const SCHEDULE_SLOT_DURATION = 0.5;
+export const SCHEDULE_SELECT_SLOT_MINUTES = 5;
 export const SCHEDULE_TOTAL_HOURS = SCHEDULE_END_HOUR - SCHEDULE_START_HOUR;
+
+export const buildSelectableTimeSlots = (
+  startHour = SCHEDULE_START_HOUR,
+  endHour = SCHEDULE_END_HOUR,
+  stepMinutes = SCHEDULE_SELECT_SLOT_MINUTES,
+): number[] => {
+  const safeStep = Math.max(1, Math.round(stepMinutes));
+  const startTotalMinutes = Math.round(startHour * 60);
+  const endTotalMinutes = Math.round(endHour * 60);
+  const slots: number[] = [];
+
+  for (let mins = startTotalMinutes; mins < endTotalMinutes; mins += safeStep) {
+    slots.push(mins / 60);
+  }
+
+  return slots;
+};
 
 export const isMissingColumnError = (error: { code?: string; message?: string } | null | undefined, columnName: string) => (
   error?.code === '42703' && String(error?.message || '').includes(columnName)
@@ -260,8 +278,9 @@ export const isAppointmentOverdue = (appointment: Pick<CalendarAppointment, 'sta
 };
 
 export const getDecimalTimeLabel = (value: number) => {
-  const hours = Math.floor(value);
-  const minutes = Math.round((value % 1) * 60);
+  const totalMinutes = Math.round(value * 60);
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = ((totalMinutes % 60) + 60) % 60;
   return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
 };
 

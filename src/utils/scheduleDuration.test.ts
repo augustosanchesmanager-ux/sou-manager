@@ -1,10 +1,14 @@
 import { describe, it, expect } from 'vitest';
 import {
     DURATION_PRESETS,
+    SCHEDULE_DURATION_PRESETS,
     calculateServicesNominalDuration,
     calculateEndTime,
     getResolvedAppointmentInterval,
     detectAppointmentOverlap,
+    decimalHoursToMinutes,
+    resolveDurationToMinutes,
+    buildLocalDateTimeFromDecimal,
     type ServiceDurationInput,
     type ExistingAppointmentSlot,
 } from './scheduleDuration';
@@ -203,6 +207,77 @@ describe('scheduleDuration utility', () => {
                 existing,
             );
             expect(result.hasOverlap).toBe(false);
+        });
+
+        it('should allow contiguous 40-minute appointments without false conflict from 0.67h rounding', () => {
+            const fortyMinApts: ExistingAppointmentSlot[] = [
+                {
+                    id: 'apt-0900',
+                    staffId: 'staff-1',
+                    dateKey: '2026-12-12',
+                    startDecimal: 9,
+                    durationDecimal: 0.67, // 40 min arredondado no banco NUMERIC(4,2)
+                    status: 'confirmed',
+                },
+                {
+                    id: 'apt-0940',
+                    staffId: 'staff-1',
+                    dateKey: '2026-12-12',
+                    startDecimal: 9 + 40 / 60,
+                    durationDecimal: 0.67,
+                    status: 'confirmed',
+                },
+            ];
+
+            // 10:20 logo após 09:40-10:20 NÃO pode conflitar
+            const contiguousNext = detectAppointmentOverlap(
+                {
+                    staffId: 'staff-1',
+                    dateKey: '2026-12-12',
+                    startDecimal: 10 + 20 / 60,
+                    durationDecimal: 0.67,
+                },
+                fortyMinApts,
+            );
+            expect(contiguousNext.hasOverlap).toBe(false);
+
+            // 09:35 conflita com 09:00-09:40
+            const realOverlap = detectAppointmentOverlap(
+                {
+                    staffId: 'staff-1',
+                    dateKey: '2026-12-12',
+                    startDecimal: 9 + 35 / 60,
+                    durationDecimal: 0.67,
+                },
+                fortyMinApts,
+            );
+            expect(realOverlap.hasOverlap).toBe(true);
+            expect(realOverlap.conflictingAppointments[0].id).toBe('apt-0900');
+        });
+    });
+
+    describe('40-minute precision and duration helpers', () => {
+        it('should_include_40m_in_schedule_duration_presets', () => {
+            expect(SCHEDULE_DURATION_PRESETS.some((p) => p.label === '40m' && p.minutes === 40)).toBe(true);
+        });
+
+        it('should_build_valid_local_dates_for_all_10_20_40_50_minute_slots', () => {
+            for (let hour = 7; hour <= 22; hour += 1) {
+                for (const minute of [0, 5, 10, 20, 30, 40, 50, 55]) {
+                    const built = buildLocalDateTimeFromDecimal('2026-12-12', hour + minute / 60);
+                    expect(Number.isNaN(built.getTime())).toBe(false);
+                    expect(built.getHours()).toBe(hour);
+                    expect(built.getMinutes()).toBe(minute);
+                }
+            }
+        });
+
+        it('should_normalize_minutes_and_decimal_hours_for_walk_in_and_calendar', () => {
+            expect(decimalHoursToMinutes(0.67)).toBe(40);
+            expect(resolveDurationToMinutes(40)).toBe(40);
+            expect(resolveDurationToMinutes(0.67)).toBe(40);
+            expect(resolveDurationToMinutes(0.5)).toBe(30);
+            expect(resolveDurationToMinutes(null, 30)).toBe(30);
         });
     });
 });
