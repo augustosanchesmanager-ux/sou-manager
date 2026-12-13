@@ -68,6 +68,7 @@ export type QuickChip = 'all' | 'today' | 'pending' | 'confirmed' | 'in_progress
 export const SCHEDULE_START_HOUR = 7;
 export const SCHEDULE_END_HOUR = 24;
 export const SCHEDULE_SLOT_DURATION = 0.5;
+export const SCHEDULE_GRID_SLOT_MINUTES = 10;
 export const SCHEDULE_SELECT_SLOT_MINUTES = 5;
 export const SCHEDULE_TOTAL_HOURS = SCHEDULE_END_HOUR - SCHEDULE_START_HOUR;
 

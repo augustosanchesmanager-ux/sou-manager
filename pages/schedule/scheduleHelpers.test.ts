@@ -12,6 +12,7 @@ import {
   hasCustomWorkingHours,
   isHiddenFromScheduleMissingError,
   mergeStaffSchedulePreservingProfile,
+  SCHEDULE_GRID_SLOT_MINUTES,
   SCHEDULE_START_HOUR,
   validateAppointmentAgainstWorkingHours,
 } from './scheduleHelpers';
@@ -175,5 +176,11 @@ describe('pages/schedule/scheduleHelpers (UXQ-007 #397)', () => {
     expect(labels).toContain('10:20');
     expect(labels[labels.length - 1]).toBe('23:55');
     expect(getDecimalTimeLabel(9 + 59.9 / 60)).toBe('10:00');
+
+    const gridSlots = buildSelectableTimeSlots(SCHEDULE_START_HOUR, 24, SCHEDULE_GRID_SLOT_MINUTES);
+    const gridLabels = gridSlots.map((slot) => getDecimalTimeLabel(slot));
+    expect(SCHEDULE_GRID_SLOT_MINUTES).toBe(10);
+    expect(gridLabels.slice(0, 7)).toEqual(['07:00', '07:10', '07:20', '07:30', '07:40', '07:50', '08:00']);
+    expect(gridLabels[gridLabels.length - 1]).toBe('23:50');
   });
 });
