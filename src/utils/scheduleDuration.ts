@@ -22,6 +22,49 @@ export const DURATION_PRESETS: DurationPreset[] = [
     { label: '3h', minutes: 180, decimalHours: 3.0 },
 ];
 
+export const SCHEDULE_DURATION_PRESETS: DurationPreset[] = [
+    { label: '15m', minutes: 15, decimalHours: 0.25 },
+    { label: '30m', minutes: 30, decimalHours: 0.5 },
+    { label: '40m', minutes: 40, decimalHours: Math.round((40 / 60) * 100) / 100 },
+    { label: '45m', minutes: 45, decimalHours: 0.75 },
+    { label: '1h', minutes: 60, decimalHours: 1.0 },
+    { label: '1h15', minutes: 75, decimalHours: 1.25 },
+    { label: '1h30', minutes: 90, decimalHours: 1.5 },
+    { label: '2h', minutes: 120, decimalHours: 2.0 },
+    { label: '2h30', minutes: 150, decimalHours: 2.5 },
+    { label: '3h', minutes: 180, decimalHours: 3.0 },
+];
+
+/**
+ * Converte horas decimais para minutos inteiros arredondados, evitando drift
+ * de ponto flutuante (ex: 40min = 0.67h -> 40 min, 09:40 -> 580 min).
+ */
+export function decimalHoursToMinutes(decimalHours: number): number {
+    if (!Number.isFinite(decimalHours)) return 0;
+    return Math.round(decimalHours * 60);
+}
+
+/**
+ * Normaliza duração informada em horas decimais (<= 12) ou minutos (> 12)
+ * para minutos inteiros positivos.
+ */
+export function resolveDurationToMinutes(duration: number | null | undefined, fallbackMinutes = 30): number {
+    const num = Number(duration);
+    if (!Number.isFinite(num) || num <= 0) return fallbackMinutes;
+    return Math.max(1, num <= 12 ? Math.round(num * 60) : Math.round(num));
+}
+
+/**
+ * Monta Date local a partir de YYYY-MM-DD e hora decimal usando minutos inteiros,
+ * evitando `Invalid Date` em horários terminados em :10, :20, :40, :50.
+ */
+export function buildLocalDateTimeFromDecimal(dateStr: string, startDecimal: number): Date {
+    const totalMinutes = decimalHoursToMinutes(startDecimal);
+    const hours = Math.floor(totalMinutes / 60);
+    const minutes = ((totalMinutes % 60) + 60) % 60;
+    return new Date(`${dateStr}T${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:00`);
+}
+
 export interface ServiceDurationInput {
     id: string;
     name?: string;
@@ -179,8 +222,8 @@ export function detectAppointmentOverlap(
     target: TargetAppointmentSlot,
     existingAppointments: ExistingAppointmentSlot[],
 ): { hasOverlap: boolean; conflictingAppointments: ExistingAppointmentSlot[] } {
-    const targetStart = target.startDecimal;
-    const targetEnd = target.startDecimal + target.durationDecimal;
+    const targetStartMin = decimalHoursToMinutes(target.startDecimal);
+    const targetEndMin = targetStartMin + decimalHoursToMinutes(target.durationDecimal);
 
     const conflicts = existingAppointments.filter((apt) => {
         if (target.id && apt.id === target.id) return false;
@@ -190,11 +233,11 @@ export function detectAppointmentOverlap(
         const status = (apt.status || '').toLowerCase();
         if (status === 'cancelled' || status === 'no_show') return false;
 
-        const aptStart = apt.startDecimal;
-        const aptEnd = apt.startDecimal + apt.durationDecimal;
+        const aptStartMin = decimalHoursToMinutes(apt.startDecimal);
+        const aptEndMin = aptStartMin + decimalHoursToMinutes(apt.durationDecimal);
 
-        // Sobreposição estrita: targetStart < aptEnd E targetEnd > aptStart
-        return targetStart < aptEnd && targetEnd > aptStart;
+        // Sobreposição estrita em minutos inteiros: targetStart < aptEnd E targetEnd > aptStart
+        return targetStartMin < aptEndMin && targetEndMin > aptStartMin;
     });
 
     return {

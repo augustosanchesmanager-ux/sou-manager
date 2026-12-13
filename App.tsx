@@ -1,6 +1,7 @@
 import React, { Suspense } from 'react';
 import { HashRouter, Navigate, Outlet, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { lazyWithRetry as lazy } from './src/lib/routing/lazyWithRetry';
+import { saveLastVisitedRoute } from './src/lib/routing/lastVisitedRoute';
 import { AuthProvider, isManagerAccessRole, useAuth } from './context/AuthContext';
 import { LoadingProvider } from './context/LoadingContext';
 import { ThemeProvider } from './context/ThemeContext';
@@ -119,6 +120,12 @@ const InstitutionalAppRedirect: React.FC = () => {
 const ProtectedRoute: React.FC = () => {
   const { session, loading, profileStatus, isSuperAdmin, authError, tenant, tenantId, tenantError, user } = useAuth();
   const location = useLocation();
+
+  React.useEffect(() => {
+    if (!loading && session && !authError) {
+      saveLastVisitedRoute(location.pathname, location.search);
+    }
+  }, [authError, loading, location.pathname, location.search, session]);
 
   if (loading) {
     return (

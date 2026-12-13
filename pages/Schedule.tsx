@@ -93,10 +93,13 @@ import {
 } from '../application/appointment/comandaSync';
 import { canModifyLinkedComanda, type CascadingCancelEvaluation } from '@/src/utils/comandaScheduleSync';
 import {
-  DURATION_PRESETS,
+  SCHEDULE_DURATION_PRESETS,
   calculateServicesNominalDuration,
   getResolvedAppointmentInterval,
   detectAppointmentOverlap,
+  decimalHoursToMinutes,
+  resolveDurationToMinutes,
+  buildLocalDateTimeFromDecimal,
 } from '@/src/utils/scheduleDuration';
 import { scheduleDurationService } from '../services/scheduleDurationService';
 import { WaitlistModal } from '../components/schedule/WaitlistModal';
@@ -134,6 +137,7 @@ import {
   SCHEDULE_END_HOUR,
   SCHEDULE_SLOT_DURATION,
   SCHEDULE_TOTAL_HOURS,
+  buildSelectableTimeSlots,
   isHiddenFromScheduleMissingError,
   roleLabels,
   statusColors,
@@ -382,6 +386,8 @@ const Schedule: React.FC = () => {
       (_, i) => SCHEDULE_START_HOUR + i * SCHEDULE_SLOT_DURATION,
     );
   }, []);
+
+  const selectableTimeSlots = React.useMemo(() => buildSelectableTimeSlots(), []);
 
   const [editingAppointmentId, setEditingAppointmentId] = useState<string | null>(null);
   const [editingComandaStatus, setEditingComandaStatus] = useState<string | null>(null);
@@ -1259,21 +1265,19 @@ const Schedule: React.FC = () => {
     const percentage = yPosition / columnRect.height;
     const exactHour = SCHEDULE_START_HOUR + (percentage * SCHEDULE_TOTAL_HOURS);
 
-    // Arredonda para blocos de 15 minutos mais próximos
-    const roundedHour = Math.floor(exactHour * 4) / 4;
+    // Arredonda para blocos de 5 minutos mais próximos
+    const roundedHour = Math.round(exactHour * 12) / 12;
 
     if (roundedHour < SCHEDULE_START_HOUR || roundedHour >= SCHEDULE_END_HOUR) {
       setToast({ message: 'Horário fora de operação.', type: 'error' });
       return;
     }
 
-    // Calcula nova Start_time
-    const newHours = Math.floor(roundedHour);
-    const newMinutes = (roundedHour % 1) * 60;
-
+    // Calcula nova Start_time usando minutos inteiros
     const dateStr = dropDate || toLocalDateKey(apt.startTime);
-    const newStartTimeLine = new Date(`${dateStr}T${String(newHours).padStart(2, '0')}:${String(newMinutes).padStart(2, '0')}:00`);
-    const newEndTimeLine = new Date(newStartTimeLine.getTime() + apt.duration * 60 * 60 * 1000);
+    const newStartTimeLine = buildLocalDateTimeFromDecimal(dateStr, roundedHour);
+    const aptDurationMinutes = apt.duration_minutes || decimalHoursToMinutes(apt.duration);
+    const newEndTimeLine = new Date(newStartTimeLine.getTime() + aptDurationMinutes * 60 * 1000);
 
     // Validação Anti-Overbooking
     const dropDateKey = toDateKey(dateStr);
@@ -1858,7 +1862,8 @@ const Schedule: React.FC = () => {
     await executeSaveBlock(payload, impacted);
   };
 
-  const handleSave = async (options?: { preventLock?: boolean }) => {
+  const handleSave = async (options?: { preventLock?: boolean; forceOverbookOverride?: boolean }) => {
+    const effectiveForceOverbook = Boolean(options?.forceOverbookOverride || forceOverbook);
     if (!tenantId) {
       setError('Tenant inválido para salvar agendamento.');
       return;
@@ -1939,11 +1944,9 @@ const Schedule: React.FC = () => {
       }
     }
 
-    const startHours = Math.floor(formData.start);
-    const startMinutes = (formData.start % 1) * 60;
-    const startTimeLine = new Date(`${formData.date}T${String(startHours).padStart(2, '0')}:${String(startMinutes).padStart(2, '0')}:00`);
-
-    const endTimeLine = new Date(startTimeLine.getTime() + Number(formData.duration) * 60 * 60 * 1000);
+    const startTimeLine = buildLocalDateTimeFromDecimal(formData.date, formData.start);
+    const durationMinutesForSave = decimalHoursToMinutes(Number(formData.duration));
+    const endTimeLine = new Date(startTimeLine.getTime() + durationMinutesForSave * 60 * 1000);
     const selectedDateKeyForSave = toDateKey(formData.date);
     const activeBlocks = scheduleBlockHistory.filter((block) => block.status === 'active');
     const hasBlockConflict = activeBlocks.some((block) =>
@@ -1975,7 +1978,7 @@ const Schedule: React.FC = () => {
       }
     }
 
-    if (!forceOverbook) {
+    if (!effectiveForceOverbook) {
       const selectedDateKeyForCheck = toDateKey(formData.date);
       const overlapCheck = detectAppointmentOverlap(
         {
@@ -2047,7 +2050,6 @@ const Schedule: React.FC = () => {
           }
         }
 
-        const endTimeLine = new Date(startTimeLine.getTime() + Number(formData.duration) * 60 * 60 * 1000);
         const updatedStartIso = startTimeLine.toISOString();
         const updatedAppointmentDate = updatedStartIso;
 
@@ -2077,6 +2079,7 @@ const Schedule: React.FC = () => {
                 staffName: selectedStaff?.name || '',
                 start: formData.start,
                 duration: Number(formData.duration),
+                duration_minutes: durationMinutesForSave,
                 client: formData.client,
                 clientPhone: formData.clientPhone || '',
                 service: selectedServicesLabel,
@@ -2168,10 +2171,10 @@ const Schedule: React.FC = () => {
         totalPrice: finalPrice,
         duration: Number(formData.duration),
         startTime: startTimeLine.toISOString(),
-        endTime: new Date(startTimeLine.getTime() + Number(formData.duration) * 60 * 60 * 1000).toISOString(),
+        endTime: endTimeLine.toISOString(),
         notes: effectiveNotes,
         idempotencyKey: scheduleIdempotencyKeyRef.current,
-        isOverbooked: forceOverbook || undefined,
+        isOverbooked: effectiveForceOverbook || undefined,
       });
 
       const newAptId = result.appointmentId;
@@ -2193,8 +2196,8 @@ const Schedule: React.FC = () => {
           if (projected.length > 1) {
             const futureDates = projected.slice(1);
             const futureRows = futureDates.map((p) => {
-              const rowStart = new Date(`${p.date}T${String(startHours).padStart(2, '0')}:${String(Math.round(startMinutes)).padStart(2, '0')}:00`);
-              const rowEnd = new Date(rowStart.getTime() + Number(formData.duration) * 60 * 60 * 1000);
+              const rowStart = buildLocalDateTimeFromDecimal(p.date, formData.start);
+              const rowEnd = new Date(rowStart.getTime() + durationMinutesForSave * 60 * 1000);
               return {
                 tenant_id: tenantId,
                 client_id: clientId || null,
@@ -2927,8 +2930,9 @@ Podemos confirmar? 😄`;
     try {
       const now = new Date();
       const startTimeIso = now.toISOString();
-      const durationHours = payload.duration || 0.5;
-      const endTimeIso = new Date(now.getTime() + durationHours * 60 * 60 * 1000).toISOString();
+      const durationMinutes = resolveDurationToMinutes(payload.duration, 30);
+      const durationHours = Math.round((durationMinutes / 60) * 100) / 100;
+      const endTimeIso = new Date(now.getTime() + durationMinutes * 60 * 1000).toISOString();
       const idempotencyKey = `walkin_${tenantId}_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
 
       const scheduleAppSlug = ensureAppSupportsModule(appSlug, 'schedule', ['barber']);
@@ -2977,6 +2981,7 @@ Podemos confirmar? 😄`;
         clientPhone: payload.clientPhone || '',
         start: decimalStart,
         duration: durationHours,
+        duration_minutes: durationMinutes,
         startTime: startTimeIso,
         status: 'in_progress',
         color: statusColors['in_progress'] || 'bg-sched-in-progress',
@@ -4624,12 +4629,17 @@ Podemos confirmar? 😄`;
                   </label>
                   <div className="relative">
                     <select
-                      value={formData.start}
+                      value={decimalHoursToMinutes(formData.start) / 60}
                       onChange={(e) => handleInputChange('start', Number(e.target.value))}
                       className="w-full bg-slate-50 dark:bg-[#121214] border border-slate-200 dark:border-white/10 rounded-lg p-2 text-xs font-semibold text-slate-900 dark:text-zinc-100 focus:ring-1 focus:ring-[#B88A44] outline-none appearance-none"
                     >
                       {(() => {
-                        const allSlots = dynamicTimeSlots;
+                        const normalizedStart = decimalHoursToMinutes(formData.start) / 60;
+                        const allSlots = selectableTimeSlots.some(
+                          (slot) => decimalHoursToMinutes(slot) === decimalHoursToMinutes(normalizedStart),
+                        )
+                          ? selectableTimeSlots
+                          : [...selectableTimeSlots, normalizedStart].sort((a, b) => a - b);
                         const aptsOnDay = appointmentsForModalDate.filter(a => {
                           if (['cancelled', 'canceled', 'no_show'].includes(normalizeAppointmentStatus(a.status))) {
                             return false;
@@ -4644,20 +4654,26 @@ Podemos confirmar? 😄`;
                         });
                         const activeBlocks = scheduleBlockHistory.filter((block) => block.status === 'active');
                         const blocksOnDay = getBlocksForDate(activeBlocks, formData.date, formData.staffId);
+                        const durationMinutes = decimalHoursToMinutes(Number(formData.duration || 0));
 
                         return allSlots.map(slot => {
-                          const durationHours = Number(formData.duration || 0);
-                          const slotEnd = slot + durationHours;
-                          const isOccupied = aptsOnDay.some(apt =>
-                            slot >= apt.start && slot < (apt.start + apt.duration)
-                          );
-                          const hasDurationConflict = durationHours > 0 && aptsOnDay.some(apt =>
-                            slot < (apt.start + apt.duration) && slotEnd > apt.start
-                          );
+                          const slotMin = decimalHoursToMinutes(slot);
+                          const slotEndMin = slotMin + durationMinutes;
+                          const slotEnd = slotEndMin / 60;
+                          const isOccupied = aptsOnDay.some(apt => {
+                            const aptStartMin = decimalHoursToMinutes(apt.start);
+                            const aptEndMin = aptStartMin + (apt.duration_minutes || decimalHoursToMinutes(apt.duration));
+                            return slotMin >= aptStartMin && slotMin < aptEndMin;
+                          });
+                          const hasDurationConflict = durationMinutes > 0 && aptsOnDay.some(apt => {
+                            const aptStartMin = decimalHoursToMinutes(apt.start);
+                            const aptEndMin = aptStartMin + (apt.duration_minutes || decimalHoursToMinutes(apt.duration));
+                            return slotMin < aptEndMin && slotEndMin > aptStartMin;
+                          });
                           const isBlocked = blocksOnDay.some((block) =>
                             blockOverlapsTimeRange(block, slot, slot + 0.01)
                           );
-                          const hasBlockDurationConflict = durationHours > 0 && blocksOnDay.some((block) =>
+                          const hasBlockDurationConflict = durationMinutes > 0 && blocksOnDay.some((block) =>
                             blockOverlapsTimeRange(block, slot, slotEnd)
                           );
                           const hasInsufficientSpace = !isOccupied && !isBlocked && (hasDurationConflict || hasBlockDurationConflict);
@@ -4673,7 +4689,7 @@ Podemos confirmar? 😄`;
                                 : '';
 
                           return (
-                            <option key={slot} value={slot} disabled={isDisabled} className={hasConflict || hasBlock ? 'text-red-400 bg-red-50 dark:bg-red-900/10' : ''}>
+                            <option key={slotMin} value={slot} disabled={isDisabled} className={hasConflict || hasBlock ? 'text-red-400 bg-red-50 dark:bg-red-900/10' : ''}>
                               {getDecimalTimeLabel(slot)} {statusLabel}
                             </option>
                           );
@@ -4715,7 +4731,7 @@ Podemos confirmar? 😄`;
 
                 {/* Chips de Duração */}
                 <div className="flex flex-wrap gap-1">
-                  {DURATION_PRESETS.map((preset) => {
+                  {SCHEDULE_DURATION_PRESETS.map((preset) => {
                     const currentMinutes = Math.round(Number(formData.duration) * 60);
                     const isSelected = currentMinutes === preset.minutes;
                     return (
@@ -5990,7 +6006,7 @@ Podemos confirmar? 😄`;
                   setForceOverbook(true);
                   setShowOverbookModal(false);
                   setOverbookConflicts([]);
-                  handleSave({ preventLock: true } as any);
+                  handleSave({ preventLock: true, forceOverbookOverride: true });
                 }}
                 className="px-4 py-3 rounded-xl bg-amber-500 text-white text-sm font-bold hover:bg-amber-600 transition-colors"
               >

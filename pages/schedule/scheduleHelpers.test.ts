@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  buildSelectableTimeSlots,
   calculateBarberOccupancyStats,
   getAppointmentEndLabel,
   getComandaStatusDisplay,
@@ -162,5 +163,17 @@ describe('pages/schedule/scheduleHelpers (UXQ-007 #397)', () => {
       effectiveCapacity: 8,
       occupancy: 25,
     });
+  });
+
+  it('should_generate_5_minute_selectable_slots_including_40m_boundaries_and_format_without_60_minutes', () => {
+    const slots = buildSelectableTimeSlots();
+    const labels = slots.map((slot) => getDecimalTimeLabel(slot));
+
+    expect(labels[0]).toBe('07:00');
+    expect(labels[1]).toBe('07:05');
+    expect(labels).toContain('09:40');
+    expect(labels).toContain('10:20');
+    expect(labels[labels.length - 1]).toBe('23:55');
+    expect(getDecimalTimeLabel(9 + 59.9 / 60)).toBe('10:00');
   });
 });
