@@ -1,5 +1,6 @@
 import type React from 'react';
 import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   MessageSquare,
   QrCode,
@@ -193,15 +194,24 @@ const WhatsAppConnectionCard: React.FC<WhatsAppConnectionCardProps> = ({ tenantI
               {qrSrc ? 'Gerar Novo QR' : 'Conectar WhatsApp'}
             </Button>
           ) : (
-            <Button
-              type="button"
-              size="sm"
-              variant="danger"
-              onClick={() => setConfirmDisconnect(true)}
-            >
-              <PowerOff className="h-3.5 w-3.5" />
-              Desconectar
-            </Button>
+            <>
+              <Link
+                to="/whatsapp-inbox"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3 py-1.5 text-xs font-bold text-night hover:bg-primary/90 transition-colors"
+              >
+                <MessageSquare className="h-3.5 w-3.5" />
+                Abrir Inbox
+              </Link>
+              <Button
+                type="button"
+                size="sm"
+                variant="danger"
+                onClick={() => setConfirmDisconnect(true)}
+              >
+                <PowerOff className="h-3.5 w-3.5" />
+                Desconectar
+              </Button>
+            </>
           )}
 
           <Button
