@@ -202,3 +202,59 @@ export function shouldSkipBecauseInBusinessHours(params: {
   if (!params.outOfHoursOnly) return false;
   return isWithinBusinessHours(params);
 }
+
+/**
+ * Converts a local calendar midnight (YYYY-MM-DD 00:00:00) in `timezone` into its exact UTC ISO timestamp.
+ * Uses iterative offset refinement so DST transitions and negative/positive offsets resolve accurately.
+ */
+function zonedMidnightToUtcIso(year: number, month: number, day: number, timezone: string): string {
+  let guessMs = Date.UTC(year, month - 1, day, 0, 0, 0);
+  const targetLocalAsUtc = Date.UTC(year, month - 1, day, 0, 0, 0);
+
+  for (let i = 0; i < 3; i++) {
+    const p = getZonedDateParts(new Date(guessMs), timezone);
+    const actualLocalAsUtc = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, 0);
+    const diffMs = targetLocalAsUtc - actualLocalAsUtc;
+    if (diffMs === 0) break;
+    guessMs += diffMs;
+  }
+
+  return new Date(guessMs).toISOString();
+}
+
+/**
+ * Computes the UTC ISO bounds for the current day (`00:00`) and current month (`day 1 00:00`)
+ * explicitly in the tenant's timezone (default `America/Sao_Paulo`).
+ */
+export function getQuotaWindowBoundsInTimezone(
+  now: Date,
+  rawTimezone?: string | null,
+): {
+  timezone: string;
+  dayStartIso: string;
+  monthStartIso: string;
+  nextDayStartIso: string;
+} {
+  const timezone = resolveTenantTimezone(rawTimezone);
+  const parts = getZonedDateParts(now, timezone);
+
+  const dayStartIso = zonedMidnightToUtcIso(parts.year, parts.month, parts.day, timezone);
+  const monthStartIso = zonedMidnightToUtcIso(parts.year, parts.month, 1, timezone);
+
+  // Next calendar day midnight in tenant timezone
+  const noonAnchor = new Date(Date.UTC(parts.year, parts.month - 1, parts.day, 12, 0, 0) + 86_400_000);
+  const nextParts = getZonedDateParts(noonAnchor, timezone);
+  const nextDayStartIso = zonedMidnightToUtcIso(
+    nextParts.year,
+    nextParts.month,
+    nextParts.day,
+    timezone,
+  );
+
+  return {
+    timezone,
+    dayStartIso,
+    monthStartIso,
+    nextDayStartIso,
+  };
+}
