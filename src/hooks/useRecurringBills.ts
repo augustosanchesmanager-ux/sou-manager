@@ -107,7 +107,9 @@ export const useRecurringBills = () => {
           amount: Number(item.amount),
           due_day: item.due_day || (item.date ? new Date(item.date).getDate() : 5),
           category: item.category || 'outros',
-          is_active: item.status !== 'cancelled' && item.status !== 'Pago',
+          is_active: !['cancelled', 'canceled', 'paid', 'pago'].includes(
+            String(item.status || '').trim().toLowerCase(),
+          ),
           notes: item.notes,
           last_generated: null,
         }));
@@ -266,8 +268,8 @@ export const useRecurringBills = () => {
     if (!tenantId) throw new Error('Tenant inválido');
     
     const today = businessDateInTimeZone();
-    
-    const payload = { status: 'paid', date: today };
+
+    const payload = { status: 'paid', date: `${today}T12:00:00.000-03:00` };
     debugRecurringBills('markAsPaid payload', { billId, tenantId, payload });
 
     const response = await supabase

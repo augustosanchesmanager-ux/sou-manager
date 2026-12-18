@@ -7,6 +7,11 @@ import { useAuth } from '../context/AuthContext';
 import { transactionRepository } from '../domain/transaction/repository';
 import { financialReversalRepository } from '../domain/financial/reversal-repository';
 import { businessDateInTimeZone, formatDateOnlyPtBr } from '../shared/dates/timezone';
+import {
+    getDefaultReceiptsPeriod,
+    mapTransactionStatusToReceiptStatus,
+    type ReceiptStatusLabel,
+} from '../src/utils/financial/receiptFilters';
 
 type ReversalStatus = 'none' | 'partial' | 'full';
 
@@ -27,7 +32,7 @@ interface Receipt {
     name: string;
     amount: number;
     paymentMethod: string;
-    status: 'Pago' | 'Pendente' | 'Cancelado';
+    status: ReceiptStatusLabel;
     transactionType: string;
     transactionStatus: string | null;
     sourceType: string | null;
@@ -93,8 +98,8 @@ const Receipts: React.FC = () => {
     // Filters State
     const [filterType, setFilterType] = useState('Todos');
     const [filterStatus, setFilterStatus] = useState('Todos');
-    const [filterPeriodStart, setFilterPeriodStart] = useState('');
-    const [filterPeriodEnd, setFilterPeriodEnd] = useState('');
+    const [filterPeriodStart, setFilterPeriodStart] = useState(() => getDefaultReceiptsPeriod().start);
+    const [filterPeriodEnd, setFilterPeriodEnd] = useState(() => getDefaultReceiptsPeriod().end);
     const [searchName, setSearchName] = useState('');
 
     // Modal / View State
@@ -131,7 +136,19 @@ const Receipts: React.FC = () => {
         setLoadError('');
 
         try {
-            const data = await transactionRepository.list(tenantId);
+            const listOptions: { dateFrom?: string; dateTo?: string; limit?: number; orderAscending: boolean } = {
+                orderAscending: false,
+            };
+            if (filterPeriodStart) {
+                listOptions.dateFrom = `${filterPeriodStart}T00:00:00.000-03:00`;
+            }
+            if (filterPeriodEnd) {
+                listOptions.dateTo = `${filterPeriodEnd}T23:59:59.999-03:00`;
+            }
+            if (!filterPeriodStart && !filterPeriodEnd) {
+                listOptions.limit = 200;
+            }
+            const data = await transactionRepository.list(tenantId, listOptions);
             const transactionIds = data.map((tx: any) => tx.id).filter(Boolean);
             const reversedByTransactionId = new Map<string, number>();
             const reversalsByTransactionId = new Map<string, ReceiptReversalSummary[]>();
@@ -177,10 +194,7 @@ const Receipts: React.FC = () => {
             }
 
             const mappedReceipts: Receipt[] = data.map((tx: any) => {
-                let status: any = tx.status || 'Pago';
-                if (status !== 'Pago' && status !== 'Pendente' && status !== 'Cancelado') {
-                    status = status === 'paid' ? 'Pago' : (status === 'pending' ? 'Pendente' : 'Pago');
-                }
+                const status = mapTransactionStatusToReceiptStatus(tx.status);
 
                 // Generates a short receipt number based on ID or date
                 const shortId = tx.id ? tx.id.substring(0, 6) : String(Math.floor(Math.random() * 999999));
@@ -228,7 +242,7 @@ const Receipts: React.FC = () => {
         } finally {
             setLoading(false);
         }
-    }, [tenantId]);
+    }, [tenantId, filterPeriodStart, filterPeriodEnd]);
 
     useEffect(() => {
         fetchReceipts();
@@ -445,6 +459,7 @@ const Receipts: React.FC = () => {
                             <option value="Pago">Pago</option>
                             <option value="Pendente">Pendente</option>
                             <option value="Cancelado">Cancelado</option>
+                            <option value="Recorrente">Recorrente</option>
                         </select>
                     </div>
 
@@ -567,10 +582,12 @@ const Receipts: React.FC = () => {
                                     <td className="px-6 py-4 whitespace-nowrap">
                                         <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wide border ${receipt.status === 'Pago' ? 'bg-emerald-50 text-emerald-600 border-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-500 dark:border-emerald-500/20' :
                                             receipt.status === 'Pendente' ? 'bg-amber-50 text-amber-600 border-amber-200 dark:bg-amber-500/10 dark:text-amber-500 dark:border-amber-500/20' :
-                                                'bg-red-50 text-red-600 border-red-200 dark:bg-red-500/10 dark:text-red-500 dark:border-red-500/20'
+                                                receipt.status === 'Recorrente' ? 'bg-sky-50 text-sky-600 border-sky-200 dark:bg-sky-500/10 dark:text-sky-400 dark:border-sky-500/20' :
+                                                    'bg-red-50 text-red-600 border-red-200 dark:bg-red-500/10 dark:text-red-500 dark:border-red-500/20'
                                             }`}>
                                             <span className={`size-1.5 rounded-full ${receipt.status === 'Pago' ? 'bg-emerald-500' :
-                                                receipt.status === 'Pendente' ? 'bg-amber-500' : 'bg-red-500'
+                                                receipt.status === 'Pendente' ? 'bg-amber-500' :
+                                                    receipt.status === 'Recorrente' ? 'bg-sky-500' : 'bg-red-500'
                                                 }`}></span>
                                             {receipt.status}
                                         </span>

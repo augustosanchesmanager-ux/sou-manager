@@ -13,6 +13,7 @@ import { useTenantOptional } from '../src/context/TenantContext';
 import { supabase, getScopedClient } from '../services/supabaseClient';
 import { formatCurrency } from '../shared/format/currency';
 import { formatDateOnlyPtBr } from '../shared/dates/timezone';
+import { getSaoPauloMonthBounds } from '../src/utils/financial/receiptFilters';
 import { getTodayDateKey } from '../src/utils/dateTimezone';
 import {
     settleCheckoutComanda,
@@ -195,11 +196,12 @@ const AccountsReceivable: React.FC = () => {
         setLoading(true);
         setLoadError(null);
 
-        const [yearStr, monthStr] = filterMonth.split('-');
-        const year = Number(yearStr);
-        const month = Number(monthStr);
-        const startOfMonth = new Date(year, month - 1, 1).toISOString();
-        const endOfMonth = new Date(year, month, 0, 23, 59, 59).toISOString();
+        const {
+            dateFrom: startOfMonth,
+            dateTo: endOfMonth,
+            startMs,
+            endMs,
+        } = getSaoPauloMonthBounds(filterMonth);
 
         try {
             const [
@@ -212,6 +214,7 @@ const AccountsReceivable: React.FC = () => {
                 receivableRepository.generateAndListPending(tenantId),
                 transactionRepository.list(tenantId, {
                     type: 'income',
+                    status: 'paid',
                     dateFrom: startOfMonth,
                     dateTo: endOfMonth,
                     orderAscending: false,
@@ -221,8 +224,6 @@ const AccountsReceivable: React.FC = () => {
             setWallets(walletsData);
 
             const rawComandas = rawComandasList as unknown as ComandaRecord[];
-            const startMs = new Date(year, month - 1, 1, 0, 0, 0, 0).getTime();
-            const endMs = new Date(year, month, 0, 23, 59, 59, 999).getTime();
 
             // Filtragem temporal por competência: prioriza start_time do agendamento, com fallback para created_at (walk-in)
             const comandasData = rawComandas.filter((comanda) => {
