@@ -265,7 +265,7 @@ export class PayoutService {
     async markSettlementAsPaid(
         tenantId: string,
         settlementId: string,
-        payload: { paymentMethod: string; paidAt?: string },
+        payload: { paymentMethod: string; paidAt?: string; staffName?: string },
     ): Promise<BarberPayoutSettlement> {
         if (!payload.paymentMethod || payload.paymentMethod.trim() === '') {
             throw new Error('Metodo de pagamento obrigatorio para liquidar acerto');
@@ -274,10 +274,45 @@ export class PayoutService {
         const current = await this.requireSettlement(tenantId, settlementId);
         assertTransition(current.status, 'markAsPaid');
 
-        return this.repository.updateSettlementStatus(tenantId, settlementId, 'paid', {
-            paidAt: payload.paidAt ?? new Date().toISOString(),
-            paymentMethod: payload.paymentMethod.trim(),
+        const paidAt = payload.paidAt ?? new Date().toISOString();
+        const paymentMethod = payload.paymentMethod.trim();
+
+        const updated = await this.repository.updateSettlementStatus(tenantId, settlementId, 'paid', {
+            paidAt,
+            paymentMethod,
         });
+
+        // ADR-030 / Issue #513: todo desembolso liquido positivo (net_payout > 0)
+        // gera espelho idempotente em `transactions` para compor o Fluxo de Caixa.
+        const maybeMirror = (this.repository as {
+            recordSettlementExpense?: (input: {
+                tenantId: string;
+                settlementId: string;
+                staffId: string;
+                staffName?: string;
+                periodStart: string;
+                periodEnd: string;
+                amount: number;
+                paymentMethod: string;
+                paidAt: string;
+            }) => Promise<unknown>;
+        }).recordSettlementExpense;
+
+        if (updated.netPayout > 0 && typeof maybeMirror === 'function') {
+            await maybeMirror.call(this.repository, {
+                tenantId,
+                settlementId: updated.id,
+                staffId: updated.staffId,
+                staffName: payload.staffName,
+                periodStart: updated.periodStart,
+                periodEnd: updated.periodEnd,
+                amount: updated.netPayout,
+                paymentMethod,
+                paidAt,
+            });
+        }
+
+        return updated;
     }
 
     /**

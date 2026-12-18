@@ -559,6 +559,99 @@ async createSettlementDraft(
     }
 
     /**
+     * Espelho idempotente da liquidação positiva (`net_payout > 0`) no Fluxo de Caixa
+     * (`public.transactions`, `type = 'expense'`, `status = 'paid'`).
+     * Usa chave estável `category = 'repasse_comissao'` e `idempotency_key = 'payout-settlement:<id>'`
+     * alinhada ao contrato contábil do ADR-030.
+     */
+    async recordSettlementExpense(input: {
+        tenantId: string;
+        settlementId: string;
+        staffId: string;
+        staffName?: string;
+        periodStart: string;
+        periodEnd: string;
+        amount: number;
+        paymentMethod: string;
+        paidAt: string;
+    }): Promise<{ transactionId: string | null; idempotent: boolean }> {
+        if (!input.tenantId) {
+            throw new RepositoryError(
+                'Multi-tenant violation: tenant_id is mandatory for settlement mirroring',
+                undefined,
+                'transactions',
+            );
+        }
+
+        const normalizedAmount = roundCents(Math.max(0, Number(input.amount) || 0));
+        if (normalizedAmount <= 0) {
+            return { transactionId: null, idempotent: true };
+        }
+
+        const idempotencyKey = `payout-settlement:${input.settlementId}`;
+
+        const existingRes = await this.db
+            .from('transactions')
+            .select('id')
+            .eq('tenant_id', input.tenantId)
+            .eq('idempotency_key', idempotencyKey)
+            .maybeSingle();
+
+        if (existingRes.error) {
+            this.fail(existingRes.error, 'recordSettlementExpense:lookup');
+        }
+        const existingRow = existingRes.data as { id?: string } | null;
+        if (existingRow?.id) {
+            return { transactionId: existingRow.id, idempotent: true };
+        }
+
+        let resolvedStaffName = input.staffName?.trim();
+        if (!resolvedStaffName && input.staffId) {
+            const staffRes = await this.db
+                .from('staff')
+                .select('name')
+                .eq('tenant_id', input.tenantId)
+                .eq('id', input.staffId)
+                .maybeSingle();
+            if (!staffRes.error && staffRes.data && typeof (staffRes.data as { name?: unknown }).name === 'string') {
+                resolvedStaffName = String((staffRes.data as { name: string }).name).trim();
+            }
+        }
+
+        const staffLabel = resolvedStaffName || 'Profissional';
+        const description = `Repasse de Comissão - ${staffLabel} (${input.periodStart} a ${input.periodEnd})`;
+
+        const insertRes = await this.db
+            .from('transactions')
+            .insert({
+                tenant_id: input.tenantId,
+                type: 'expense',
+                category: 'repasse_comissao',
+                amount: normalizedAmount,
+                description,
+                payment_method: input.paymentMethod.trim(),
+                date: input.paidAt,
+                source_type: 'barber_payout_settlement',
+                source_id: input.settlementId,
+                idempotency_key: idempotencyKey,
+                status: 'paid',
+            })
+            .select('id')
+            .single();
+
+        if (insertRes.error) {
+            const code = (insertRes.error as { code?: string }).code;
+            if (code === '23505') {
+                return { transactionId: null, idempotent: true };
+            }
+            this.fail(insertRes.error, 'recordSettlementExpense:insert');
+        }
+
+        const inserted = insertRes.data as { id?: string } | null;
+        return { transactionId: inserted?.id ?? null, idempotent: false };
+    }
+
+    /**
      * Delegado à RPC `cancel_payout_settlement`, que executa desvinculação
      * e mudança de status numa única transação. O UPDATE direto em
      * `barber_advances` é impossível: não há policy de UPDATE (append-only).
