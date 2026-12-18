@@ -543,3 +543,147 @@ export const computeTopSellingItems = (params: {
     totalProductsCount: productsRes.totalDistinct,
   };
 };
+
+export interface BiCommissionRecordInput {
+  staff_id?: string | null;
+  comanda_id?: string | null;
+  gross_value?: number | string | null;
+  net_value?: number | string | null;
+  commission_value?: number | string | null;
+  status?: string | null;
+  record_type?: string | null;
+}
+
+export interface BiPaidComandaInput {
+  id: string;
+  staff_id?: string | null;
+  total?: number | string | null;
+  status?: string | null;
+  financial_effect?: boolean | null;
+}
+
+export interface CanonicalStaffProductivityRow {
+  staffId: string;
+  name: string;
+  appointmentsCount: number;
+  totalGrossRevenue: number;
+  avgTicket: number;
+  totalCommission: number;
+  netShopMargin: number;
+  netMarginPercent: number;
+}
+
+const roundMoney2 = (val: number): number => Math.round((val + Number.EPSILON) * 100) / 100;
+
+/**
+ * Computes per-staff productivity & commissions from canonical sources:
+ * - Active `commission_records` (`status = 'active'`, `record_type = 'commission'`)
+ *   preserve exact discounts, product commissions, and co-execution splits.
+ * - Paid comandas with `financial_effect !== false` and without `commission_records`
+ *   (e.g. 0% commission owner/manager settlements) still count toward revenue/ticket
+ *   without fabricating commissions.
+ */
+export const computeCanonicalStaffProductivity = (params: {
+  staffList: Array<{ id: string; name: string }>;
+  commissionRecords: BiCommissionRecordInput[];
+  paidComandas: BiPaidComandaInput[];
+}): { staffDetails: CanonicalStaffProductivityRow[]; totalCommissions: number } => {
+  const staffNameById = new Map<string, string>();
+  for (const st of params.staffList) {
+    staffNameById.set(st.id, st.name);
+  }
+
+  const buckets = new Map<
+    string,
+    {
+      name: string;
+      comandaIds: Set<string>;
+      fallbackCount: number;
+      revenue: number;
+      commission: number;
+    }
+  >();
+
+  const ensureBucket = (staffId: string) => {
+    let bucket = buckets.get(staffId);
+    if (!bucket) {
+      bucket = {
+        name: staffNameById.get(staffId) || 'Profissional',
+        comandaIds: new Set<string>(),
+        fallbackCount: 0,
+        revenue: 0,
+        commission: 0,
+      };
+      buckets.set(staffId, bucket);
+    }
+    return bucket;
+  };
+
+  const comandasWithCommissionRecords = new Set<string>();
+
+  for (const rec of params.commissionRecords) {
+    const status = String(rec.status || 'active').toLowerCase();
+    const recordType = String(rec.record_type || 'commission').toLowerCase();
+    if (status !== 'active' || recordType !== 'commission') continue;
+
+    const staffId = rec.staff_id || 'unknown';
+    const bucket = ensureBucket(staffId);
+
+    const rev = Math.max(0, Number(rec.net_value ?? rec.gross_value) || 0);
+    const comm = Math.max(0, Number(rec.commission_value) || 0);
+
+    bucket.revenue += rev;
+    bucket.commission += comm;
+    if (rec.comanda_id) {
+      bucket.comandaIds.add(rec.comanda_id);
+      comandasWithCommissionRecords.add(rec.comanda_id);
+    } else {
+      bucket.fallbackCount += 1;
+    }
+  }
+
+  for (const cmd of params.paidComandas) {
+    const status = String(cmd.status || '').toLowerCase();
+    if (status !== 'paid' && status !== 'closed') continue;
+    if (cmd.id && comandasWithCommissionRecords.has(cmd.id)) continue;
+    if (cmd.financial_effect === false) continue;
+
+    const staffId = cmd.staff_id || 'unknown';
+    const bucket = ensureBucket(staffId);
+    bucket.revenue += Math.max(0, Number(cmd.total) || 0);
+    if (cmd.id) {
+      bucket.comandaIds.add(cmd.id);
+    } else {
+      bucket.fallbackCount += 1;
+    }
+  }
+
+  let totalCommissionsRaw = 0;
+  const staffDetails: CanonicalStaffProductivityRow[] = Array.from(buckets.entries()).map(
+    ([staffId, bucket]) => {
+      const appointmentsCount = bucket.comandaIds.size + bucket.fallbackCount;
+      const totalGrossRevenue = roundMoney2(bucket.revenue);
+      const totalCommission = roundMoney2(bucket.commission);
+      totalCommissionsRaw += bucket.commission;
+      const avgTicket = appointmentsCount > 0 ? totalGrossRevenue / appointmentsCount : 0;
+      const netShopMargin = roundMoney2(totalGrossRevenue - totalCommission);
+      const netMarginPercent = totalGrossRevenue > 0 ? (netShopMargin / totalGrossRevenue) * 100 : 0;
+
+      return {
+        staffId,
+        name: bucket.name,
+        appointmentsCount,
+        totalGrossRevenue,
+        avgTicket,
+        totalCommission,
+        netShopMargin,
+        netMarginPercent,
+      };
+    },
+  );
+
+  return {
+    staffDetails,
+    totalCommissions: roundMoney2(totalCommissionsRaw),
+  };
+};
