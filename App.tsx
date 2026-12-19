@@ -73,6 +73,7 @@ const Reports = lazy(() => import('./pages/Reports'));
 const ResetPassword = lazy(() => import('./pages/ResetPassword'));
 const Observability = lazy(() => import('./pages/Observability'));
 const Schedule = lazy(() => import('./pages/Schedule'));
+const TimeOffHub = lazy(() => import('./pages/TimeOffHub'));
 const Services = lazy(() => import('./pages/Services'));
 const Settings = lazy(() => import('./pages/Settings'));
 const ShopSetup = lazy(() => import('./pages/onboarding/ShopSetup'));
@@ -381,6 +382,7 @@ const AppRoutes: React.FC = () => {
             <Route path="/checkout/:id?" element={<Checkout />} />
             <Route path="/comandas" element={<Comandas />} />
             <Route path="/schedule" element={<Schedule />} />
+            <Route path="/time-off" element={<TimeOffHub />} />
             <Route path="/operation-success" element={<OperationSuccess />} />
             <Route path="/offline-sync" element={<OfflineSync />} />
             <Route path="/support" element={<Support />} />

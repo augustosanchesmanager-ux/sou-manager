@@ -141,14 +141,15 @@ export const QuickCheckoutModal: React.FC<QuickCheckoutModalProps> = ({
   useEffect(() => {
     if (!isOpen) {
       setCompletedCheckout(initialSuccessState);
-      setAddedItems([]);
+      setAddedItems((prev) => (prev.length === 0 ? prev : []));
       setShowAddExtras(false);
       setExtraSearch('');
       setError(null);
-      return;
     }
+  }, [isOpen, initialSuccessState, setError]);
 
-    if (!comanda?.id || !tenantId) return;
+  useEffect(() => {
+    if (!isOpen || !comanda?.id || !tenantId) return;
 
     const combinedItemsForCreditCheck = [
       ...(comanda.items || []).map((it) => ({
