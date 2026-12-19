@@ -17,6 +17,8 @@ import {
   Sparkles,
 } from 'lucide-react';
 import type { PublicTenantProfile } from './hooks/types';
+import { useThemeOptional } from '../../../../context/ThemeContext';
+import { isHolidaySeason as checkHolidaySeason } from '../../../lib/theme/seasonalTheme';
 
 export type BookingNavigationTab = 'agendamento' | 'servicos' | 'sobre' | 'contato';
 
@@ -95,6 +97,8 @@ const BookingHeader: React.FC<BookingHeaderProps> = ({
   instagramUrl,
   mapsUrl,
 }) => {
+  const themeContext = useThemeOptional();
+  const isHolidaySeason = themeContext?.isHolidaySeason ?? checkHolidaySeason();
   // Generate monogram from tenant name
   const getMonogram = (name: string): string => {
     const words = name.trim().split(/\s+/);
@@ -111,7 +115,7 @@ const BookingHeader: React.FC<BookingHeaderProps> = ({
   const coverImage = tenant.cover_banner_url || tenant.cover_url || DEFAULT_BARBER_COVER;
 
   return (
-    <header className="bg-neutral-950 border-b border-neutral-800 flex-shrink-0">
+    <header className={`bg-neutral-950 border-b border-neutral-800 flex-shrink-0 ${isHolidaySeason ? 'holiday-header-surface' : ''}`}>
       {/* 1. Background Superior (Cover/Hero ~170px) */}
       <div className="relative h-40 sm:h-44 w-full overflow-hidden bg-neutral-950">
         <img
