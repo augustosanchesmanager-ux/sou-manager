@@ -115,6 +115,60 @@ function createRuntimeDeps(params: {
       };
     },
 
+    async getQuotaUsage({ tenantId, dayStartIso, monthStartIso }) {
+      const [{ data: cfg }, { count: dailyCount }, { count: monthlyCount }] = await Promise.all([
+        adminClient
+          .from("whatsapp_agent_configs")
+          .select("daily_ai_limit, monthly_ai_limit")
+          .eq("tenant_id", tenantId)
+          .maybeSingle(),
+        adminClient
+          .from("ai_usage_logs")
+          .select("id", { count: "exact", head: true })
+          .eq("tenant_id", tenantId)
+          .eq("feature", "whatsapp_ai_agent")
+          .eq("status", "success")
+          .gte("created_at", dayStartIso),
+        adminClient
+          .from("ai_usage_logs")
+          .select("id", { count: "exact", head: true })
+          .eq("tenant_id", tenantId)
+          .eq("feature", "whatsapp_ai_agent")
+          .eq("status", "success")
+          .gte("created_at", monthStartIso),
+      ]);
+
+      return {
+        dailyUsed: Number(dailyCount || 0),
+        dailyLimit: typeof cfg?.daily_ai_limit === "number" ? cfg.daily_ai_limit : 150,
+        monthlyUsed: Number(monthlyCount || 0),
+        monthlyLimit: typeof cfg?.monthly_ai_limit === "number" ? cfg.monthly_ai_limit : 3000,
+      };
+    },
+
+    async pauseConversationForQuota({ tenantId, conversationId, pauseUntilIso, exceededKind, quota }) {
+      console.warn("[whatsapp-ai-worker] Quota exceeded — AI paused, manual inbox unaffected:", {
+        tenantId,
+        conversationId,
+        exceededKind,
+        dailyUsed: quota.dailyUsed,
+        dailyLimit: quota.dailyLimit,
+        monthlyUsed: quota.monthlyUsed,
+        monthlyLimit: quota.monthlyLimit,
+      });
+
+      await adminClient
+        .from("whatsapp_conversations")
+        .update({
+          ai_paused_until: pauseUntilIso,
+          ai_pause_reason: "quota_exceeded",
+          pending_ai_reply_at: null,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", conversationId)
+        .eq("tenant_id", tenantId);
+    },
+
     async downloadMediaBase64({ instanceName, externalMessageId, remoteJid }) {
       const url = `${evolutionBaseUrl}/chat/getBase64FromMediaMessage/${encodeURIComponent(instanceName)}`;
       const res = await fetch(url, {

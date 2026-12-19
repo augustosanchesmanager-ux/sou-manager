@@ -27,6 +27,7 @@ import {
 } from './prompt.ts';
 import {
   getDateKeysWindowInTimezone,
+  getQuotaWindowBoundsInTimezone,
   resolveTenantTimezone,
   shouldSkipBecauseInBusinessHours,
 } from './timezone.ts';
@@ -265,6 +266,38 @@ export function buildAiSendTextPayload(params: {
   };
 }
 
+export interface WhatsAppAiQuotaSnapshot {
+  dailyUsed: number;
+  dailyLimit: number;
+  monthlyUsed: number;
+  monthlyLimit: number;
+}
+
+export type QuotaEnforcementDecision =
+  | { allowed: true }
+  | { allowed: false; exceededKind: 'daily' | 'monthly' | 'both' };
+
+/**
+ * Evaluates daily and monthly AI quota ceilings before invoking Gemini (ADR-063 Subfase 3).
+ * Blocks strictly when `dailyUsed >= dailyLimit` OR `monthlyUsed >= monthlyLimit`.
+ */
+export function evaluateQuotaEnforcement(
+  quota: WhatsAppAiQuotaSnapshot,
+): QuotaEnforcementDecision {
+  const dailyExceeded = quota.dailyUsed >= quota.dailyLimit;
+  const monthlyExceeded = quota.monthlyUsed >= quota.monthlyLimit;
+  if (dailyExceeded && monthlyExceeded) {
+    return { allowed: false, exceededKind: 'both' };
+  }
+  if (dailyExceeded) {
+    return { allowed: false, exceededKind: 'daily' };
+  }
+  if (monthlyExceeded) {
+    return { allowed: false, exceededKind: 'monthly' };
+  }
+  return { allowed: true };
+}
+
 export interface WhatsAppAiWorkerDeps {
   now?: () => Date;
   random?: () => number;
@@ -276,6 +309,18 @@ export interface WhatsAppAiWorkerDeps {
     tenantId: string,
     dateKey: string,
   ) => Promise<{ slots: PublicAvailableSlotItem[]; has_shorter_slots?: boolean }>;
+  getQuotaUsage?: (params: {
+    tenantId: string;
+    dayStartIso: string;
+    monthStartIso: string;
+  }) => Promise<WhatsAppAiQuotaSnapshot>;
+  pauseConversationForQuota?: (params: {
+    tenantId: string;
+    conversationId: string;
+    pauseUntilIso: string;
+    exceededKind: 'daily' | 'monthly' | 'both';
+    quota: WhatsAppAiQuotaSnapshot;
+  }) => Promise<void>;
   downloadMediaBase64: (params: {
     instanceName: string;
     externalMessageId: string;
@@ -350,6 +395,7 @@ export interface ProcessConversationResult {
     | 'skipped_disconnected'
     | 'skipped_in_business_hours'
     | 'skipped_sticker_only'
+    | 'skipped_quota_exceeded'
     | 'noop_no_inbound'
     | 'send_failed';
   externalMessageId?: string | null;
@@ -474,7 +520,7 @@ export async function processClaimedConversation(
       };
     }
 
-    // 5. Classify media & transcribe eligible audio (<= 120s & <= 8 MB)
+    // 5. Classify media & enforce daily/monthly AI quota BEFORE any Gemini call
     const mediaAction = classifyPendingBatchMedia(pendingInbound);
     if (mediaAction.kind === 'sticker_only') {
       return {
@@ -501,6 +547,31 @@ export async function processClaimedConversation(
         externalMessageId: sent.externalMessageId,
         error: sent.error,
       };
+    }
+
+    // ADR-063 Subfase 3: enforce daily & monthly AI quotas strictly BEFORE calling Gemini
+    if (deps.getQuotaUsage) {
+      const bounds = getQuotaWindowBoundsInTimezone(nowDate, timezone);
+      const quota = await deps.getQuotaUsage({
+        tenantId: claimed.tenant_id,
+        dayStartIso: bounds.dayStartIso,
+        monthStartIso: bounds.monthStartIso,
+      });
+      const quotaDecision = evaluateQuotaEnforcement(quota);
+      if (!quotaDecision.allowed) {
+        await deps.pauseConversationForQuota?.({
+          tenantId: claimed.tenant_id,
+          conversationId: claimed.conversation_id,
+          pauseUntilIso: bounds.nextDayStartIso,
+          exceededKind: quotaDecision.exceededKind,
+          quota,
+        });
+        return {
+          conversationId: claimed.conversation_id,
+          tenantId: claimed.tenant_id,
+          status: 'skipped_quota_exceeded',
+        };
+      }
     }
 
     const clientMessageTexts: string[] = [];
