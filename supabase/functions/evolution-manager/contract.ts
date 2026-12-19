@@ -1,13 +1,57 @@
 /**
- * [SMG][EDGE][EVOLUTION] evolution-manager contract (ADR-062 — Fase A)
+ * [SMG][EDGE][EVOLUTION] evolution-manager contract (ADR-062 + ADR-063 Webhook Sync)
  *
- * Pure helpers for Evolution API v2 (WHATSAPP-BAILEYS) instance management.
+ * Pure helpers for Evolution API v2 (WHATSAPP-BAILEYS) instance management,
+ * fail-closed webhook secret validation, and webhook synchronization (`POST /webhook/set/{instanceName}`).
  * Zero Deno dependencies so it can be unit-tested directly in Vitest.
  */
 
 export type WhatsAppInstanceStatus = 'disconnected' | 'connecting' | 'connected' | 'error';
 
-export type EvolutionManagerAction = 'status' | 'connect' | 'refresh_qr' | 'disconnect';
+export type EvolutionManagerAction =
+  | 'status'
+  | 'connect'
+  | 'refresh_qr'
+  | 'disconnect'
+  | 'sync_webhook';
+
+export const EVOLUTION_WEBHOOK_EVENTS = [
+  'QRCODE_UPDATED',
+  'CONNECTION_UPDATE',
+  'MESSAGES_UPSERT',
+  'MESSAGES_UPDATE',
+  'SEND_MESSAGE',
+] as const;
+
+export type EvolutionWebhookEventName = (typeof EVOLUTION_WEBHOOK_EVENTS)[number];
+
+export interface EvolutionWebhookSetPayload {
+  webhook: {
+    enabled: true;
+    url: string;
+    webhookByEvents: false;
+    webhookBase64: false;
+    headers: {
+      'x-evolution-webhook-secret': string;
+    };
+    events: EvolutionWebhookEventName[];
+  };
+}
+
+export interface WebhookSecretValidationResult {
+  valid: boolean;
+  secret?: string;
+  status?: number;
+  code?: string;
+  error?: string;
+}
+
+export interface SyncWebhookResult {
+  ok: true;
+  instanceName: string;
+  webhookUrl: string;
+  events: EvolutionWebhookEventName[];
+}
 
 const BLOCKED_HOSTS = new Set([
   'localhost',
@@ -78,6 +122,33 @@ export function validateEvolutionBaseUrl(rawUrl: string): {
 }
 
 /**
+ * Indica se a ação exige `EVOLUTION_WEBHOOK_SECRET` (fail-closed) para criar ou sincronizar webhook.
+ */
+export function requiresWebhookSecretForAction(action: EvolutionManagerAction): boolean {
+  return action === 'connect' || action === 'refresh_qr' || action === 'sync_webhook';
+}
+
+/**
+ * Guard fail-closed para `EVOLUTION_WEBHOOK_SECRET` em ações que configuram webhook.
+ */
+export function validateWebhookSecretForAction(
+  action: EvolutionManagerAction,
+  rawSecret: string | null | undefined,
+): WebhookSecretValidationResult {
+  const secret = String(rawSecret || '').trim();
+  if (requiresWebhookSecretForAction(action) && !secret) {
+    return {
+      valid: false,
+      status: 503,
+      code: 'EVOLUTION_WEBHOOK_SECRET_MISSING',
+      error:
+        'EVOLUTION_WEBHOOK_SECRET não configurado nos secrets do ambiente. Configure o segredo antes de criar ou sincronizar o webhook da instância.',
+    };
+  }
+  return { valid: true, secret };
+}
+
+/**
  * Normaliza o estado retornado pela Evolution API (`open`, `connecting`, `close`) para o enum do SMG.
  */
 export function normalizeEvolutionConnectionState(rawState: unknown): WhatsAppInstanceStatus {
@@ -106,9 +177,10 @@ export function parseEvolutionQrPayload(payload: unknown): {
     return { qrCodeBase64: null, pairingCode: null };
   }
   const obj = payload as Record<string, unknown>;
-  const nestedQr = (obj.qrcode && typeof obj.qrcode === 'object'
-    ? (obj.qrcode as Record<string, unknown>)
-    : null);
+  const nestedQr =
+    obj.qrcode && typeof obj.qrcode === 'object'
+      ? (obj.qrcode as Record<string, unknown>)
+      : null;
 
   const rawBase64 =
     (typeof obj.base64 === 'string' && obj.base64) ||
@@ -146,13 +218,7 @@ export function buildCreateInstancePayload(params: {
       url: params.webhookUrl.trim(),
       webhookByEvents: false,
       webhookBase64: false,
-      events: [
-        'QRCODE_UPDATED',
-        'CONNECTION_UPDATE',
-        'MESSAGES_UPSERT',
-        'MESSAGES_UPDATE',
-        'SEND_MESSAGE',
-      ],
+      events: [...EVOLUTION_WEBHOOK_EVENTS],
     };
 
     if (params.webhookSecret?.trim()) {
@@ -167,6 +233,186 @@ export function buildCreateInstancePayload(params: {
   return payload;
 }
 
+/**
+ * Monta o payload padrão da Evolution API v2 para `POST /webhook/set/{instanceName}`.
+ */
+export function buildEvolutionWebhookSetPayload(params: {
+  webhookUrl: string;
+  webhookSecret: string;
+}): EvolutionWebhookSetPayload {
+  const url = String(params.webhookUrl || '').trim();
+  const secret = String(params.webhookSecret || '').trim();
+
+  if (!url) {
+    throw new Error('webhookUrl é obrigatório para configurar o webhook na Evolution API.');
+  }
+  if (!secret) {
+    throw new Error('EVOLUTION_WEBHOOK_SECRET é obrigatório para configurar o webhook na Evolution API.');
+  }
+
+  return {
+    webhook: {
+      enabled: true,
+      url,
+      webhookByEvents: false,
+      webhookBase64: false,
+      headers: {
+        'x-evolution-webhook-secret': secret,
+      },
+      events: [...EVOLUTION_WEBHOOK_EVENTS],
+    },
+  };
+}
+
+/**
+ * Detecta respostas da Evolution API v2 indicando que a instância já existe em `POST /instance/create`.
+ */
+export function isInstanceAlreadyExistsResponse(status: number, body: unknown): boolean {
+  if (status === 403 || status === 409) return true;
+  if (status < 400 || !body || typeof body !== 'object') return false;
+
+  const serialized = JSON.stringify(body).toLowerCase();
+  return (
+    serialized.includes('already in use') ||
+    serialized.includes('already exists') ||
+    serialized.includes('já existe')
+  );
+}
+
+/**
+ * Invoca `POST {baseUrl}/webhook/set/{instanceName}` na Evolution API v2.
+ */
+export async function syncEvolutionInstanceWebhook(params: {
+  baseUrl: string;
+  instanceName: string;
+  evoHeaders: Record<string, string>;
+  webhookUrl: string;
+  webhookSecret: string;
+  fetchImpl?: typeof fetch;
+}): Promise<SyncWebhookResult> {
+  const fetchFn = params.fetchImpl ?? fetch;
+  const payload = buildEvolutionWebhookSetPayload({
+    webhookUrl: params.webhookUrl,
+    webhookSecret: params.webhookSecret,
+  });
+
+  const res = await fetchFn(
+    `${params.baseUrl}/webhook/set/${encodeURIComponent(params.instanceName)}`,
+    {
+      method: 'POST',
+      headers: params.evoHeaders,
+      body: JSON.stringify(payload),
+    },
+  );
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const upstreamMsg =
+      data && typeof data === 'object' && typeof (data as Record<string, unknown>).message === 'string'
+        ? String((data as Record<string, unknown>).message)
+        : `Evolution API retornou HTTP ${res.status} ao sincronizar webhook.`;
+    throw new Error(upstreamMsg);
+  }
+
+  return {
+    ok: true,
+    instanceName: params.instanceName,
+    webhookUrl: payload.webhook.url,
+    events: [...EVOLUTION_WEBHOOK_EVENTS],
+  };
+}
+
+/**
+ * Executa o fluxo de `connect` / `refresh_qr`:
+ * 1. Tenta `POST /instance/create` com webhook embutido.
+ * 2. Se a instância já existir (`403`/`409` ou equivalente), sincroniza obrigatoriamente
+ *    o webhook via `POST /webhook/set/{instanceName}` antes de chamar `GET /instance/connect/{instanceName}`.
+ */
+export async function executeConnectOrRefreshFlow(params: {
+  baseUrl: string;
+  instanceName: string;
+  evoHeaders: Record<string, string>;
+  webhookUrl: string;
+  webhookSecret: string;
+  fetchImpl?: typeof fetch;
+}): Promise<{
+  qrCodeBase64: string | null;
+  pairingCode: string | null;
+  webhookSynced: boolean;
+}> {
+  const fetchFn = params.fetchImpl ?? fetch;
+
+  const createRes = await fetchFn(`${params.baseUrl}/instance/create`, {
+    method: 'POST',
+    headers: params.evoHeaders,
+    body: JSON.stringify(
+      buildCreateInstancePayload({
+        instanceName: params.instanceName,
+        webhookUrl: params.webhookUrl,
+        webhookSecret: params.webhookSecret,
+      }),
+    ),
+  });
+
+  const createData = await createRes.json().catch(() => ({}));
+  let webhookSynced = false;
+
+  if (isInstanceAlreadyExistsResponse(createRes.status, createData)) {
+    await syncEvolutionInstanceWebhook({
+      baseUrl: params.baseUrl,
+      instanceName: params.instanceName,
+      evoHeaders: params.evoHeaders,
+      webhookUrl: params.webhookUrl,
+      webhookSecret: params.webhookSecret,
+      fetchImpl: fetchFn,
+    });
+    webhookSynced = true;
+  } else if (!createRes.ok) {
+    const upstreamMsg =
+      createData &&
+      typeof createData === 'object' &&
+      typeof (createData as Record<string, unknown>).message === 'string'
+        ? String((createData as Record<string, unknown>).message)
+        : `Evolution API retornou HTTP ${createRes.status} ao criar instância.`;
+    throw new Error(upstreamMsg);
+  }
+
+  let qr = parseEvolutionQrPayload(createData);
+
+  if (!qr.qrCodeBase64) {
+    const connectRes = await fetchFn(
+      `${params.baseUrl}/instance/connect/${encodeURIComponent(params.instanceName)}`,
+      {
+        method: 'GET',
+        headers: params.evoHeaders,
+      },
+    );
+    const connectData = await connectRes.json().catch(() => ({}));
+    if (!connectRes.ok) {
+      const upstreamMsg =
+        connectData &&
+        typeof connectData === 'object' &&
+        typeof (connectData as Record<string, unknown>).message === 'string'
+          ? String((connectData as Record<string, unknown>).message)
+          : `Evolution API retornou HTTP ${connectRes.status}.`;
+      throw new Error(upstreamMsg);
+    }
+    qr = parseEvolutionQrPayload(connectData);
+  }
+
+  return {
+    qrCodeBase64: qr.qrCodeBase64,
+    pairingCode: qr.pairingCode,
+    webhookSynced,
+  };
+}
+
 export function isValidEvolutionManagerAction(value: unknown): value is EvolutionManagerAction {
-  return value === 'status' || value === 'connect' || value === 'refresh_qr' || value === 'disconnect';
+  return (
+    value === 'status' ||
+    value === 'connect' ||
+    value === 'refresh_qr' ||
+    value === 'disconnect' ||
+    value === 'sync_webhook'
+  );
 }
