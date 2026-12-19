@@ -111,9 +111,15 @@ verify_jwt = false
 verify_jwt = true
 
 [functions.evolution-webhook]
-# ADR-062 (Fase A): Receptor de eventos inbound da Evolution API v2 (QRCODE_UPDATED, CONNECTION_UPDATE).
+# ADR-062 + ADR-063 (Subfase 1): Receptor de eventos inbound da Evolution API v2
+# (QRCODE_UPDATED, CONNECTION_UPDATE, MESSAGES_UPSERT, MESSAGES_UPDATE).
 # Autenticado via header x-evolution-webhook-secret comparado em tempo constante.
 verify_jwt = false
+
+[functions.whatsapp-inbox-send]
+# ADR-063 (Subfase 1): Envio manual de mensagens pela Inbox WhatsApp em Tempo Real.
+# Exige JWT autenticado + validacao interna de tenant_id, role (owner/manager/receptionist) e FeatureKey 'whatsapp'.
+verify_jwt = true
 
 [functions.stripe-checkout]
 # GTM-010 (ADR-061): Criacao de sessao Stripe Checkout / Billing Portal (feature-flagged).

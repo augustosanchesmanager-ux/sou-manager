@@ -61,6 +61,9 @@ This directory contains architectural decisions for the SOU MANA.GER project.
 | [ADR-056](./ADR-056-application-layer-repository-pattern-migration.md) | Accepted | Migração Incremental da Camada `application/` para o Padrão Repository (`UXQ-008`, 2026-11-25) |
 | [ADR-059](./ADR-059-split-payment-pending-transition-and-business-rules.md) | Accepted | Split Payment no PDV, Rastreabilidade de Parciais (`comanda_payments ↔ transactions`), Transição Automática para Pagamento Pendente e Central de Regras de Negócio (2026-11-27) |
 | [ADR-060](./ADR-060-quick-pdv-dual-and-scoped-settlement-rbac.md) | Accepted | PDV Rápido Dual (`Express 1-Toque` + `Lançamento e Baixa Simultânea`) e RBAC Escopado no Settlement (2026-11-28) |
+| [ADR-061](./ADR-061-stripe-self-service-checkout-with-assisted-fallback.md) | Accepted | Checkout Self-Service Stripe com Fallback Assistido (2026-12-08) |
+| [ADR-062](./ADR-062-whatsapp-evolution-api-baileys-integration.md) | Accepted | Integração Multi-Tenant WhatsApp via Evolution API v2 (`WHATSAPP-BAILEYS`) — Fase A (2026-12-10) |
+| [ADR-063](./ADR-063-whatsapp-ai-agent-and-realtime-inbox.md) | Accepted | Agente de Atendimento IA no WhatsApp + Inbox em Tempo Real (2026-12-14) |
 
 ---
 
