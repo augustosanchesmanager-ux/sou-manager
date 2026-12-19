@@ -4,6 +4,8 @@ import Sidebar from './Sidebar';
 import { RouteErrorBoundary } from './RouteErrorBoundary';
 import Logo from './Logo';
 import ThemeToggle from './ThemeToggle';
+import HolidayToggle from './seasonal/HolidayToggle';
+import { useThemeOptional } from '../context/ThemeContext';
 import { isManagerAccessRole, useAuth } from '../context/AuthContext';
 import NotificationCenter from './NotificationCenter';
 import Modal from './ui/Modal';
@@ -48,6 +50,8 @@ const Layout: React.FC = () => {
   const notificationsController = useNotifications('unread');
   const { unreadCount } = notificationsController;
   const isEsteticaApp = appSlug === 'estetica';
+  const themeContext = useThemeOptional();
+  const isHolidaySeason = themeContext?.isHolidaySeason ?? false;
 
   useEffect(() => {
     if (hasUnseenChangelog()) {
@@ -167,6 +171,8 @@ const Layout: React.FC = () => {
 
       <main className="flex-1 flex flex-col min-w-0 overflow-hidden relative">
         <header className={`h-16 border-b px-4 sm:px-8 flex items-center justify-between shrink-0 backdrop-blur-md sticky top-0 z-30 transition-colors duration-300 ${
+          isHolidaySeason ? 'holiday-header-surface' : ''
+        } ${
           isEsteticaApp
             ? 'border-[#DDD2B6] bg-[#F8F5ED]/92'
             : 'border-line dark:border-border-dark bg-background-light/90 dark:bg-surface-dark/90'
@@ -216,6 +222,7 @@ const Layout: React.FC = () => {
             >
               <span className="material-symbols-outlined">search</span>
             </button>
+            <HolidayToggle isEsteticaApp={isEsteticaApp} />
             <ThemeToggle />
             <button
               onClick={() => setIsNotificationsOpen(true)}

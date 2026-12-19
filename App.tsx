@@ -10,6 +10,7 @@ import {
 import { AuthProvider, isManagerAccessRole, useAuth } from './context/AuthContext';
 import { LoadingProvider } from './context/LoadingContext';
 import { ThemeProvider } from './context/ThemeContext';
+import HolidayOverlay from './components/seasonal/HolidayOverlay';
 import { isAppModuleEnabled } from './src/lib/apps/modules';
 import { buildAppUrl, isInstitutionalHostname, resolveBookingRedirectPath } from './src/lib/apps/publicUrl';
 import { AppProvider } from './src/context/AppContext';
@@ -456,6 +457,7 @@ const App: React.FC = () => {
           <AuthProvider>
             <AppDocumentTitle />
             <TenantProvider>
+              <HolidayOverlay />
               {isLocalDemoEnabled() && (
                 <div
                   role="status"
