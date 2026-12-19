@@ -30,6 +30,15 @@ import { receivableRepository } from '../domain/receivable/repository';
 import { transactionRepository } from '../domain/transaction/repository';
 import { clientRepository } from '../domain/client/repository';
 import { staffRepository } from '../domain/staff/repository';
+import { serviceRepository } from '../domain/service/repository';
+import { supplyRepository } from '../domain/supply/repository';
+import { getCatalogDisplayName } from '../src/lib/catalog/display';
+import { buildCheckoutEditUrl } from '../src/lib/routing/checkoutReturn';
+import {
+    computeEditableComandaTotals,
+    persistOpenComandaEdits,
+    type EditableComandaItemDraft,
+} from '../application/checkout/comandaEdit';
 import { financialReversalRepository } from '../domain/financial/reversal-repository';
 import { chefClubPlanRepository } from '../domain/chefClub/plan-repository';
 import {
@@ -43,6 +52,8 @@ import {
     AccountsReceivableKPIs,
     AccountsReceivableFilters,
     SettlementModal,
+    type SettlementCatalogOption,
+    type SettlementStaffOption,
     CancelComandaModal,
     DepositWalletModal,
     LimitWalletModal,
@@ -161,6 +172,14 @@ const AccountsReceivable: React.FC = () => {
     const [settlementZeroPin, setSettlementZeroPin] = useState('');
     const [settlementClubCredits, setSettlementClubCredits] = useState<ChefClubClientCredits | null>(null);
     const [settlementClubCreditsLoading, setSettlementClubCreditsLoading] = useState(false);
+    const [draftItems, setDraftItems] = useState<EditableComandaItemDraft[]>([]);
+    const [draftDiscountInput, setDraftDiscountInput] = useState<string>('0');
+    const [draftItemsDirty, setDraftItemsDirty] = useState(false);
+    const [paidAmountTouched, setPaidAmountTouched] = useState(false);
+    const [isSavingDraftOnly, setIsSavingDraftOnly] = useState(false);
+    const [catalogOptions, setCatalogOptions] = useState<SettlementCatalogOption[]>([]);
+    const [staffOptions, setStaffOptions] = useState<SettlementStaffOption[]>([]);
+    const [catalogLoading, setCatalogLoading] = useState(false);
     const settlementLockRef = React.useRef(false);
     const [cancelEntry, setCancelEntry] = useState<AREntry | null>(null);
     const [cancelReasonType, setCancelReasonType] = useState<CancelReasonType | ''>('');
@@ -296,6 +315,7 @@ const AccountsReceivable: React.FC = () => {
                     const unitPrice = Number(item.unit_price || 0);
                     const itemParticipants = (participantsByItemId[item.id] || []).map((participant) => ({
                         id: participant.id,
+                        staffId: participant.staff_id || null,
                         staffName: participant.staff_id ? staffNameById[participant.staff_id] || 'Profissional não encontrado' : 'Profissional não informado',
                         payoutType: participant.payout_type || 'percentage',
                         payoutValue: Number(participant.payout_value || 0),
@@ -311,6 +331,7 @@ const AccountsReceivable: React.FC = () => {
                         quantity,
                         unitPrice,
                         total: quantity * unitPrice,
+                        staffId: item.staff_id || null,
                         staffName: item.staff_id ? staffNameById[item.staff_id] || 'Profissional não encontrado' : 'Sem profissional',
                         participants: itemParticipants,
                     };
@@ -324,6 +345,7 @@ const AccountsReceivable: React.FC = () => {
                     clientPhone: client.phone,
                     status: comanda.status,
                     createdAt: comanda.created_at,
+                    mainStaffId: comanda.staff_id || null,
                     mainStaffName: comanda.staff_id ? staffNameById[comanda.staff_id] || 'Profissional não encontrado' : 'Sem profissional principal',
                     grossSubtotal,
                     discount: Number(comanda.discount || 0),
@@ -488,6 +510,28 @@ const AccountsReceivable: React.FC = () => {
     }, [tenantId, filterMonth]);
 
     const openSettlementModal = async (entry: AREntry) => {
+        const detail = openComandaDetails[entry.id];
+        const initialDraftItems: EditableComandaItemDraft[] = (detail?.items || []).map((item, idx) => ({
+            localKey: item.id || `item-${idx}`,
+            dbId: item.id,
+            type: item.productId && !item.serviceId ? 'product' : 'service',
+            serviceId: item.serviceId || null,
+            productId: item.productId || null,
+            name: item.name,
+            quantity: Math.max(1, Number(item.quantity || 1)),
+            unitPrice: Number(item.unitPrice || 0),
+            staffId: item.staffId || detail?.mainStaffId || null,
+            staffName: item.staffName || 'Sem profissional',
+            participants: (item.participants || []).map((participant) => ({
+                id: participant.id,
+                staffId: participant.staffId || null,
+                staffName: participant.staffName,
+                payoutType: participant.payoutType,
+                payoutValue: participant.payoutValue,
+                role: participant.role,
+            })),
+        }));
+
         setSettlementEntry(entry);
         setSettlementPaymentMethod('pix');
         setSettlementPaymentDate(toDateTimeInputValue(new Date()));
@@ -497,6 +541,44 @@ const AccountsReceivable: React.FC = () => {
         setSettlementMode('payment');
         setSettlementZeroReason('');
         setSettlementClubCredits(null);
+        setDraftItems(initialDraftItems);
+        setDraftDiscountInput(String(Number(detail?.discount || 0)));
+        setDraftItemsDirty(false);
+        setPaidAmountTouched(false);
+
+        if (tenantId && catalogOptions.length === 0 && !catalogLoading) {
+            setCatalogLoading(true);
+            Promise.all([
+                serviceRepository.listFull(tenantId).then((rows) => rows.filter((s: any) => s.active !== false)).catch(() => []),
+                supplyRepository.listActiveProducts(tenantId).catch(() => []),
+                staffRepository.list(tenantId).catch(() => []),
+            ])
+                .then(([serviceRows, productRows, staffRows]) => {
+                    const mappedCatalog: SettlementCatalogOption[] = [
+                        ...(serviceRows || []).map((service: any) => ({
+                            id: service.id,
+                            type: 'service' as const,
+                            name: getCatalogDisplayName(service),
+                            price: Number(service.price || 0),
+                        })),
+                        ...(productRows || []).map((product: any) => ({
+                            id: product.id,
+                            type: 'product' as const,
+                            name: getCatalogDisplayName(product),
+                            price: Number(product.price || 0),
+                        })),
+                    ];
+                    setCatalogOptions(mappedCatalog);
+                    setStaffOptions(
+                        (staffRows || [])
+                            .filter((staff: any) => staff.active !== false)
+                            .map((staff: any) => ({ id: staff.id, name: staff.name })),
+                    );
+                })
+                .finally(() => {
+                    setCatalogLoading(false);
+                });
+        }
 
         if (entry.clientId && tenantId) {
             setSettlementClubCreditsLoading(true);
@@ -515,7 +597,7 @@ const AccountsReceivable: React.FC = () => {
     };
 
     const closeSettlementModal = () => {
-        if (markingPaid) return;
+        if (markingPaid || isSavingDraftOnly) return;
         setSettlementEntry(null);
         setSettlementPaidAmount('');
         setSettlementNotes('');
@@ -525,6 +607,101 @@ const AccountsReceivable: React.FC = () => {
         setSettlementZeroPin('');
         setSettlementClubCredits(null);
         setSettlementClubCreditsLoading(false);
+        setDraftItems([]);
+        setDraftDiscountInput('0');
+        setDraftItemsDirty(false);
+        setPaidAmountTouched(false);
+    };
+
+    const syncAutoPaidAmountFromDraft = (nextItems: EditableComandaItemDraft[], nextDiscount: string) => {
+        if (paidAmountTouched || !settlementEntry) return;
+        const { netTotal } = computeEditableComandaTotals(nextItems, nextDiscount);
+        const alreadyPaid = paidByComandaId[settlementEntry.id] || 0;
+        const remaining = Math.max(0, Math.round((netTotal - alreadyPaid) * 100) / 100);
+        setSettlementPaidAmount(remaining.toFixed(2));
+    };
+
+    const handleAddDraftItem = (option: SettlementCatalogOption, staffId: string | null) => {
+        const staffName =
+            staffOptions.find((s) => s.id === staffId)?.name || 'Sem profissional';
+        const nextItems: EditableComandaItemDraft[] = [
+            ...draftItems,
+            {
+                localKey: `new-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+                dbId: null,
+                type: option.type,
+                serviceId: option.type === 'service' ? option.id : null,
+                productId: option.type === 'product' ? option.id : null,
+                name: option.name,
+                quantity: 1,
+                unitPrice: option.price,
+                staffId,
+                staffName,
+                participants: [],
+            },
+        ];
+        setDraftItems(nextItems);
+        setDraftItemsDirty(true);
+        syncAutoPaidAmountFromDraft(nextItems, draftDiscountInput);
+    };
+
+    const handleUpdateDraftItemQuantity = (localKey: string, delta: number) => {
+        const nextItems = draftItems
+            .map((item) => {
+                if (item.localKey !== localKey) return item;
+                const nextQty = item.quantity + delta;
+                return nextQty > 0 ? { ...item, quantity: nextQty } : item;
+            });
+        setDraftItems(nextItems);
+        setDraftItemsDirty(true);
+        syncAutoPaidAmountFromDraft(nextItems, draftDiscountInput);
+    };
+
+    const handleRemoveDraftItem = (localKey: string) => {
+        if (draftItems.length <= 1) return;
+        const nextItems = draftItems.filter((item) => item.localKey !== localKey);
+        setDraftItems(nextItems);
+        setDraftItemsDirty(true);
+        syncAutoPaidAmountFromDraft(nextItems, draftDiscountInput);
+    };
+
+    const handleDraftDiscountChange = (nextDiscount: string) => {
+        setDraftDiscountInput(nextDiscount);
+        syncAutoPaidAmountFromDraft(draftItems, nextDiscount);
+    };
+
+    const handlePaidAmountChange = (value: string) => {
+        setPaidAmountTouched(true);
+        setSettlementPaidAmount(value);
+    };
+
+    const handleSaveDraftOnly = async () => {
+        if (settlementLockRef.current || isSavingDraftOnly) return;
+        if (!tenantId || !settlementEntry) return;
+        if (draftItems.length === 0) {
+            setToast({ message: 'A comanda precisa de pelo menos um item.', type: 'error' });
+            return;
+        }
+
+        setIsSavingDraftOnly(true);
+        try {
+            await persistOpenComandaEdits({
+                tenantId,
+                comandaId: settlementEntry.id,
+                items: draftItems,
+                discount: draftDiscountInput,
+                itemsChanged: draftItemsDirty,
+            });
+            setToast({ message: 'Comanda atualizada e mantida em aberto!', type: 'success' });
+            setDraftItemsDirty(false);
+            closeSettlementModal();
+            await fetchData();
+        } catch (err: any) {
+            console.error('Erro ao salvar edição da comanda:', err);
+            setToast({ message: err?.message || 'Não foi possível salvar os ajustes da comanda.', type: 'error' });
+        } finally {
+            setIsSavingDraftOnly(false);
+        }
     };
 
     const handleConfirmSettlement = async () => {
@@ -562,10 +739,24 @@ const AccountsReceivable: React.FC = () => {
         try {
             const barberSupabase = getScopedClient('barber');
             const detail = openComandaDetails[settlementEntry.id];
+            if (hasSettlementDraftChanges) {
+                await persistOpenComandaEdits({
+                    tenantId,
+                    comandaId: settlementEntry.id,
+                    items: draftItems,
+                    discount: draftDiscountInput,
+                    itemsChanged: draftItemsDirty,
+                });
+            }
+            const firstStaffId =
+                draftItems[0]?.participants?.[0]?.staffId ||
+                draftItems[0]?.staffId ||
+                detail?.items?.[0]?.participants?.[0]?.id ||
+                null;
             const noteParts = [
                 `Origem: accounts_receivable`,
                 `Comanda: #${getShortId(settlementEntry.id)}`,
-                detail?.discount ? `Desconto atual: ${formatCurrency(detail.discount)}` : null,
+                settlementDiscount > 0 ? `Desconto atual: ${formatCurrency(settlementDiscount)}` : null,
                 settlementNotes.trim() ? `Observação: ${settlementNotes.trim()}` : null,
             ].filter(Boolean);
             if (settlementMode === 'payment') {
@@ -573,7 +764,7 @@ const AccountsReceivable: React.FC = () => {
                     tenantId,
                     settlementEntry.id,
                     settlementEntry.clientId,
-                    detail?.items?.[0]?.participants?.[0]?.id || null,
+                    firstStaffId,
                     paidAmount,
                     settlementPaymentMethod,
                     'fiado_single_settlement',
@@ -1446,18 +1637,43 @@ const AccountsReceivable: React.FC = () => {
     const resetListFilters = () => setListFilters({ ...DEFAULT_AR_FILTERS });
 
     const settlementDetail = settlementEntry ? openComandaDetails[settlementEntry.id] : null;
-    const settlementGross = settlementDetail?.grossSubtotal || settlementEntry?.amount || 0;
-    const settlementDiscount = settlementDetail?.discount || 0;
-    const settlementNet = settlementDetail?.netTotal || settlementEntry?.amount || 0;
+    const draftTotals = useMemo(() => {
+        if (draftItems.length > 0) {
+            return computeEditableComandaTotals(draftItems, draftDiscountInput);
+        }
+        return {
+            grossSubtotal: settlementDetail?.grossSubtotal || settlementEntry?.amount || 0,
+            discount: settlementDetail?.discount || 0,
+            netTotal: settlementDetail?.netTotal || settlementEntry?.amount || 0,
+        };
+    }, [draftItems, draftDiscountInput, settlementDetail, settlementEntry]);
+    const settlementGross = draftTotals.grossSubtotal;
+    const settlementDiscount = draftTotals.discount;
+    const settlementNet = draftTotals.netTotal;
+    const hasSettlementDraftChanges = Boolean(
+        settlementEntry &&
+        (
+            draftItemsDirty ||
+            Math.abs(settlementDiscount - Number(settlementDetail?.discount || 0)) > 0.009
+        ),
+    );
     const settlementRequiredClubCredits = useMemo(() => {
+        if (draftItems.length > 0) {
+            return draftItems.reduce((total, item) => (
+                item.serviceId ? total + Math.max(0, Number(item.quantity || 0)) : total
+            ), 0);
+        }
         if (!settlementDetail) return 0;
         return settlementDetail.items.reduce((total, item) => (
             item.serviceId ? total + Math.max(0, Number(item.quantity || 0)) : total
         ), 0);
-    }, [settlementDetail]);
+    }, [draftItems, settlementDetail]);
     const settlementClubCanCover = useMemo(() => {
-        if (!settlementDetail || !settlementClubCredits || settlementRequiredClubCredits <= 0) return false;
-        const requiredByService = settlementDetail.items.reduce((acc, item) => {
+        const sourceItems = draftItems.length > 0
+            ? draftItems
+            : (settlementDetail?.items || []);
+        if (!sourceItems.length || !settlementClubCredits || settlementRequiredClubCredits <= 0) return false;
+        const requiredByService = sourceItems.reduce((acc, item) => {
             if (!item.serviceId) return acc;
             acc[item.serviceId] = (acc[item.serviceId] || 0) + Math.max(0, Number(item.quantity || 0));
             return acc;
@@ -1466,7 +1682,7 @@ const AccountsReceivable: React.FC = () => {
         return Object.entries(requiredByService).every(([serviceId, required]) =>
             getAvailableCreditsForService(settlementClubCredits.serviceBalances, serviceId) >= Number(required || 0),
         );
-    }, [settlementClubCredits, settlementDetail, settlementRequiredClubCredits]);
+    }, [draftItems, settlementClubCredits, settlementDetail, settlementRequiredClubCredits]);
     const parsedSettlementPaidAmount = Number(String(settlementPaidAmount || 0).replace(',', '.'));
     const settlementDifference = Number.isFinite(parsedSettlementPaidAmount)
         ? parsedSettlementPaidAmount - settlementNet
@@ -2013,8 +2229,8 @@ const AccountsReceivable: React.FC = () => {
                                                             <>
                                                                 <button
                                                                     type="button"
-                                                                    onClick={() => navigate(`/checkout/${entry.id}`)}
-                                                                    title="Abrir comanda no Checkout"
+                                                                    onClick={() => navigate(buildCheckoutEditUrl(entry.id, '/accounts-receivable?tab=comandas'))}
+                                                                    title="Abrir comanda no Checkout completo"
                                                                     className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[11px] font-bold text-slate-700 shadow-sm transition hover:bg-slate-50 dark:border-border-dark dark:bg-card-dark dark:text-slate-300 dark:hover:bg-white/5"
                                                                 >
                                                                     <ExternalLink className="size-3" />
@@ -2183,8 +2399,8 @@ const AccountsReceivable: React.FC = () => {
                                                         <>
                                                             <button
                                                                 type="button"
-                                                                onClick={() => navigate(`/checkout/${entry.id}`)}
-                                                                title="Abrir comanda no Checkout"
+                                                                onClick={() => navigate(buildCheckoutEditUrl(entry.id, '/accounts-receivable?tab=comandas'))}
+                                                                title="Abrir comanda no Checkout completo"
                                                                 className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-700 shadow-sm transition hover:bg-slate-50 dark:border-border-dark dark:bg-card-dark dark:text-slate-300 dark:hover:bg-white/5"
                                                             >
                                                                 <ExternalLink className="size-3" />
@@ -2299,7 +2515,7 @@ const AccountsReceivable: React.FC = () => {
                 settlementMode={settlementMode}
                 onSettlementModeChange={setSettlementMode}
                 settlementPaidAmount={settlementPaidAmount}
-                onSettlementPaidAmountChange={setSettlementPaidAmount}
+                onSettlementPaidAmountChange={handlePaidAmountChange}
                 settlementPaymentMethod={settlementPaymentMethod}
                 onSettlementPaymentMethodChange={setSettlementPaymentMethod}
                 settlementPaymentDate={settlementPaymentDate}
@@ -2316,6 +2532,18 @@ const AccountsReceivable: React.FC = () => {
                 canUseAdministrativeZeroClose={canUseAdministrativeZeroClose}
                 isSubmitting={markingPaid === settlementEntry?.id}
                 onConfirm={handleConfirmSettlement}
+                draftItems={settlementDetail ? draftItems : undefined}
+                draftDiscount={draftDiscountInput}
+                onDraftDiscountChange={handleDraftDiscountChange}
+                onAddDraftItem={handleAddDraftItem}
+                onUpdateDraftItemQuantity={handleUpdateDraftItemQuantity}
+                onRemoveDraftItem={handleRemoveDraftItem}
+                catalogOptions={catalogOptions}
+                staffOptions={staffOptions}
+                catalogLoading={catalogLoading}
+                hasDraftChanges={hasSettlementDraftChanges}
+                isSavingDraftOnly={isSavingDraftOnly}
+                onSaveDraftOnly={handleSaveDraftOnly}
             />
 
             <CancelComandaModal
