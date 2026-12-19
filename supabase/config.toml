@@ -121,6 +121,11 @@ verify_jwt = false
 # Exige JWT autenticado + validacao interna de tenant_id, role (owner/manager/receptionist) e FeatureKey 'whatsapp'.
 verify_jwt = true
 
+[functions.whatsapp-ai-worker]
+# ADR-063 (Subfase 2): Worker autonomo do agente IA WhatsApp (disparo assincrono pos-debounce + pg_cron fallback).
+# Autenticado internamente via header x-worker-secret comparado em tempo constante.
+verify_jwt = false
+
 [functions.stripe-checkout]
 # GTM-010 (ADR-061): Criacao de sessao Stripe Checkout / Billing Portal (feature-flagged).
 # Exige JWT autenticado + validacao interna de tenant_id e role (owner/manager/super_admin).
