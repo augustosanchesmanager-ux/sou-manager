@@ -31,6 +31,8 @@ export interface TenantBusinessRules {
   // 4. Caixa & Segurança
   refund_method: RefundMethod;
   require_manager_pin_rules: ManagerPinRules;
+  cashflow_opening_balance_date: string | null;
+  cashflow_opening_balance_amount: number;
 }
 
 export const DEFAULT_TENANT_BUSINESS_RULES: TenantBusinessRules = {
@@ -49,6 +51,8 @@ export const DEFAULT_TENANT_BUSINESS_RULES: TenantBusinessRules = {
     zero_close: true,
     discount_above_pct: 20,
   },
+  cashflow_opening_balance_date: null,
+  cashflow_opening_balance_amount: 0,
 };
 
 const VALID_PARTIAL_COMMISSION: PartialPaymentCommissionPolicy[] = [
@@ -80,6 +84,25 @@ const clampNumber = (value: unknown, min: number, max: number, fallback: number)
   return Math.min(max, Math.max(min, n));
 };
 
+const normalizeIsoDateOrNull = (value: unknown): string | null => {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return null;
+  const [y, m, d] = trimmed.split('-').map(Number);
+  const parsed = new Date(Date.UTC(y, m - 1, d));
+  if (
+    parsed.getUTCFullYear() !== y ||
+    parsed.getUTCMonth() + 1 !== m ||
+    parsed.getUTCDate() !== d
+  ) {
+    return null;
+  }
+  return trimmed;
+};
+
+const roundCurrency = (value: number): number =>
+  Math.round((value + Number.EPSILON) * 100) / 100;
+
 /**
  * Resolve e sanitiza regras de negócio do tenant com defaults canônicos seguros.
  */
@@ -93,6 +116,10 @@ export const resolveTenantBusinessRules = (
   const refundMethod: RefundMethod = REFUND_METHODS.some((m) => m.value === candidateRefund)
     ? (candidateRefund as RefundMethod)
     : DEFAULT_REFUND_METHOD;
+  const openingDate = normalizeIsoDateOrNull(input.cashflow_opening_balance_date);
+  const openingAmount = openingDate
+    ? roundCurrency(clampNumber(input.cashflow_opening_balance_amount, -100_000_000, 100_000_000, 0))
+    : 0;
 
   return {
     partial_payment_commission_policy: VALID_PARTIAL_COMMISSION.includes(
@@ -159,6 +186,8 @@ export const resolveTenantBusinessRules = (
         DEFAULT_TENANT_BUSINESS_RULES.require_manager_pin_rules.discount_above_pct,
       ),
     },
+    cashflow_opening_balance_date: openingDate,
+    cashflow_opening_balance_amount: openingAmount,
   };
 };
 

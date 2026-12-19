@@ -1,5 +1,7 @@
 import React, { useMemo, useState, useRef, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
+import { useThemeOptional } from '../../context/ThemeContext';
+import { isHolidaySeason as checkHolidaySeason } from '../../src/lib/theme/seasonalTheme';
 import { getBusinessLabels } from '../../src/lib/apps/businessLabels';
 import type { DashboardPeriod, DashboardMetrics } from '../../src/modules/dashboard';
 import { getTimeOfDayGreeting, formatDateInSaoPaulo } from '../../src/modules/dashboard/timezone';
@@ -66,6 +68,8 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
   onOpenBarberStatement,
 }) => {
   const { user } = useAuth();
+  const themeContext = useThemeOptional();
+  const isHolidaySeason = themeContext?.isHolidaySeason ?? checkHolidaySeason();
   const [isPeriodOpen, setIsPeriodOpen] = useState(false);
   const [isCashMenuOpen, setIsCashMenuOpen] = useState(false);
   const cashMenuRef = useRef<HTMLDivElement>(null);
@@ -257,20 +261,44 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
   }, [period, todayKpis, metrics]);
 
   return (
-    <section className="relative rounded-2xl border border-line dark:border-border-dark bg-card dark:bg-card-dark p-5 sm:p-6 shadow-sm transition-colors">
+    <section
+      className={`relative rounded-2xl border border-line dark:border-border-dark bg-card dark:bg-card-dark p-5 sm:p-6 shadow-sm transition-colors ${
+        isHolidaySeason ? 'holiday-dashboard-card' : ''
+      }`}
+    >
       <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
         {/* Identificação e Saudação (Zero Slop) */}
-        <div className="space-y-1.5 min-w-0">
-          <div className="flex items-center gap-2 text-xs font-semibold text-ink-soft">
-            <span className="material-symbols-outlined text-base text-primary">{greeting.icon}</span>
+        <div className="space-y-2 min-w-0">
+          <h1 className="font-display text-xl sm:text-2xl xl:text-[28px] font-medium tracking-tight text-ink dark:text-white flex flex-wrap items-center gap-x-2.5 gap-y-1 leading-snug">
+            <span className="material-symbols-outlined text-2xl sm:text-[28px] text-primary shrink-0">
+              {greeting.icon}
+            </span>
             <span>{greeting.text}, {displayName}</span>
-            <span>•</span>
-            <span className="capitalize">{todayFormatted}</span>
-          </div>
-
-          <h1 className="font-display text-2xl sm:text-3xl font-medium tracking-tight text-ink dark:text-white">
-            {isEsteticaApp ? 'Resumo operacional da clínica' : 'Visão geral do movimento e financeiro de hoje.'}
+            <span aria-hidden="true" className="text-ink-soft/60 font-normal">•</span>
+            <span className="capitalize text-ink/85 dark:text-white/85 font-normal">
+              {todayFormatted}
+            </span>
           </h1>
+
+          {isHolidaySeason && (
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                data-testid="dashboard-holiday-badge"
+                className="holiday-badge inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold tracking-tight shrink-0"
+              >
+                <span className="material-symbols-outlined text-[13px] leading-none">celebration</span>
+                <span>Boas Festas!</span>
+              </span>
+              <p
+                data-testid="dashboard-holiday-message"
+                className="text-xs sm:text-sm text-ink-soft"
+              >
+                {isEsteticaApp
+                  ? 'Desejamos um fim de ano brilhante e uma agenda cheia para a clínica.'
+                  : 'Desejamos um Natal iluminado e ótimos atendimentos nesta reta final do ano.'}
+              </p>
+            </div>
+          )}
 
           {/* Ações Rápidas: 1 Primário Dourado + 1 Menu Secundário Consolidado */}
           <div className="flex flex-wrap items-center gap-2.5 pt-2">

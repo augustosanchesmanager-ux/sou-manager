@@ -308,6 +308,7 @@ const Payroll: React.FC = () => {
             try {
                 await payout.markSettlementAsPaid(tenantId, payModalRow.settlement!.id, {
                     paymentMethod,
+                    staffName: payModalRow.professionalName,
                 });
                 setToast({ message: 'Pagamento registrado.', type: 'success' });
                 setPayModalRow(null);

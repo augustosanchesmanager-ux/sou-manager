@@ -51,6 +51,62 @@ interface RawComandaItemRow {
   services?: { name?: string | null } | null;
 }
 
+interface RawComandaPaymentRow {
+  id?: string;
+  comanda_id: string;
+  payment_type?: string | null;
+  payment_method?: string | null;
+  amount?: number | string | null;
+}
+
+export function resolveCardFeeRateForMethod(method?: string | null): number {
+  const normalized = String(method || '').trim();
+  if (!normalized) return 0;
+  if (/cr[eé]dito|credit/i.test(normalized)) return 2.89;
+  if (/d[eé]bito|debit/i.test(normalized)) return 1.25;
+  if (/cart[aã]o|card/i.test(normalized)) return 2.0;
+  return 0;
+}
+
+export function resolveSplitPaymentCardFeeInput(
+  payments: RawComandaPaymentRow[] | undefined,
+  isPaid: boolean,
+): { paymentMethod: string; feePercentage: number } {
+  if (!payments || payments.length === 0) {
+    const fallbackMethod = isPaid ? 'Cartão' : 'Em Aberto';
+    return {
+      paymentMethod: fallbackMethod,
+      feePercentage: resolveCardFeeRateForMethod(fallbackMethod),
+    };
+  }
+
+  const labels: string[] = [];
+  let totalAmount = 0;
+  let weightedRateSum = 0;
+  let simpleRateSum = 0;
+
+  for (const pay of payments) {
+    const label = String(pay.payment_method || pay.payment_type || '').trim();
+    if (label && !labels.includes(label)) {
+      labels.push(label);
+    }
+
+    const rate = resolveCardFeeRateForMethod(label);
+    const amt = Math.max(0, Number(pay.amount) || 0);
+    totalAmount += amt;
+    weightedRateSum += rate * amt;
+    simpleRateSum += rate;
+  }
+
+  const rawPercentage =
+    totalAmount > 0 ? weightedRateSum / totalAmount : simpleRateSum / payments.length;
+
+  return {
+    paymentMethod: labels.length > 0 ? labels.join(' + ') : isPaid ? 'Cartão' : 'Em Aberto',
+    feePercentage: Math.round(rawPercentage * 10000) / 10000,
+  };
+}
+
 export async function fetchStatementStaff(tenantId: string): Promise<StatementStaffMember[]> {
   const { data, error } = await supabase
     .from('staff')
@@ -251,7 +307,7 @@ export async function fetchBarberStatementData(params: {
 
   // 6.1 Buscar pagamentos e política de taxa de maquininha do profissional (Frente B)
   const staffFeePolicy = await cardFeeRepository.getStaffPolicy(tenantId, staffId);
-  const paymentsByComandaId = new Map<string, any>();
+  const paymentsByComandaId = new Map<string, RawComandaPaymentRow[]>();
 
   if (allComandaIds.length > 0) {
     try {
@@ -263,8 +319,10 @@ export async function fetchBarberStatementData(params: {
         .is('reversed_at', null);
 
       if (payData) {
-        for (const p of payData) {
-          paymentsByComandaId.set(p.comanda_id, p);
+        for (const p of payData as RawComandaPaymentRow[]) {
+          const existing = paymentsByComandaId.get(p.comanda_id) ?? [];
+          existing.push(p);
+          paymentsByComandaId.set(p.comanda_id, existing);
         }
       }
     } catch {
@@ -273,20 +331,8 @@ export async function fetchBarberStatementData(params: {
   }
 
   const resolveItemCardFee = (comandaId: string, gross: number, rate: number, isPaid: boolean) => {
-    const pay = paymentsByComandaId.get(comandaId);
-    const method = pay?.payment_method || pay?.payment_type || (isPaid ? 'Cartão' : 'Em Aberto');
-    const isCredit = /cr[eé]dito|credit/i.test(method);
-    const isDebit = /d[eé]bito|debit/i.test(method);
-    const isCard = isCredit || isDebit || /cart[aã]o|card/i.test(method);
-
-    let feePercentage = 0;
-    if (isCredit) {
-      feePercentage = 2.89;
-    } else if (isDebit) {
-      feePercentage = 1.25;
-    } else if (isCard) {
-      feePercentage = 2.0;
-    }
+    const payments = paymentsByComandaId.get(comandaId);
+    const { paymentMethod: method, feePercentage } = resolveSplitPaymentCardFeeInput(payments, isPaid);
 
     const split = calculateCardFeeSplit({
       grossAmount: gross,

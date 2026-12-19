@@ -85,12 +85,13 @@ export const portalApi = {
 
     // Future portal APIs can be added here
     getTenantBySlug: async (slug: string) => {
-        const { data } = await supabase
-            .from('tenants')
-            .select('id, name, slug')
-            .eq('slug', slug)
-            .single();
-        return data;
+        const normalized = slug.trim();
+        if (!normalized) return null;
+        const { data, error } = await supabase
+            .rpc('resolve_public_tenant', { p_identifier: normalized });
+        if (error) return null;
+        const row = Array.isArray(data) ? (data[0] ?? null) : (data ?? null);
+        return row as { id: string; name: string; slug: string } | null;
     },
 
     getClientPortalAddon: async (tenantId: string) => {

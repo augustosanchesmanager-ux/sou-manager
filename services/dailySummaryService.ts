@@ -106,8 +106,9 @@ export const dailySummaryService = {
         .select('id, description, amount, date, status, category, type')
         .eq('tenant_id', tenantId)
         .eq('type', 'expense')
-        .gte('date', targetDateStr)
-        .lte('date', targetDateStr),
+        .eq('status', 'paid')
+        .gte('date', startIso)
+        .lte('date', endIso),
 
       supabase
         .from('commission_records')
@@ -245,7 +246,8 @@ export const dailySummaryService = {
     let totalCommissionsCalculated = 0;
     const staffClosing = staffList.map((st) => {
       const stClosedCmds = closedComandas.filter((c) => c.staff_id === st.id);
-      const cashRevenue = stClosedCmds.reduce((acc, c) => acc + (Number(c.total) || 0), 0);
+      const stCashCmds = stClosedCmds.filter((c) => c.financial_effect !== false);
+      const cashRevenue = stCashCmds.reduce((acc, c) => acc + (Number(c.total) || 0), 0);
       const commissionAmount = commissionByStaff.get(st.id) || 0;
       totalCommissionsCalculated += commissionAmount;
 

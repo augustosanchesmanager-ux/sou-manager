@@ -33,9 +33,11 @@ export interface ComandaItemDetail {
     quantity: number;
     unitPrice: number;
     total: number;
+    staffId?: string | null;
     staffName: string;
     participants: {
         id: string;
+        staffId?: string | null;
         staffName: string;
         payoutType: string;
         payoutValue: number;
@@ -50,6 +52,7 @@ export interface OpenComandaDetail {
     clientPhone: string | null;
     status: string;
     createdAt: string;
+    mainStaffId?: string | null;
     mainStaffName: string;
     grossSubtotal: number;
     discount: number;
