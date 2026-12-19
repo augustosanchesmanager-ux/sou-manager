@@ -6,6 +6,9 @@ import {
   type QueueAppointment,
 } from '../../src/utils/barberQueue';
 import AppointmentActionMenu from './AppointmentActionMenu';
+import { CategoryIcon } from './CategoryIcon';
+import { getCategoryMeta } from '../../domain/scheduleBlock/categories';
+import { getBlocksForDate, toDateKey, type ScheduleBlock } from '../../services/scheduleBlocksApi';
 
 export interface BarberChairQueueProps {
   appointments: QueueAppointment[];
@@ -13,6 +16,10 @@ export interface BarberChairQueueProps {
   selectedStaffId: string;
   onSelectStaff: (staffId: string) => void;
   isBarberRole: boolean;
+  scheduleBlocks?: ScheduleBlock[];
+  selectedDateKey?: string;
+  onOpenTimeOffHub?: () => void;
+  onSelectBlock?: (block: ScheduleBlock) => void;
   onStartAppointment: (apt: QueueAppointment) => void;
   onFinishAppointment: (apt: QueueAppointment) => void;
   onOpenDetails: (apt: QueueAppointment) => void;
@@ -34,6 +41,10 @@ export const BarberChairQueue: React.FC<BarberChairQueueProps> = ({
   selectedStaffId,
   onSelectStaff,
   isBarberRole,
+  scheduleBlocks = [],
+  selectedDateKey,
+  onOpenTimeOffHub,
+  onSelectBlock,
   onStartAppointment,
   onFinishAppointment,
   onOpenDetails,
@@ -56,6 +67,15 @@ export const BarberChairQueue: React.FC<BarberChairQueueProps> = ({
   }, [appointments, selectedStaffId]);
 
   const activeStaff = staffList.find((s) => s.id === selectedStaffId);
+  const targetDateKey = selectedDateKey || toDateKey(new Date());
+
+  const activeDayBlocks = useMemo(() => {
+    if (!scheduleBlocks || scheduleBlocks.length === 0) return [];
+    const targetStaffId = selectedStaffId === 'all' ? null : selectedStaffId;
+    return getBlocksForDate(scheduleBlocks, targetDateKey, targetStaffId).filter(
+      (b) => (b.approval_status || 'approved') === 'approved',
+    );
+  }, [scheduleBlocks, targetDateKey, selectedStaffId]);
 
   const formatDecimalHour = (decimal: number) => {
     const h = Math.floor(decimal);
@@ -136,6 +156,57 @@ export const BarberChairQueue: React.FC<BarberChairQueueProps> = ({
           </div>
         )}
       </section>
+
+      {/* Avisos de Folga, Férias, Pausa ou Fechamento da Unidade no Dia */}
+      {activeDayBlocks.length > 0 && (
+        <section className="space-y-2">
+          {activeDayBlocks.map((block) => {
+            const meta = getCategoryMeta(block);
+            const isShopWide = !block.professional_id;
+            const ownerName = isShopWide
+              ? 'Toda a barbearia'
+              : staffList.find((s) => s.id === block.professional_id)?.name || 'Profissional';
+            const timeLabel =
+              block.block_type === 'full_day'
+                ? 'Dia inteiro'
+                : `${(block.start_time || '').slice(0, 5)} às ${(block.end_time || '').slice(0, 5)}`;
+
+            return (
+              <div
+                key={block.id}
+                onClick={() => onSelectBlock?.(block)}
+                className={`rounded-2xl border px-4 py-3 flex flex-wrap items-center justify-between gap-3 ${meta.badgeClass} ${
+                  onSelectBlock ? 'cursor-pointer hover:brightness-95 transition-all' : ''
+                }`}
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className={`size-9 rounded-xl border flex items-center justify-center shrink-0 ${meta.badgeClass}`}>
+                    <CategoryIcon iconName={meta.iconName} size={16} />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-xs font-black uppercase tracking-wide">
+                      {meta.label} · {ownerName} · {timeLabel}
+                    </p>
+                    <p className="text-sm font-bold truncate">{block.reason}</p>
+                  </div>
+                </div>
+                {onOpenTimeOffHub && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onOpenTimeOffHub();
+                    }}
+                    className="px-3 py-1.5 rounded-xl text-xs font-bold bg-white/70 dark:bg-zinc-900/70 border border-current/20 hover:bg-white dark:hover:bg-zinc-900 transition-colors cursor-pointer"
+                  >
+                    Ver Folgas
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </section>
+      )}
 
       {/* 🟢 CARD HERO: "NA CADEIRA AGORA" (Spotlight de Atendimento) */}
       <section className="space-y-1.5">

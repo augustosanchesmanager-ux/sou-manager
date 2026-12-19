@@ -3,6 +3,7 @@ import { useLocation, Link, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard,
   CalendarDays,
+  CalendarOff,
   Users,
   Package,
   CircleDollarSign,
@@ -124,6 +125,7 @@ export const buildRawSidebarMenu = ({
     items: [
       { name: 'Dashboard', icon: LayoutDashboard, path: '/dashboard', module: 'dashboard', operationalAllowed: true },
       { name: 'Agenda', icon: CalendarDays, path: '/schedule', module: 'schedule', operationalAllowed: true },
+      { name: 'Folgas e Fechamentos', icon: CalendarOff, path: '/time-off', module: 'schedule', operationalAllowed: true },
       { name: labels.orderPlural, icon: Receipt, path: '/comandas', module: 'comandas', operationalAllowed: true },
       {
         name: isEsteticaApp ? labels.checkout : 'Checkout / PDV',
