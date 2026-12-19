@@ -2,9 +2,15 @@ import React, { Suspense } from 'react';
 import { HashRouter, Navigate, Outlet, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { lazyWithRetry as lazy } from './src/lib/routing/lazyWithRetry';
 import { saveLastVisitedRoute } from './src/lib/routing/lastVisitedRoute';
+import {
+  clearPendingPasswordSetup,
+  hasAuthCallbackTokensInHash,
+  hasPendingPasswordSetup,
+} from './src/lib/routing/authRedirect';
 import { AuthProvider, isManagerAccessRole, isWhatsAppInboxAccessRole, useAuth } from './context/AuthContext';
 import { LoadingProvider } from './context/LoadingContext';
 import { ThemeProvider } from './context/ThemeContext';
+import HolidayOverlay from './components/seasonal/HolidayOverlay';
 import { isAppModuleEnabled } from './src/lib/apps/modules';
 import { buildAppUrl, isInstitutionalHostname, resolveBookingRedirectPath } from './src/lib/apps/publicUrl';
 import { AppProvider } from './src/context/AppContext';
@@ -269,24 +275,69 @@ const PasswordRecoveryRedirect: React.FC = () => {
   const location = useLocation();
 
   React.useEffect(() => {
-    if (
-      (window.location.hash.includes('type=recovery') || window.location.pathname === '/reset-password') &&
-      location.pathname !== '/reset-password'
-    ) {
-      navigate('/reset-password', { replace: true });
+    let cancelled = false;
+    const client = getSharedClient();
+
+    if (location.pathname === '/reset-password') {
+      clearPendingPasswordSetup();
+    } else if (hasPendingPasswordSetup()) {
+      // Wait for Supabase client initialization to extract #access_token before HashRouter rewrites the hash.
+      client.auth
+        .getSession()
+        .catch(() => undefined)
+        .finally(() => {
+          if (cancelled) return;
+          clearPendingPasswordSetup();
+          navigate('/reset-password', { replace: true });
+        });
     }
 
-    const client = getSharedClient();
     const { data: { subscription } } = client.auth.onAuthStateChange((event) => {
       if (event === 'PASSWORD_RECOVERY') {
+        clearPendingPasswordSetup();
         navigate('/reset-password', { replace: true });
       }
     });
 
-    return () => subscription.unsubscribe();
+    return () => {
+      cancelled = true;
+      subscription.unsubscribe();
+    };
   }, [navigate, location.pathname]);
 
   return null;
+};
+
+const FallbackRouteRedirect: React.FC = () => {
+  const navigate = useNavigate();
+  const awaitingAuthTokens =
+    hasPendingPasswordSetup() || hasAuthCallbackTokensInHash(window.location.hash);
+
+  React.useEffect(() => {
+    if (!awaitingAuthTokens) return;
+    let cancelled = false;
+    getSharedClient()
+      .auth.getSession()
+      .catch(() => undefined)
+      .finally(() => {
+        if (cancelled) return;
+        if (hasPendingPasswordSetup()) {
+          clearPendingPasswordSetup();
+          navigate('/reset-password', { replace: true });
+        } else {
+          navigate('/', { replace: true });
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [awaitingAuthTokens, navigate]);
+
+  if (awaitingAuthTokens) {
+    return <RouteFallback />;
+  }
+
+  return <Navigate to="/" replace />;
 };
 
 const AppRoutes: React.FC = () => {
@@ -386,7 +437,7 @@ const AppRoutes: React.FC = () => {
           </Route>
         </Route>
 
-        <Route path="*" element={<Navigate to="/" replace />} />
+        <Route path="*" element={<FallbackRouteRedirect />} />
       </Routes>
     </Suspense>
   );
@@ -416,6 +467,7 @@ const App: React.FC = () => {
           <AuthProvider>
             <AppDocumentTitle />
             <TenantProvider>
+              <HolidayOverlay />
               {isLocalDemoEnabled() && (
                 <div
                   role="status"

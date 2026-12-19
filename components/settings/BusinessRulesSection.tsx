@@ -29,6 +29,8 @@ const RULE_LABELS: Record<string, string> = {
   overdue_client_new_fiado_policy: 'Novo fiado para cliente com pendência',
   refund_method: 'Método padrão de reembolso',
   require_manager_pin_rules: 'Regras de PIN do Gestor',
+  cashflow_opening_balance_date: 'Data de corte do Fluxo de Caixa',
+  cashflow_opening_balance_amount: 'Saldo inicial na data de corte (R$)',
 };
 
 export const BusinessRulesSection: React.FC<BusinessRulesSectionProps> = ({ tenantId }) => {
@@ -365,6 +367,68 @@ export const BusinessRulesSection: React.FC<BusinessRulesSectionProps> = ({ tena
                   className="w-16 px-2 py-1 rounded border border-line bg-card text-ink font-bold text-center tabular-nums"
                 />
                 <span>%</span>
+              </div>
+            </div>
+
+            <div className="pt-3 border-t border-line space-y-3">
+              <div>
+                <p className="text-xs font-bold text-ink">Ponto de corte do Fluxo de Caixa (Saldo Anterior)</p>
+                <p className="text-[11px] text-ink-soft">
+                  Sem data de corte, o Saldo Anterior inicia em R$ 0,00 (apenas saldo líquido do período). Ao definir uma data, o acumulado passa a contar a partir dela.
+                </p>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="block text-[11px] font-bold text-ink">Data de corte</label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="date"
+                      value={draft.cashflow_opening_balance_date || ''}
+                      onChange={(e) => {
+                        const nextDate = e.target.value || null;
+                        setDraft({
+                          ...draft,
+                          cashflow_opening_balance_date: nextDate,
+                          cashflow_opening_balance_amount: nextDate ? draft.cashflow_opening_balance_amount : 0,
+                        });
+                      }}
+                      className="w-full px-3 py-2 rounded-lg border border-line bg-card text-ink text-xs font-medium outline-none focus:border-primary"
+                    />
+                    {draft.cashflow_opening_balance_date && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setDraft({
+                            ...draft,
+                            cashflow_opening_balance_date: null,
+                            cashflow_opening_balance_amount: 0,
+                          })
+                        }
+                        className="px-2.5 py-2 rounded-lg border border-line bg-card text-[11px] font-semibold text-ink-soft hover:text-ink shrink-0"
+                      >
+                        Limpar
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <label className="block text-[11px] font-bold text-ink">Saldo inicial nessa data (R$)</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    disabled={!draft.cashflow_opening_balance_date}
+                    value={draft.cashflow_opening_balance_amount}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        cashflow_opening_balance_amount: Number.isFinite(Number(e.target.value))
+                          ? Number(e.target.value)
+                          : 0,
+                      })
+                    }
+                    className="w-full px-3 py-2 rounded-lg border border-line bg-card text-ink text-xs font-bold tabular-nums outline-none focus:border-primary disabled:opacity-50"
+                  />
+                </div>
               </div>
             </div>
           </div>

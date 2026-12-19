@@ -22,10 +22,22 @@ import CashFlowChart from '../components/financial/CashFlowChart';
 import { AuditAdjustmentButton } from '../components/audit';
 import { EnrichedCashFlowEntry } from '../components/financial/types';
 import { useAuth } from '../context/AuthContext';
-import { supabase } from '../services/supabaseClient';
+import { getSharedClient, supabase } from '../services/supabaseClient';
 import { transactionRepository } from '../domain/transaction/repository';
 import { financialReversalRepository } from '../domain/financial/reversal-repository';
 import { formatCurrency } from '../shared/format/currency';
+import {
+    DEFAULT_TENANT_BUSINESS_RULES,
+    getTenantBusinessRules,
+    upsertTenantBusinessRules,
+} from '../src/lib/finance/businessRules';
+import {
+    computePreviousCashflowBalance,
+    matchesPaymentOriginFilter,
+    roundCashflowCurrency,
+    type CashflowBalanceAmountRow,
+    type PaymentOriginFilter,
+} from '../src/lib/finance/cashflowBalance';
 import {
     createReversalKey,
     reverseFinancialTransaction,
@@ -188,8 +200,14 @@ const Cashflow: React.FC = () => {
     });
     const filterMonth = dateFrom.slice(0, 7);
 
-    const [previousBalance, setPreviousBalance] = useState(0);
-    const [paymentOriginFilter, setPaymentOriginFilter] = useState<'all' | 'cash' | 'pix' | 'cards'>('all');
+    const [openingBalanceDate, setOpeningBalanceDate] = useState<string | null>(null);
+    const [openingBalanceAmount, setOpeningBalanceAmount] = useState(0);
+    const [prevRowsSinceCutoff, setPrevRowsSinceCutoff] = useState<CashflowBalanceAmountRow[]>([]);
+    const [cutoffModalOpen, setCutoffModalOpen] = useState(false);
+    const [cutoffDateInput, setCutoffDateInput] = useState('');
+    const [cutoffAmountInput, setCutoffAmountInput] = useState('0');
+    const [cutoffSaving, setCutoffSaving] = useState(false);
+    const [paymentOriginFilter, setPaymentOriginFilter] = useState<PaymentOriginFilter>('all');
     const [manualModalType, setManualModalType] = useState<'income' | 'expense' | null>(null);
     const [manualAmount, setManualAmount] = useState('');
     const [manualDescription, setManualDescription] = useState('');
@@ -231,7 +249,9 @@ const Cashflow: React.FC = () => {
     const fetchData = useCallback(async () => {
         if (!tenantId || !dateFrom || !dateTo) {
             setEntries([]);
-            setPreviousBalance(0);
+            setOpeningBalanceDate(null);
+            setOpeningBalanceAmount(0);
+            setPrevRowsSinceCutoff([]);
             setLoadError(null);
             setLoading(false);
             return;
@@ -244,8 +264,11 @@ const Cashflow: React.FC = () => {
         const endIso = `${dateTo}T23:59:59.999-03:00`;
 
         try {
-            const [prevRows, periodTransactions] = await Promise.all([
-                transactionRepository.listTypeAmountsBefore(tenantId, startIso, 'paid'),
+            const [rules, periodTransactions] = await Promise.all([
+                getTenantBusinessRules({ tenantId, supabase: getSharedClient() }).catch((rulesErr) => {
+                    console.warn('Não foi possível carregar ponto de corte do Fluxo de Caixa:', rulesErr);
+                    return { ...DEFAULT_TENANT_BUSINESS_RULES };
+                }),
                 transactionRepository.list(tenantId, {
                     dateFrom: startIso,
                     dateTo: endIso,
@@ -254,12 +277,22 @@ const Cashflow: React.FC = () => {
                 }),
             ]);
 
-            let computedPrev = 0;
-            for (const row of prevRows) {
-                const amt = Number(row.amount || 0);
-                computedPrev += row.type === 'income' ? amt : -amt;
+            const cutoffDate = rules.cashflow_opening_balance_date;
+            const cutoffAmount = rules.cashflow_opening_balance_amount;
+            setOpeningBalanceDate(cutoffDate);
+            setOpeningBalanceAmount(cutoffAmount);
+
+            let rowsSinceCutoff: CashflowBalanceAmountRow[] = [];
+            if (cutoffDate && dateFrom > cutoffDate) {
+                const cutoffIso = `${cutoffDate}T00:00:00.000-03:00`;
+                rowsSinceCutoff = await transactionRepository.listTypeAmountsBefore(
+                    tenantId,
+                    startIso,
+                    'paid',
+                    cutoffIso,
+                );
             }
-            setPreviousBalance(Math.round((computedPrev + Number.EPSILON) * 100) / 100);
+            setPrevRowsSinceCutoff(rowsSinceCutoff);
 
             const transactions = periodTransactions as TransactionRecord[];
             const transactionIds = transactions.map((transaction) => transaction.id).filter(Boolean);
@@ -307,7 +340,7 @@ const Cashflow: React.FC = () => {
                 }
             }
 
-            let runningBalance = computedPrev;
+            let runningBalance = 0;
             const mappedEntries: CashflowEntry[] = transactions.map((transaction) => {
                 const type = transaction.type === 'income' ? 'entrada' : 'saida';
                 const value = Number(transaction.amount || 0);
@@ -501,42 +534,112 @@ const Cashflow: React.FC = () => {
         }
     };
 
-    const totalEntradas = entries
-        .filter((entry) => entry.type === 'entrada')
-        .reduce((sum, entry) => sum + entry.value, 0);
-    const totalSaidas = entries
-        .filter((entry) => entry.type === 'saida')
-        .reduce((sum, entry) => sum + entry.value, 0);
-    const saldoAtual = totalEntradas - totalSaidas;
-    const saldoFinal = previousBalance + totalEntradas - totalSaidas;
+    const previousBalance = useMemo(
+        () =>
+            computePreviousCashflowBalance({
+                openingBalanceDate,
+                openingBalanceAmount,
+                filterStartDate: dateFrom,
+                paymentOriginFilter,
+                rowsBetweenCutoffAndPeriod: prevRowsSinceCutoff,
+            }),
+        [openingBalanceDate, openingBalanceAmount, dateFrom, paymentOriginFilter, prevRowsSinceCutoff],
+    );
 
-    const filteredEntries = entries.filter((entry) => {
+    const originScopedEntries = useMemo(() => {
+        let runningBalance = previousBalance;
+        return entries
+            .filter((entry) => matchesPaymentOriginFilter(entry.paymentMethod, paymentOriginFilter))
+            .map((entry) => {
+                runningBalance = roundCashflowCurrency(
+                    runningBalance + (entry.type === 'entrada' ? entry.value : -entry.value),
+                );
+                return {
+                    ...entry,
+                    runningBalance,
+                };
+            });
+    }, [entries, paymentOriginFilter, previousBalance]);
+
+    const entradasScoped = originScopedEntries.filter((entry) => entry.type === 'entrada');
+    const saidasScoped = originScopedEntries.filter((entry) => entry.type === 'saida');
+
+    const totalEntradas = roundCashflowCurrency(
+        entradasScoped.reduce((sum, entry) => sum + entry.value, 0),
+    );
+    const totalSaidas = roundCashflowCurrency(
+        saidasScoped.reduce((sum, entry) => sum + entry.value, 0),
+    );
+    const saldoAtual = roundCashflowCurrency(totalEntradas - totalSaidas);
+    const saldoFinal = roundCashflowCurrency(previousBalance + totalEntradas - totalSaidas);
+
+    const filteredEntries = originScopedEntries.filter((entry) => {
         if (activeTab === 'income' && entry.type !== 'entrada') return false;
         if (activeTab === 'expense' && entry.type !== 'saida') return false;
-
-        if (paymentOriginFilter !== 'all') {
-            const pm = String(entry.paymentMethod || '').toLowerCase();
-            if (paymentOriginFilter === 'cash' && !pm.includes('cash') && !pm.includes('dinheiro')) {
-                return false;
-            }
-            if (paymentOriginFilter === 'pix' && !pm.includes('pix')) {
-                return false;
-            }
-            if (
-                paymentOriginFilter === 'cards' &&
-                !pm.includes('credit') &&
-                !pm.includes('debit') &&
-                !pm.includes('crédito') &&
-                !pm.includes('credito') &&
-                !pm.includes('débito') &&
-                !pm.includes('debito') &&
-                !pm.includes('cartão')
-            ) {
-                return false;
-            }
-        }
         return true;
     });
+
+    const handleOpenCutoffModal = () => {
+        setCutoffDateInput(openingBalanceDate || dateFrom);
+        setCutoffAmountInput(String(openingBalanceAmount ?? 0));
+        setCutoffModalOpen(true);
+    };
+
+    const handleSaveCutoff = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!tenantId || !cutoffDateInput) return;
+        const parsedAmount = Number(String(cutoffAmountInput).replace(',', '.'));
+        if (!Number.isFinite(parsedAmount)) {
+            setToast({ message: 'Informe um saldo inicial válido.', type: 'error' });
+            return;
+        }
+        setCutoffSaving(true);
+        try {
+            await upsertTenantBusinessRules({
+                tenantId,
+                rules: {
+                    cashflow_opening_balance_date: cutoffDateInput,
+                    cashflow_opening_balance_amount: roundCashflowCurrency(parsedAmount),
+                },
+                supabase: getSharedClient(),
+            });
+            setCutoffModalOpen(false);
+            setToast({ message: 'Ponto de corte do Fluxo de Caixa atualizado.', type: 'success' });
+            await fetchData();
+        } catch (err: any) {
+            setToast({
+                message: err?.message || 'Não foi possível salvar o ponto de corte.',
+                type: 'error',
+            });
+        } finally {
+            setCutoffSaving(false);
+        }
+    };
+
+    const handleClearCutoff = async () => {
+        if (!tenantId) return;
+        setCutoffSaving(true);
+        try {
+            await upsertTenantBusinessRules({
+                tenantId,
+                rules: {
+                    cashflow_opening_balance_date: null,
+                    cashflow_opening_balance_amount: 0,
+                },
+                supabase: getSharedClient(),
+            });
+            setCutoffModalOpen(false);
+            setToast({ message: 'Ponto de corte removido. Exibindo saldo apenas do período.', type: 'success' });
+            await fetchData();
+        } catch (err: any) {
+            setToast({
+                message: err?.message || 'Não foi possível limpar o ponto de corte.',
+                type: 'error',
+            });
+        } finally {
+            setCutoffSaving(false);
+        }
+    };
 
     const getCashflowExportPayload = (): ExportPayload<CashflowEntry> => ({
         metadata: {
@@ -919,12 +1022,31 @@ const Cashflow: React.FC = () => {
                         <span className="text-[11px] font-semibold uppercase tracking-wider text-stone-300">
                             Saldo Anterior
                         </span>
-                        <Wallet className="w-4 h-4 text-stone-300" />
+                        <div className="flex items-center gap-2">
+                            {canRequestFinancialReversal && (
+                                <button
+                                    type="button"
+                                    onClick={handleOpenCutoffModal}
+                                    className="text-[10px] font-semibold text-[#E5A158] hover:underline"
+                                >
+                                    {openingBalanceDate ? 'Ajustar corte' : 'Definir corte'}
+                                </button>
+                            )}
+                            <Wallet className="w-4 h-4 text-stone-300" />
+                        </div>
                     </div>
                     <div className="mt-3 text-2xl font-bold text-[#F5F5F0]">
                         {formatCurrency(previousBalance)}
                     </div>
-                    <div className="mt-1 text-xs text-stone-300">Acumulado antes do período</div>
+                    <div className="mt-1 text-xs text-stone-300">
+                        {!openingBalanceDate
+                            ? 'Sem ponto de corte (saldo do período)'
+                            : dateFrom < openingBalanceDate
+                                ? `Período anterior ao corte (${formatCashflowDate(openingBalanceDate)})`
+                                : paymentOriginFilter !== 'all'
+                                    ? `Movimento do meio após ${formatCashflowDate(openingBalanceDate)}`
+                                    : `A partir do corte em ${formatCashflowDate(openingBalanceDate)}`}
+                    </div>
                 </div>
 
                 <div className="bg-[#141210] border border-emerald-500/30 rounded-xl p-5 flex flex-col justify-between">
@@ -938,7 +1060,7 @@ const Cashflow: React.FC = () => {
                         + {formatCurrency(totalEntradas)}
                     </div>
                     <div className="mt-1 text-xs text-stone-300">
-                        {entries.filter((entry) => entry.type === 'entrada').length} lançamento(s)
+                        {entradasScoped.length} lançamento(s)
                     </div>
                 </div>
 
@@ -953,7 +1075,7 @@ const Cashflow: React.FC = () => {
                         - {formatCurrency(totalSaidas)}
                     </div>
                     <div className="mt-1 text-xs text-stone-300">
-                        {entries.filter((entry) => entry.type === 'saida').length} lançamento(s)
+                        {saidasScoped.length} lançamento(s)
                     </div>
                 </div>
 
@@ -1455,6 +1577,78 @@ const Cashflow: React.FC = () => {
                                 'Confirmar Sangria'
                             )}
                         </button>
+                    </div>
+                </form>
+            </Modal>
+
+            {/* Modal de Ponto de Corte / Saldo Inicial do Fluxo de Caixa */}
+            <Modal
+                isOpen={cutoffModalOpen}
+                onClose={() => !cutoffSaving && setCutoffModalOpen(false)}
+                title="Ponto de Corte do Saldo Anterior"
+                maxWidth="sm"
+            >
+                <form onSubmit={handleSaveCutoff} className="space-y-4">
+                    <p className="text-xs text-stone-300">
+                        Defina a partir de qual data e com qual saldo inicial o Fluxo de Caixa deve acumular o Saldo Anterior. Sem ponto de corte, o painel mostra apenas o saldo líquido do período filtrado.
+                    </p>
+                    <div>
+                        <label className="block text-[10px] font-semibold uppercase tracking-wider text-stone-400 mb-1">
+                            Data de corte *
+                        </label>
+                        <input
+                            type="date"
+                            required
+                            disabled={cutoffSaving}
+                            value={cutoffDateInput}
+                            onChange={(e) => setCutoffDateInput(e.target.value)}
+                            className="w-full rounded-lg border border-[#2D2A26] bg-[#0E0C0A] px-3 py-2 text-xs text-[#F5F5F0] focus:border-[#B88A44] focus:outline-none"
+                        />
+                    </div>
+                    <div>
+                        <label className="block text-[10px] font-semibold uppercase tracking-wider text-stone-400 mb-1">
+                            Saldo inicial na data de corte (R$)
+                        </label>
+                        <input
+                            type="number"
+                            step="0.01"
+                            required
+                            disabled={cutoffSaving}
+                            value={cutoffAmountInput}
+                            onChange={(e) => setCutoffAmountInput(e.target.value)}
+                            className="w-full rounded-lg border border-[#2D2A26] bg-[#0E0C0A] px-3 py-2 text-sm font-bold text-[#F5F5F0] focus:border-[#B88A44] focus:outline-none"
+                        />
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#2D2A26]">
+                        {openingBalanceDate ? (
+                            <button
+                                type="button"
+                                disabled={cutoffSaving}
+                                onClick={handleClearCutoff}
+                                className="px-3 py-2 rounded-lg text-xs font-semibold text-red-400 border border-red-500/30 hover:bg-red-500/10 disabled:opacity-50"
+                            >
+                                Limpar corte
+                            </button>
+                        ) : (
+                            <span />
+                        )}
+                        <div className="flex items-center gap-2">
+                            <button
+                                type="button"
+                                disabled={cutoffSaving}
+                                onClick={() => setCutoffModalOpen(false)}
+                                className="px-4 py-2 rounded-lg text-xs font-semibold text-stone-300 bg-[#141210] border border-[#2D2A26] hover:bg-[#1E1B18] disabled:opacity-50"
+                            >
+                                Cancelar
+                            </button>
+                            <button
+                                type="submit"
+                                disabled={cutoffSaving}
+                                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold bg-[#B88A44] text-[#0E0C0A] hover:brightness-110 disabled:opacity-50"
+                            >
+                                {cutoffSaving ? 'Salvando...' : 'Salvar Corte'}
+                            </button>
+                        </div>
                     </div>
                 </form>
             </Modal>

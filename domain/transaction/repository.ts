@@ -220,16 +220,25 @@ export class TransactionRepository extends SupabaseRepository {
     tenantId: string,
     beforeDate: string,
     status: string = 'paid',
-  ): Promise<Array<{ type: string; amount: number | string }>> {
+    fromDate?: string,
+  ): Promise<Array<{ type: string; amount: number | string; payment_method?: string | null }>> {
     try {
       const PAGE_SIZE = 1000;
       const buildQuery = () => {
         let q = this.from()
-          .select('type, amount')
+          .select('type, amount, payment_method')
           .eq('tenant_id', tenantId)
           .lt('date', beforeDate);
+        if (fromDate) {
+          q = q.gte('date', fromDate);
+        }
         if (status) {
           q = q.eq('status', status);
+        }
+        if (typeof (q as { order?: unknown }).order === 'function') {
+          q = (q as { order: (col: string, opts: { ascending: boolean }) => typeof q })
+            .order('date', { ascending: true })
+            .order('id', { ascending: true });
         }
         return q;
       };
@@ -237,13 +246,13 @@ export class TransactionRepository extends SupabaseRepository {
       const firstQuery = buildQuery();
       if (typeof (firstQuery as { range?: unknown }).range !== 'function') {
         const result = await firstQuery;
-        return this.extractData<Array<{ type: string; amount: number | string }>>(
+        return this.extractData<Array<{ type: string; amount: number | string; payment_method?: string | null }>>(
           result,
           'list transaction amounts before date',
         );
       }
 
-      const allRows: Array<{ type: string; amount: number | string }> = [];
+      const allRows: Array<{ type: string; amount: number | string; payment_method?: string | null }> = [];
       for (let from = 0; ; from += PAGE_SIZE) {
         const pageQuery = from === 0 ? firstQuery : buildQuery();
         const result = await (
@@ -251,10 +260,13 @@ export class TransactionRepository extends SupabaseRepository {
             range: (
               a: number,
               b: number,
-            ) => Promise<{ data: Array<{ type: string; amount: number | string }> | null; error: unknown }>;
+            ) => Promise<{
+              data: Array<{ type: string; amount: number | string; payment_method?: string | null }> | null;
+              error: unknown;
+            }>;
           }
         ).range(from, from + PAGE_SIZE - 1);
-        const batch = this.extractData<Array<{ type: string; amount: number | string }>>(
+        const batch = this.extractData<Array<{ type: string; amount: number | string; payment_method?: string | null }>>(
           result,
           'list transaction amounts before date',
         );
@@ -295,7 +307,12 @@ export interface TransactionRepository extends IRepository<Transaction> {
   delete(id: string, tenantId: string, appSlug?: string): Promise<void>;
   createBulk(records: Array<CreateTransactionInput & { user_id?: string }>, tenantId: string, appSlug?: string): Promise<void>;
   listRecentCashEntries(tenantId: string, limit?: number): Promise<Array<{ id: string; type: string; amount: number | string; description: string | null; created_at: string | null; date: string | null }>>;
-  listTypeAmountsBefore(tenantId: string, beforeDate: string, status?: string): Promise<Array<{ type: string; amount: number | string }>>;
+  listTypeAmountsBefore(
+    tenantId: string,
+    beforeDate: string,
+    status?: string,
+    fromDate?: string,
+  ): Promise<Array<{ type: string; amount: number | string; payment_method?: string | null }>>;
 }
 
 export const transactionRepository = new TransactionRepository();

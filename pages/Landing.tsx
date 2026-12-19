@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { getLastVisitedRoute } from '../src/lib/routing/lastVisitedRoute';
+import { hasPendingPasswordSetup } from '../src/lib/routing/authRedirect';
 import LandingSupportWidget from '../components/LandingSupportWidget';
 
 const NAV_LINKS = [
@@ -150,7 +151,9 @@ const Landing: React.FC = () => {
   const [activeNav, setActiveNav] = useState('SISTEMA');
 
   useEffect(() => {
-    if (session) navigate(getLastVisitedRoute(), { replace: true });
+    if (session && !hasPendingPasswordSetup()) {
+      navigate(getLastVisitedRoute(), { replace: true });
+    }
   }, [session, navigate]);
 
   // Função para desenhar o frame em tela cheia real (estilo cover)
