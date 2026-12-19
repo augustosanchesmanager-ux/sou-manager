@@ -15,7 +15,8 @@ import {
   ChevronUp,
   Ban,
   Download,
-  QrCode
+  QrCode,
+  CalendarOff
 } from 'lucide-react';
 import { BookingQrCodePanel } from '../src/components/qrcode/BookingQrCodePanel';
 import { supabase, getScopedClient, ensureAppSupportsModule } from '../services/supabaseClient';
@@ -72,6 +73,11 @@ import { clientRepository } from '../domain/client/repository';
 import { confirmAppointmentAttendance, correctAppointmentAttendance } from '../src/lib/finance/attendance';
 import { unblockComandaIfDue } from '../src/lib/finance/unblock';
 import { BarberChairQueue } from '../components/schedule/BarberChairQueue';
+import { CategoryIcon } from '../components/schedule/CategoryIcon';
+import { ScheduleBlockFormModal } from '../components/schedule/ScheduleBlockFormModal';
+import { ScheduleBlockDetailDrawer } from '../components/schedule/ScheduleBlockDetailDrawer';
+import { getCategoryMeta } from '../domain/scheduleBlock/categories';
+import { scheduleBlockApplicationService } from '../application/scheduleBlock';
 import { QuickWalkInModal, type QuickWalkInPayload } from '../components/schedule/QuickWalkInModal';
 import { AppointmentActionMenu } from '../components/schedule/AppointmentActionMenu';
 import { DailyReconciliationBar } from '../components/schedule/DailyReconciliationBar';
@@ -226,9 +232,10 @@ const Schedule: React.FC = () => {
   const [activePromotions, setActivePromotions] = useState<any[]>([]);
   const [comandasByAppointment, setComandasByAppointment] = useState<Record<string, AppointmentComandaSummary>>({});
   const [loading, setLoading] = useState(true);
-  const [blockSaving, setBlockSaving] = useState(false);
   const [deletingBlockId, setDeletingBlockId] = useState<string | null>(null);
-  const [showOnlyBlocks, setShowOnlyBlocks] = useState(false);
+  const [showOnlyBlocks] = useState(false);
+  const [pendingBlockRequestCount, setPendingBlockRequestCount] = useState(0);
+  const [pendingBlockConflictCount, setPendingBlockConflictCount] = useState(0);
   const [isWaitlistModalOpen, setIsWaitlistModalOpen] = useState(false);
   const [waitlistWaitingCount, setWaitlistWaitingCount] = useState(0);
 
@@ -326,25 +333,11 @@ const Schedule: React.FC = () => {
   const [beneficiaryName, setBeneficiaryName] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [isBlockModalOpen, setIsBlockModalOpen] = useState(false);
-  const [editingBlockId, setEditingBlockId] = useState<string | null>(null);
-  const [blockError, setBlockError] = useState<string | null>(null);
-  const [impactPreview, setImpactPreview] = useState<CalendarAppointment[]>([]);
+  const [editingBlock, setEditingBlock] = useState<ScheduleBlock | null>(null);
+  const [blockModalInitialStaffId, setBlockModalInitialStaffId] = useState<string | null>(null);
+  const [selectedBlockForDetail, setSelectedBlockForDetail] = useState<ScheduleBlock | null>(null);
   const [confirmIntent, setConfirmIntent] = useState<ScheduleConfirmIntent | null>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
-  const [blockForm, setBlockForm] = useState<ScheduleBlockForm>({
-    type: 'full_day',
-    professionalScope: 'all',
-    professionalId: '',
-    startDate: getTodayDateKey(),
-    endDate: getTodayDateKey(),
-    startTime: '12:00',
-    endTime: '13:00',
-    reason: 'Agenda fechada',
-    notes: '',
-    recurrence: 'none',
-    recurrenceUntil: '',
-    actionForExisting: 'keep',
-  });
 
   // Detail Modal State
   const [selectedAppointment, setSelectedAppointment] = useState<CalendarAppointment | null>(null);
@@ -836,8 +829,18 @@ const Schedule: React.FC = () => {
         scheduleBlocksApi.listByRange(tenantId, { startDate: rangeStart, endDate: rangeEnd }),
         scheduleBlocksApi.listHistory(tenantId, 100),
       ]);
-      setScheduleBlocks(activeBlocks);
+      const approvedActiveBlocks = activeBlocks.filter(
+        (b) => (b.approval_status || 'approved') === 'approved',
+      );
+      setScheduleBlocks(approvedActiveBlocks);
       setScheduleBlockHistory(history);
+      setPendingBlockRequestCount(
+        history.filter((b) => b.status === 'active' && b.approval_status === 'pending').length,
+      );
+      scheduleBlockApplicationService
+        .listPendingConflicts(tenantId, approvedActiveBlocks)
+        .then((items) => setPendingBlockConflictCount(items.length))
+        .catch(() => setPendingBlockConflictCount(0));
     } catch (err) {
       console.error('Erro ao buscar bloqueios da agenda:', err);
       setToast({ message: 'Não foi possível carregar os bloqueios da agenda.', type: 'error' });
@@ -1552,107 +1555,6 @@ const Schedule: React.FC = () => {
     return blockAppliesToDate(block, dateKey) && blockMatchesProfessional(block, staffId);
   };
 
-  const isAppointmentInsideBlock = (apt: CalendarAppointment, draft: ScheduleBlockInput) => {
-    const aptDate = toDateKey(apt.startTime);
-    const aptEnd = apt.start + apt.duration;
-
-    const inDateRange = aptDate >= draft.start_date && aptDate <= draft.end_date;
-    if (!inDateRange) return false;
-
-    if (draft.professional_id && apt.staffId !== draft.professional_id) return false;
-    if (draft.block_type === 'full_day') return true;
-
-    const startHour = toHourDecimal(draft.start_time || '00:00');
-    const endHour = toHourDecimal(draft.end_time || '00:00');
-    return apt.start < endHour && aptEnd > startHour;
-  };
-
-  const buildBlockPayloadFromForm = (): ScheduleBlockInput | null => {
-    if (!blockForm.reason.trim()) {
-      setBlockError('Informe o motivo do bloqueio.');
-      return null;
-    }
-
-    if (!blockForm.startDate || !blockForm.endDate) {
-      setBlockError('Informe a data inicial e final.');
-      return null;
-    }
-
-    if (blockForm.endDate < blockForm.startDate) {
-      setBlockError('A data final não pode ser anterior à data inicial.');
-      return null;
-    }
-
-    if (blockForm.type === 'time_range' && blockForm.endTime <= blockForm.startTime) {
-      setBlockError('O horário final deve ser maior que o horário inicial.');
-      return null;
-    }
-
-    if (blockForm.recurrence === 'weekly' && blockForm.endDate !== blockForm.startDate) {
-      setBlockError('Recorrência semanal exige bloqueio de um único dia por vez.');
-      return null;
-    }
-
-    if (blockForm.recurrence === 'weekly' && blockForm.recurrenceUntil && blockForm.recurrenceUntil < blockForm.startDate) {
-      setBlockError('A data final da recorrência deve ser maior ou igual à data inicial.');
-      return null;
-    }
-
-    return {
-      professional_id: blockForm.professionalScope === 'specific' ? blockForm.professionalId : null,
-      block_type: blockForm.type,
-      start_date: blockForm.startDate,
-      end_date: blockForm.endDate,
-      start_time: blockForm.type === 'time_range' ? blockForm.startTime : null,
-      end_time: blockForm.type === 'time_range' ? blockForm.endTime : null,
-      reason: blockForm.reason.trim(),
-      notes: blockForm.notes.trim() || null,
-      recurrence_type: blockForm.recurrence,
-      recurrence_until: blockForm.recurrence === 'weekly' ? (blockForm.recurrenceUntil || null) : null,
-      existing_appointments_action: blockForm.actionForExisting,
-    };
-  };
-
-  const resetBlockForm = () => {
-    const today = toDateKey(new Date());
-    setEditingBlockId(null);
-    setImpactPreview([]);
-    setBlockError(null);
-    setBlockForm({
-      type: 'full_day',
-      professionalScope: 'all',
-      professionalId: staffList[0]?.id || '',
-      startDate: today,
-      endDate: today,
-      startTime: '12:00',
-      endTime: '13:00',
-      reason: 'Agenda fechada',
-      notes: '',
-      recurrence: 'none',
-      recurrenceUntil: '',
-      actionForExisting: 'keep',
-    });
-  };
-
-  /**
-   * Aplica um preset rápido diretamente nos campos do modal de fechamento.
-   */
-  const handleApplyPresetToBlockModal = (presetId: QuickBlockPresetId) => {
-    try {
-      const calculated = calculatePresetTimes(presetId, blockForm.startTime || undefined);
-      setBlockForm(prev => ({
-        ...prev,
-        type: calculated.blockType === 'full_day' ? 'full_day' : 'time_range',
-        startTime: calculated.startTime,
-        endTime: calculated.endTime,
-        reason: calculated.reason,
-      }));
-      setBlockError(null);
-    } catch (err: any) {
-      setBlockError(err?.message || 'Erro ao aplicar preset');
-    }
-  };
-
   /**
    * Executa a criação instantânea de um bloqueio a partir do cabeçalho da coluna do barbeiro.
    * Valida preventivamente contra qualquer agendamento ativo. Se houver conflito, emite alerta bloqueante.
@@ -1689,6 +1591,7 @@ const Schedule: React.FC = () => {
       // 2. Checagem de sobreposição com blocos já existentes
       const payload: ScheduleBlockInput = {
         block_type: calculated.blockType === 'full_day' ? 'full_day' : 'time_range',
+        category: presetId === 'folga_hoje' ? 'folga' : 'pausa',
         professional_id: staffId,
         start_date: targetDateKey,
         end_date: targetDateKey,
@@ -1728,37 +1631,14 @@ const Schedule: React.FC = () => {
   };
 
   const handleOpenCreateBlockModal = (staffId?: string) => {
-    resetBlockForm();
-    if (staffId) {
-      setBlockForm((prev) => ({
-        ...prev,
-        professionalScope: 'specific',
-        professionalId: staffId,
-        startDate: selectedDateKey || prev.startDate,
-        endDate: selectedDateKey || prev.endDate,
-      }));
-    }
+    setEditingBlock(null);
+    setBlockModalInitialStaffId(staffId || null);
     setIsBlockModalOpen(true);
   };
 
   const handleEditBlock = (block: ScheduleBlock) => {
-    setEditingBlockId(block.id);
-    setBlockError(null);
-    setImpactPreview([]);
-    setBlockForm({
-      type: block.block_type,
-      professionalScope: block.professional_id ? 'specific' : 'all',
-      professionalId: block.professional_id || staffList[0]?.id || '',
-      startDate: block.start_date,
-      endDate: block.end_date,
-      startTime: (block.start_time || '12:00').slice(0, 5),
-      endTime: (block.end_time || '13:00').slice(0, 5),
-      reason: block.reason,
-      notes: block.notes || '',
-      recurrence: block.recurrence_type,
-      recurrenceUntil: block.recurrence_until || '',
-      actionForExisting: block.existing_appointments_action,
-    });
+    setEditingBlock(block);
+    setBlockModalInitialStaffId(block.professional_id);
     setIsBlockModalOpen(true);
   };
 
@@ -1779,86 +1659,6 @@ const Schedule: React.FC = () => {
 
   const handleDeleteBlock = (block: ScheduleBlock) => {
     setConfirmIntent({ type: 'deleteBlock', block });
-  };
-
-  const executeSaveBlock = async (payload: ScheduleBlockInput, impacted: CalendarAppointment[]) => {
-    setBlockSaving(true);
-    try {
-      if (editingBlockId) {
-        await scheduleBlocksApi.update(tenantId, editingBlockId, payload);
-      } else {
-        await scheduleBlocksApi.create(tenantId, user?.id || null, payload);
-      }
-
-      if (payload.existing_appointments_action === 'cancel' && impacted.length > 0) {
-        for (const apt of impacted) {
-          try {
-            await appointmentApplicationService.cancelAppointment({
-              tenantId,
-              appointmentId: apt.id,
-              cancellationType: 'other',
-              cancellationReason: `Cancelado por bloqueio: ${payload.reason}`,
-              userId: user?.id || '',
-              paymentDecision: 'remarcar',
-            });
-          } catch (cancelErr) {
-            console.warn('[SMG][SCHEDULE][BLOCK] Falha ao cancelar agendamento impactado:', {
-              appointmentId: apt.id,
-              error: cancelErr,
-            });
-          }
-        }
-      }
-
-      if (payload.existing_appointments_action === 'review' && impacted.length > 0) {
-        setToast({ message: `${impacted.length} agendamentos exigem revisão manual.`, type: 'info' });
-      }
-
-      setIsBlockModalOpen(false);
-      resetBlockForm();
-      await Promise.all([fetchAppointments(), fetchScheduleBlocks()]);
-      setToast({
-        message: editingBlockId ? 'Bloqueio atualizado com sucesso.' : 'Agenda fechada com sucesso.',
-        type: 'success',
-      });
-    } catch (err: any) {
-      console.error('Erro ao salvar bloqueio:', err);
-      setBlockError(err?.message || 'Não foi possível salvar o bloqueio.');
-    } finally {
-      setBlockSaving(false);
-    }
-  };
-
-  const handleSaveBlock = async () => {
-    if (!tenantId) {
-      setBlockError('Tenant inválido para salvar bloqueio.');
-      return;
-    }
-
-    const payload = buildBlockPayloadFromForm();
-    if (!payload) return;
-
-    if (payload.professional_id && !payload.professional_id.trim()) {
-      setBlockError('Selecione um profissional.');
-      return;
-    }
-
-    const activeBlocks = scheduleBlockHistory.filter((block) => block.status === 'active' && block.id !== editingBlockId);
-    const conflicts = detectBlockConflicts(activeBlocks, payload);
-    if (conflicts.length > 0) {
-      setBlockError(`Já existe bloqueio sobreposto (${conflicts.length}). Edite o bloqueio existente ou ajuste o período.`);
-      return;
-    }
-
-    const impacted = appointments.filter((apt) => apt.status !== 'cancelled' && isAppointmentInsideBlock(apt, payload));
-    setImpactPreview(impacted);
-
-    if (impacted.length > 0) {
-      setConfirmIntent({ type: 'saveImpactedBlock', payload, impacted });
-      return;
-    }
-
-    await executeSaveBlock(payload, impacted);
   };
 
   const handleSave = async (options?: { preventLock?: boolean; forceOverbookOverride?: boolean }) => {
@@ -2747,9 +2547,6 @@ const Schedule: React.FC = () => {
 
   const handleCancelConfirmDialog = () => {
     if (confirmBusy) return;
-    if (confirmIntent?.type === 'saveImpactedBlock') {
-      setBlockError('Operação cancelada para revisar agendamentos impactados.');
-    }
     setConfirmIntent(null);
   };
 
@@ -2760,10 +2557,6 @@ const Schedule: React.FC = () => {
     try {
       if (confirmIntent.type === 'deleteBlock') {
         await executeDeleteBlock(confirmIntent.block);
-      }
-
-      if (confirmIntent.type === 'saveImpactedBlock') {
-        await executeSaveBlock(confirmIntent.payload, confirmIntent.impacted);
       }
 
       if (confirmIntent.type === 'statusChange') {
@@ -3175,6 +2968,22 @@ Podemos confirmar? 😄`;
               Encaixe
             </button>
 
+            {/* Ação: Folgas e Fechamentos */}
+            <button
+              type="button"
+              onClick={() => navigate('/time-off')}
+              className="px-2.5 py-1.5 text-xs font-semibold bg-zinc-900 border border-zinc-800 text-stone-300 rounded-lg hover:border-[#B88A44] hover:text-[#B88A44] transition-all cursor-pointer flex items-center gap-1.5"
+              title="Central de Folgas, Férias e Fechamentos"
+            >
+              <CalendarOff size={14} className="text-[#B88A44]" />
+              <span className="hidden sm:inline">Folgas</span>
+              {(pendingBlockRequestCount + pendingBlockConflictCount) > 0 && (
+                <span className="rounded-full bg-amber-400 px-1.5 py-0.2 text-[9px] font-black text-slate-950">
+                  {pendingBlockRequestCount + pendingBlockConflictCount}
+                </span>
+              )}
+            </button>
+
             {/* Ação: Fila de Espera */}
             <button
               type="button"
@@ -3300,6 +3109,38 @@ Podemos confirmar? 😄`;
         )}
       </header>
 
+      {(pendingBlockRequestCount > 0 || pendingBlockConflictCount > 0) && !isBarberRole && (
+        <div className="mb-3 rounded-xl border border-amber-300/80 dark:border-amber-500/30 bg-amber-50/80 dark:bg-amber-950/20 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex flex-wrap items-center gap-3 text-amber-900 dark:text-amber-200 font-semibold">
+            {pendingBlockRequestCount > 0 && (
+              <button
+                type="button"
+                onClick={() => navigate('/time-off?tab=requests')}
+                className="hover:underline cursor-pointer"
+              >
+                • {pendingBlockRequestCount} pedido(s) de folga aguardando aprovação
+              </button>
+            )}
+            {pendingBlockConflictCount > 0 && (
+              <button
+                type="button"
+                onClick={() => navigate('/time-off?tab=conflicts')}
+                className="hover:underline cursor-pointer text-rose-700 dark:text-rose-300"
+              >
+                • {pendingBlockConflictCount} cliente(s) aguardando remarcação por folga/fechamento
+              </button>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => navigate('/time-off')}
+            className="px-3 py-1 rounded-lg bg-amber-500 text-night font-black text-[11px] hover:bg-amber-400 cursor-pointer"
+          >
+            Gerenciar agora
+          </button>
+        </div>
+      )}
+
       <DailyReconciliationBar
         appointments={reconciliationAppointments}
         comandasByAppointment={comandasByAppointment}
@@ -3317,6 +3158,10 @@ Podemos confirmar? 😄`;
           selectedStaffId={selectedQueueStaffId}
           onSelectStaff={setSelectedQueueStaffId}
           isBarberRole={isBarberRole}
+          scheduleBlocks={scheduleBlocks}
+          selectedDateKey={selectedDateKey}
+          onOpenTimeOffHub={() => navigate('/time-off')}
+          onSelectBlock={(blk) => setSelectedBlockForDetail(blk)}
           onStartAppointment={handleStartAppointmentFromQueue}
           onFinishAppointment={handleFinishAppointmentFromQueue}
           onOpenDetails={handleOpenAppointmentDetails}
@@ -3440,17 +3285,25 @@ Podemos confirmar? 😄`;
                             {dayBlocks
                               .filter((block) => block.block_type === 'time_range' && !block.professional_id)
                               .map((block) => {
+                                const meta = getCategoryMeta(block);
                                 const start = Number(block.start_time?.slice(0, 2) || '0') + Number(block.start_time?.slice(3, 5) || '0') / 60;
                                 const end = Number(block.end_time?.slice(0, 2) || '0') + Number(block.end_time?.slice(3, 5) || '0') / 60;
                                 const top = getTimelinePercent(start);
                                 const height = getTimelinePercent(end) - getTimelinePercent(start);
                                 return (
-                                  <div
+                                  <button
+                                    type="button"
                                     key={block.id}
-                                    className="absolute left-0 right-0 bg-red-400/20 border-y border-red-500/30 z-[1]"
-                                    style={{ top: `${top}%`, height: `${Math.max(height, 2)}%` }}
-                                    title={`Agenda fechada: ${block.reason}`}
-                                  />
+                                    onClick={() => setSelectedBlockForDetail(block)}
+                                    className={`absolute left-0.5 right-0.5 rounded-lg border px-1.5 py-1 text-left z-[6] overflow-hidden cursor-pointer hover:brightness-95 transition-all ${meta.gridClass}`}
+                                    style={{ top: `${top}%`, height: `${Math.max(height, 2.5)}%` }}
+                                    title={`${meta.label}: ${block.reason}`}
+                                  >
+                                    <div className="flex items-center gap-1 text-[10px] font-black truncate">
+                                      <CategoryIcon iconName={meta.iconName} size={11} />
+                                      <span className="truncate">{block.reason}</span>
+                                    </div>
+                                  </button>
                                 );
                               })}
                             <div className="absolute inset-0 flex flex-col z-0">
@@ -3910,13 +3763,27 @@ Podemos confirmar? 😄`;
                               );
                             })}
                           {getBlocksForDate(scheduleBlocks, selectedDateKey, resource.id).map((block) => {
+                            const meta = getCategoryMeta(block);
                             if (block.block_type === 'full_day') {
                               return (
-                                <div
+                                <button
+                                  type="button"
                                   key={block.id}
-                                  className="absolute inset-0 bg-red-400/15 border border-red-500/30 z-[5] pointer-events-none"
-                                  title={`Agenda fechada: ${block.reason}`}
-                                />
+                                  onClick={() => setSelectedBlockForDetail(block)}
+                                  className={`absolute inset-1 rounded-xl border p-2.5 z-[5] flex flex-col items-center justify-center text-center gap-1 cursor-pointer hover:brightness-95 transition-all ${meta.gridClass}`}
+                                  title={`${meta.label}: ${block.reason}`}
+                                >
+                                  <span className={`size-8 rounded-lg border flex items-center justify-center ${meta.badgeClass}`}>
+                                    <CategoryIcon iconName={meta.iconName} size={16} />
+                                  </span>
+                                  <span className="text-[10px] font-black uppercase tracking-wider">
+                                    {meta.label}
+                                  </span>
+                                  <span className="text-xs font-bold leading-tight line-clamp-2">
+                                    {block.reason}
+                                  </span>
+                                  <span className="text-[10px] opacity-75">Dia inteiro · Clique p/ ver</span>
+                                </button>
                               );
                             }
 
@@ -3925,12 +3792,22 @@ Podemos confirmar? 😄`;
                             const top = getTimelinePercent(start);
                             const height = getTimelinePercent(end) - getTimelinePercent(start);
                             return (
-                              <div
+                              <button
+                                type="button"
                                 key={block.id}
-                                className="absolute left-0 right-0 bg-red-400/20 border-y border-red-500/40 z-[6] pointer-events-none"
-                                style={{ top: `${top}%`, height: `${Math.max(height, 2)}%` }}
-                                title={`${block.reason}${block.notes ? ` - ${block.notes}` : ''}`}
-                              />
+                                onClick={() => setSelectedBlockForDetail(block)}
+                                className={`absolute left-1 right-1 rounded-lg border px-2 py-1 text-left z-[6] overflow-hidden cursor-pointer hover:brightness-95 transition-all ${meta.gridClass}`}
+                                style={{ top: `${top}%`, height: `${Math.max(height, 2.5)}%` }}
+                                title={`${meta.label}: ${block.reason}${block.notes ? ` - ${block.notes}` : ''}`}
+                              >
+                                <div className="flex items-center gap-1 text-[10px] font-black uppercase truncate">
+                                  <CategoryIcon iconName={meta.iconName} size={11} />
+                                  <span className="truncate">{meta.shortLabel}: {block.reason}</span>
+                                </div>
+                                <p className="text-[10px] opacity-80 font-mono truncate">
+                                  {(block.start_time || '').slice(0, 5)}–{(block.end_time || '').slice(0, 5)}
+                                </p>
+                              </button>
                             );
                           })}
                         </div>
@@ -5130,252 +5007,50 @@ Podemos confirmar? 😄`;
         </div>
       </Modal>
 
-      <Modal
+      <ScheduleBlockFormModal
         isOpen={isBlockModalOpen}
-        onClose={() => { setIsBlockModalOpen(false); resetBlockForm(); }}
-        title={editingBlockId ? 'Editar fechamento de agenda' : 'Fechar agenda'}
-        maxWidth="lg"
-      >
-        <div className="space-y-4">
-          {blockError && (
-            <div className="p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg">
-              <p className="text-xs text-red-700 dark:text-red-300 font-semibold">{blockError}</p>
-            </div>
-          )}
+        onClose={() => {
+          setIsBlockModalOpen(false);
+          setEditingBlock(null);
+        }}
+        tenantId={tenantId}
+        userId={user?.id || null}
+        staffList={staffList}
+        mode={isBarberRole ? 'request' : 'manager'}
+        lockedStaffId={isBarberRole ? (user?.id || null) : null}
+        initialStaffId={blockModalInitialStaffId}
+        initialDate={selectedDateKey}
+        editingBlock={editingBlock}
+        onSaved={async (saved, impacted) => {
+          await Promise.all([fetchAppointments(), fetchScheduleBlocks()]);
+          if (saved.approval_status === 'pending') {
+            setToast({ message: 'Solicitação de folga enviada para aprovação!', type: 'success' });
+          } else if (impacted.length > 0 && saved.existing_appointments_action === 'review') {
+            setToast({
+              message: `Bloqueio salvo! ${impacted.length} agendamento(s) enviados para Pendências de Remarcação.`,
+              type: 'info',
+            });
+          } else {
+            setToast({
+              message: editingBlock ? 'Bloqueio atualizado com sucesso.' : 'Bloqueio registrado com sucesso.',
+              type: 'success',
+            });
+          }
+        }}
+      />
 
-          {/* Presets Rápidos de 1 Clique */}
-          <div>
-            <label className="block text-xs font-bold uppercase text-slate-500 mb-2">Ações Rápidas (Presets)</label>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              {QUICK_BLOCK_PRESETS.map((preset) => (
-                <button
-                  key={preset.id}
-                  type="button"
-                  onClick={() => handleApplyPresetToBlockModal(preset.id)}
-                  className="px-2.5 py-2 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#1A1A1A] hover:bg-slate-100 dark:hover:bg-white/5 text-slate-700 dark:text-slate-200 text-xs font-bold transition-all text-center flex flex-col items-center justify-center gap-0.5 active:scale-95"
-                  title={preset.description}
-                >
-                  <span className="font-semibold text-primary">{preset.label}</span>
-                  <span className="text-[10px] text-slate-400">{preset.durationMinutes ? `${preset.durationMinutes} min` : 'Dia todo'}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-bold uppercase text-slate-500 mb-1.5">Tipo de bloqueio</label>
-              <select
-                value={blockForm.type}
-                onChange={(e) => setBlockForm(prev => ({ ...prev, type: e.target.value as 'full_day' | 'time_range' }))}
-                className="w-full bg-slate-50 dark:bg-[#1A1A1A] border border-slate-200 dark:border-white/10 rounded-lg p-2.5 text-sm"
-              >
-                <option value="full_day">Dia inteiro</option>
-                <option value="time_range">Intervalo de horário</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-bold uppercase text-slate-500 mb-1.5">Profissional</label>
-              <select
-                value={blockForm.professionalScope === 'all' ? 'all' : blockForm.professionalId}
-                onChange={(e) => {
-                  if (e.target.value === 'all') {
-                    setBlockForm(prev => ({ ...prev, professionalScope: 'all', professionalId: '' }));
-                  } else {
-                    setBlockForm(prev => ({ ...prev, professionalScope: 'specific', professionalId: e.target.value }));
-                  }
-                }}
-                className="w-full bg-slate-50 dark:bg-[#1A1A1A] border border-slate-200 dark:border-white/10 rounded-lg p-2.5 text-sm"
-              >
-                <option value="all">Todos</option>
-                {staffList.map(staff => (
-                  <option key={staff.id} value={staff.id}>{staff.name}</option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-bold uppercase text-slate-500 mb-1.5">Data inicial</label>
-              <DatePickerInput
-                value={blockForm.startDate}
-                onChange={(e) => setBlockForm(prev => ({ ...prev, startDate: e.target.value }))}
-                className="w-full bg-slate-50 dark:bg-[#1A1A1A] border border-slate-200 dark:border-white/10 rounded-lg p-2.5 text-sm"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold uppercase text-slate-500 mb-1.5">Data final</label>
-              <DatePickerInput
-                value={blockForm.endDate}
-                onChange={(e) => setBlockForm(prev => ({ ...prev, endDate: e.target.value }))}
-                className="w-full bg-slate-50 dark:bg-[#1A1A1A] border border-slate-200 dark:border-white/10 rounded-lg p-2.5 text-sm"
-              />
-            </div>
-          </div>
-
-          {blockForm.type === 'time_range' && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-bold uppercase text-slate-500 mb-1.5">Hora inicial</label>
-                <input
-                  type="time"
-                  value={blockForm.startTime}
-                  onChange={(e) => setBlockForm(prev => ({ ...prev, startTime: e.target.value }))}
-                  className="w-full bg-slate-50 dark:bg-[#1A1A1A] border border-slate-200 dark:border-white/10 rounded-lg p-2.5 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-bold uppercase text-slate-500 mb-1.5">Hora final</label>
-                <input
-                  type="time"
-                  value={blockForm.endTime}
-                  onChange={(e) => setBlockForm(prev => ({ ...prev, endTime: e.target.value }))}
-                  className="w-full bg-slate-50 dark:bg-[#1A1A1A] border border-slate-200 dark:border-white/10 rounded-lg p-2.5 text-sm"
-                />
-              </div>
-            </div>
-          )}
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-bold uppercase text-slate-500 mb-1.5">Motivo</label>
-              <input
-                type="text"
-                value={blockForm.reason}
-                onChange={(e) => setBlockForm(prev => ({ ...prev, reason: e.target.value }))}
-                placeholder="Agenda fechada, Almoço, Feriado..."
-                className="w-full bg-slate-50 dark:bg-[#1A1A1A] border border-slate-200 dark:border-white/10 rounded-lg p-2.5 text-sm"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold uppercase text-slate-500 mb-1.5">Ação para agendamentos existentes</label>
-              <select
-                value={blockForm.actionForExisting}
-                onChange={(e) => setBlockForm(prev => ({ ...prev, actionForExisting: e.target.value as ExistingAppointmentsAction }))}
-                className="w-full bg-slate-50 dark:bg-[#1A1A1A] border border-slate-200 dark:border-white/10 rounded-lg p-2.5 text-sm"
-              >
-                <option value="keep">Manter e bloquear apenas novos</option>
-                <option value="review">Bloquear e revisar manualmente</option>
-                <option value="cancel">Cancelar agendamentos impactados</option>
-              </select>
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-bold uppercase text-slate-500 mb-1.5">Observação interna</label>
-            <textarea
-              value={blockForm.notes}
-              onChange={(e) => setBlockForm(prev => ({ ...prev, notes: e.target.value }))}
-              rows={2}
-              className="w-full bg-slate-50 dark:bg-[#1A1A1A] border border-slate-200 dark:border-white/10 rounded-lg p-2.5 text-sm"
-            />
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-bold uppercase text-slate-500 mb-1.5">Recorrência</label>
-              <select
-                value={blockForm.recurrence}
-                onChange={(e) => setBlockForm(prev => ({ ...prev, recurrence: e.target.value as 'none' | 'weekly' }))}
-                className="w-full bg-slate-50 dark:bg-[#1A1A1A] border border-slate-200 dark:border-white/10 rounded-lg p-2.5 text-sm"
-              >
-                <option value="none">Sem recorrência</option>
-                <option value="weekly">Repetir semanalmente</option>
-              </select>
-            </div>
-            {blockForm.recurrence === 'weekly' && (
-              <div>
-                <label className="block text-xs font-bold uppercase text-slate-500 mb-1.5">Repetir até</label>
-                <DatePickerInput
-                  value={blockForm.recurrenceUntil}
-                  onChange={(e) => setBlockForm(prev => ({ ...prev, recurrenceUntil: e.target.value }))}
-                  className="w-full bg-slate-50 dark:bg-[#1A1A1A] border border-slate-200 dark:border-white/10 rounded-lg p-2.5 text-sm"
-                />
-              </div>
-            )}
-          </div>
-
-          {impactPreview.length > 0 && (
-            <div className="p-3 rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-900/20 dark:border-amber-700">
-              <p className="text-xs font-black uppercase text-amber-700 dark:text-amber-300 mb-2">
-                {impactPreview.length} agendamentos impactados
-              </p>
-              <div className="max-h-28 overflow-y-auto space-y-1">
-                {impactPreview.slice(0, 10).map((apt) => (
-                  <p key={apt.id} className="text-xs text-amber-800 dark:text-amber-200">
-                    {new Date(apt.startTime).toLocaleDateString('pt-BR')} {Math.floor(apt.start).toString().padStart(2, '0')}:{apt.start % 1 === 0 ? '00' : '30'} - {apt.client}
-                  </p>
-                ))}
-              </div>
-            </div>
-          )}
-
-          <div className="pt-4 flex justify-end gap-3 border-t border-slate-200 dark:border-white/10">
-            <button
-              onClick={() => { setIsBlockModalOpen(false); resetBlockForm(); }}
-              className="px-4 py-2 rounded-lg text-sm font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-white/10 transition-colors"
-            >
-              Cancelar
-            </button>
-            <button
-              onClick={handleSaveBlock}
-              disabled={blockSaving}
-              className="px-6 py-2 rounded-lg text-sm font-bold bg-red-500 text-white hover:bg-red-600 disabled:opacity-60 transition-all"
-            >
-              {blockSaving ? 'Salvando...' : editingBlockId ? 'Salvar Bloqueio' : 'Confirmar Bloqueio'}
-            </button>
-          </div>
-
-          <div className="pt-2 border-t border-slate-200 dark:border-white/10">
-            <p className="text-xs font-black uppercase text-slate-500 mb-2">Histórico de bloqueios</p>
-            <div className="max-h-48 overflow-y-auto space-y-2">
-              {scheduleBlockHistory.length === 0 && (
-                <p className="text-xs text-slate-500">Nenhum bloqueio cadastrado.</p>
-              )}
-              {scheduleBlockHistory.map((block) => {
-                const isInactive = block.status !== 'active';
-                const professional = block.professional_id
-                  ? staffList.find((s) => s.id === block.professional_id)?.name || 'Profissional'
-                  : 'Todos';
-                return (
-                  <div key={block.id} className={`p-2 rounded-lg border ${isInactive ? 'border-slate-200 opacity-60' : 'border-slate-300 dark:border-slate-700'} bg-slate-50 dark:bg-white/5`}>
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="text-xs font-bold text-slate-800 dark:text-slate-200 truncate">
-                          {block.reason} - {professional}
-                        </p>
-                        <p className="text-[11px] text-slate-500">
-                          {new Date(`${block.start_date}T12:00:00`).toLocaleDateString('pt-BR')} ate {new Date(`${block.end_date}T12:00:00`).toLocaleDateString('pt-BR')}
-                          {block.block_type === 'time_range' ? ` (${(block.start_time || '').slice(0, 5)}-${(block.end_time || '').slice(0, 5)})` : ' (Dia inteiro)'}
-                        </p>
-                      </div>
-                      {!isInactive && (
-                        <div className="flex items-center gap-1 shrink-0">
-                          <button
-                            onClick={() => handleEditBlock(block)}
-                            className="p-1 rounded hover:bg-primary/10 text-primary-dark"
-                            title="Editar bloqueio"
-                          >
-                            <span className="material-symbols-outlined text-base">edit</span>
-                          </button>
-                          <button
-                            onClick={() => handleDeleteBlock(block)}
-                            className="p-1 rounded hover:bg-red-100 dark:hover:bg-red-900/20 text-red-600"
-                            title="Remover bloqueio"
-                          >
-                            <span className="material-symbols-outlined text-base">delete</span>
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      </Modal>
+      <ScheduleBlockDetailDrawer
+        block={selectedBlockForDetail}
+        onClose={() => setSelectedBlockForDetail(null)}
+        staffName={
+          selectedBlockForDetail?.professional_id
+            ? staffList.find((s) => s.id === selectedBlockForDetail.professional_id)?.name || 'Profissional'
+            : 'Toda a barbearia'
+        }
+        canManage={!isBarberRole}
+        onEdit={handleEditBlock}
+        onDelete={handleDeleteBlock}
+      />
 
       <Modal
         isOpen={isDetailModalOpen}
