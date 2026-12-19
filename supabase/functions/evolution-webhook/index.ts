@@ -121,25 +121,90 @@ async function findOrCreateConversation(
   return null;
 }
 
+interface EdgeRuntimeGlobal {
+  EdgeRuntime?: {
+    waitUntil?: (promise: Promise<unknown>) => void;
+  };
+}
+
+function scheduleAsyncAiWorkerTrigger(params: {
+  supabaseUrl: string;
+  workerSecret: string;
+  delaySeconds: number;
+  instanceName: string;
+}): boolean {
+  if (!params.workerSecret || !params.supabaseUrl) {
+    console.warn(
+      "[evolution-webhook] WHATSAPP_AI_WORKER_SECRET ausente; disparo imediato pulado (fallback pg_cron ativo).",
+    );
+    return false;
+  }
+
+  const boundedDelayMs = Math.max(1_000, Math.min(20_000, params.delaySeconds * 1_000)) + 250;
+  const workerUrl = `${params.supabaseUrl.replace(/\/+$/, "")}/functions/v1/whatsapp-ai-worker`;
+
+  const triggerTask = (async () => {
+    try {
+      await new Promise((resolve) => setTimeout(resolve, boundedDelayMs));
+      const response = await fetch(workerUrl, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-worker-secret": params.workerSecret,
+        },
+        body: JSON.stringify({
+          source: "webhook_debounce",
+          instanceName: params.instanceName,
+        }),
+      });
+      if (!response.ok) {
+        console.warn(
+          `[evolution-webhook] whatsapp-ai-worker respondeu HTTP ${response.status} para ${params.instanceName}.`,
+        );
+      }
+    } catch (err) {
+      console.error(
+        "[evolution-webhook] Falha no disparo assíncrono do whatsapp-ai-worker:",
+        err instanceof Error ? err.message : String(err),
+      );
+    }
+  })();
+
+  const runtime = (globalThis as unknown as EdgeRuntimeGlobal).EdgeRuntime;
+  if (runtime && typeof runtime.waitUntil === "function") {
+    runtime.waitUntil(triggerTask);
+  } else {
+    void triggerTask;
+  }
+
+  return true;
+}
+
 async function handleMessagesUpsert(
   adminClient: SupabaseClient,
   instanceName: string,
   rawBody: unknown,
-): Promise<{ processed: number; reconciled: number; ignored: number }> {
+): Promise<{
+  processed: number;
+  reconciled: number;
+  ignored: number;
+  scheduleWorkerDelaySeconds: number | null;
+}> {
   const messages = parseMessagesUpsertPayload(rawBody);
   if (messages.length === 0) {
-    return { processed: 0, reconciled: 0, ignored: 1 };
+    return { processed: 0, reconciled: 0, ignored: 1, scheduleWorkerDelaySeconds: null };
   }
 
   const tenantId = await resolveTenantByInstance(adminClient, instanceName);
   if (!tenantId) {
-    return { processed: 0, reconciled: 0, ignored: messages.length };
+    return { processed: 0, reconciled: 0, ignored: messages.length, scheduleWorkerDelaySeconds: null };
   }
 
   const config = await loadAgentConfig(adminClient, tenantId);
   let processed = 0;
   let reconciled = 0;
   let ignored = 0;
+  let scheduleWorkerDelaySeconds: number | null = null;
 
   for (const msg of messages) {
     // 1. Strict idempotency by (tenant_id, external_message_id)
@@ -284,11 +349,15 @@ async function handleMessagesUpsert(
       convUpdate.contact_name = msg.contactName;
     }
 
-    // Subfase 2 hook: schedule debounce window when AI agent is enabled and not paused
+    // Subfase 2: schedule debounce window when AI agent is enabled and not paused
     if (config.enabled && !isAiPaused) {
       convUpdate.pending_ai_reply_at = new Date(
         nowMs + config.debounce_seconds * 1_000,
       ).toISOString();
+      scheduleWorkerDelaySeconds =
+        scheduleWorkerDelaySeconds === null
+          ? config.debounce_seconds
+          : Math.min(scheduleWorkerDelaySeconds, config.debounce_seconds);
     }
 
     await adminClient
@@ -300,7 +369,7 @@ async function handleMessagesUpsert(
     processed += 1;
   }
 
-  return { processed, reconciled, ignored };
+  return { processed, reconciled, ignored, scheduleWorkerDelaySeconds };
 }
 
 async function handleMessagesUpdate(
@@ -361,12 +430,25 @@ Deno.serve(async (req: Request) => {
 
   if (parsed.event === "MESSAGES_UPSERT") {
     const result = await handleMessagesUpsert(adminClient, parsed.instanceName, rawBody);
+    let workerScheduled = false;
+    if (result.scheduleWorkerDelaySeconds !== null) {
+      const workerSecret = (Deno.env.get("WHATSAPP_AI_WORKER_SECRET") || "").trim();
+      workerScheduled = scheduleAsyncAiWorkerTrigger({
+        supabaseUrl,
+        workerSecret,
+        delaySeconds: result.scheduleWorkerDelaySeconds,
+        instanceName: parsed.instanceName,
+      });
+    }
     return jsonResponse({
       ok: true,
       received: true,
       event: parsed.event,
       instanceName: parsed.instanceName,
-      ...result,
+      processed: result.processed,
+      reconciled: result.reconciled,
+      ignored: result.ignored,
+      workerScheduled,
     });
   }
 
