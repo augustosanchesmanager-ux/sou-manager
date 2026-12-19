@@ -1,12 +1,13 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import {
-  buildCreateInstancePayload,
   buildTenantInstanceName,
+  executeConnectOrRefreshFlow,
   isValidEvolutionManagerAction,
   normalizeEvolutionConnectionState,
-  parseEvolutionQrPayload,
+  syncEvolutionInstanceWebhook,
   validateEvolutionBaseUrl,
+  validateWebhookSecretForAction,
 } from "./contract.ts";
 
 const corsHeaders = {
@@ -108,10 +109,10 @@ Deno.serve(async (req: Request) => {
     return jsonResponse({ ok: false, code: "INVALID_ACTION", error: "Ação inválida." }, 400);
   }
 
-  // 4. Validar segredos server-side da Evolution API (Zero Mock)
+  // 4. Validar segredos server-side da Evolution API (Zero Mock + fail-closed para webhook secret)
   const rawBaseUrl = Deno.env.get("EVOLUTION_API_BASE_URL") || "";
   const apiKey = (Deno.env.get("EVOLUTION_API_KEY") || "").trim();
-  const webhookSecret = (Deno.env.get("EVOLUTION_WEBHOOK_SECRET") || "").trim();
+  const rawWebhookSecret = Deno.env.get("EVOLUTION_WEBHOOK_SECRET") || "";
 
   if (!rawBaseUrl.trim() || !apiKey) {
     return jsonResponse(
@@ -123,6 +124,20 @@ Deno.serve(async (req: Request) => {
       503,
     );
   }
+
+  const webhookSecretCheck = validateWebhookSecretForAction(action, rawWebhookSecret);
+  if (!webhookSecretCheck.valid) {
+    return jsonResponse(
+      {
+        ok: false,
+        code: webhookSecretCheck.code || "EVOLUTION_WEBHOOK_SECRET_MISSING",
+        error: webhookSecretCheck.error || "EVOLUTION_WEBHOOK_SECRET ausente.",
+      },
+      webhookSecretCheck.status || 503,
+    );
+  }
+
+  const webhookSecret = webhookSecretCheck.secret || "";
 
   const urlCheck = validateEvolutionBaseUrl(rawBaseUrl);
   if (!urlCheck.valid || !urlCheck.normalized) {
@@ -181,44 +196,75 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    if (action === "connect" || action === "refresh_qr") {
-      // Garantir existência da instância (tolerando 403/409 caso já exista)
-      const createRes = await fetch(`${baseUrl}/instance/create`, {
-        method: "POST",
-        headers: evoHeaders,
-        body: JSON.stringify(
-          buildCreateInstancePayload({
-            instanceName,
-            webhookUrl,
-            webhookSecret,
-          }),
-        ),
-      });
+    if (action === "sync_webhook") {
+      const { data: existingInstance, error: instanceError } = await adminClient
+        .from("tenant_whatsapp_instances")
+        .select("instance_name")
+        .eq("tenant_id", tenantId)
+        .maybeSingle();
 
-      const createData = await createRes.json().catch(() => ({}));
-      let qr = parseEvolutionQrPayload(createData);
-
-      if (!qr.qrCodeBase64) {
-        const connectRes = await fetch(`${baseUrl}/instance/connect/${encodeURIComponent(instanceName)}`, {
-          method: "GET",
-          headers: evoHeaders,
-        });
-        const connectData = await connectRes.json().catch(() => ({}));
-        if (!connectRes.ok) {
-          throw new Error(connectData?.message || `Evolution API retornou HTTP ${connectRes.status}.`);
-        }
-        qr = parseEvolutionQrPayload(connectData);
+      if (instanceError) {
+        return jsonResponse(
+          { ok: false, code: "INSTANCE_LOOKUP_ERROR", error: instanceError.message },
+          500,
+        );
       }
 
-      const nextStatus = qr.qrCodeBase64 ? "connecting" : "connected";
+      if (!existingInstance?.instance_name) {
+        return jsonResponse(
+          {
+            ok: false,
+            code: "INSTANCE_NOT_FOUND",
+            error: "Nenhuma instância WhatsApp cadastrada para esta barbearia.",
+          },
+          404,
+        );
+      }
+
+      const targetInstanceName = String(existingInstance.instance_name);
+      const syncResult = await syncEvolutionInstanceWebhook({
+        baseUrl,
+        instanceName: targetInstanceName,
+        evoHeaders,
+        webhookUrl,
+        webhookSecret,
+      });
+
+      await adminClient
+        .from("tenant_whatsapp_instances")
+        .update({
+          last_error: null,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("tenant_id", tenantId)
+        .eq("instance_name", targetInstanceName);
+
+      return jsonResponse({
+        ok: true,
+        instanceName: syncResult.instanceName,
+        webhookUrl: syncResult.webhookUrl,
+        events: syncResult.events,
+      });
+    }
+
+    if (action === "connect" || action === "refresh_qr") {
+      const flowResult = await executeConnectOrRefreshFlow({
+        baseUrl,
+        instanceName,
+        evoHeaders,
+        webhookUrl,
+        webhookSecret,
+      });
+
+      const nextStatus = flowResult.qrCodeBase64 ? "connecting" : "connected";
       await adminClient.from("tenant_whatsapp_instances").upsert(
         {
           tenant_id: tenantId,
           instance_name: instanceName,
           integration_type: "WHATSAPP-BAILEYS",
           status: nextStatus,
-          last_qr_code: qr.qrCodeBase64,
-          last_qr_at: qr.qrCodeBase64 ? new Date().toISOString() : null,
+          last_qr_code: flowResult.qrCodeBase64,
+          last_qr_at: flowResult.qrCodeBase64 ? new Date().toISOString() : null,
           last_connected_at: nextStatus === "connected" ? new Date().toISOString() : undefined,
           last_error: null,
           updated_at: new Date().toISOString(),
@@ -230,8 +276,9 @@ Deno.serve(async (req: Request) => {
         ok: true,
         instanceName,
         status: nextStatus,
-        qrCodeBase64: qr.qrCodeBase64,
-        pairingCode: qr.pairingCode,
+        qrCodeBase64: flowResult.qrCodeBase64,
+        pairingCode: flowResult.pairingCode,
+        webhookSynced: flowResult.webhookSynced,
       });
     }
 
