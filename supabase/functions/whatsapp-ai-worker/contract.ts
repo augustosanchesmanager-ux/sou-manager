@@ -34,6 +34,11 @@ import {
 
 export { timingSafeEqual };
 
+export const DEFAULT_WHATSAPP_AI_GEMINI_MODEL = 'gemini-3.5-flash-lite';
+export const GEMINI_RETRYABLE_STATUS_CODES = new Set([429, 503]);
+export const DEFAULT_GEMINI_RETRY_DELAYS_MS = [500, 1200] as const;
+export const MAX_GEMINI_RETRY_AFTER_MS = 2000;
+
 export const MAX_AUDIO_DURATION_SECONDS = 120;
 export const MAX_AUDIO_BYTES = 8 * 1024 * 1024; // 8 MB ceiling before Gemini upload
 export const AI_LOCK_TTL_MINUTES = 2;
@@ -82,6 +87,67 @@ export type PendingBatchMediaClassification =
   | { kind: 'transcribe_audio'; audioMessages: ThreadMessageRow[] }
   | { kind: 'media_handoff'; reason: 'unsupported_media' | 'audio_too_long' }
   | { kind: 'sticker_only' };
+
+function parseRetryAfterMs(headerValue: string | null): number | null {
+  if (!headerValue) return null;
+  const seconds = Number(headerValue.trim());
+  if (Number.isFinite(seconds) && seconds > 0) {
+    return Math.min(MAX_GEMINI_RETRY_AFTER_MS, Math.round(seconds * 1000));
+  }
+  return null;
+}
+
+/**
+ * Executes a Gemini HTTP request with short bounded backoff on transient 429/503
+ * responses or network failures. Never retries permanent 4xx errors (400/401/403/404).
+ */
+export async function fetchGeminiWithRetry(
+  url: string,
+  init: RequestInit,
+  options?: {
+    fetchImpl?: typeof fetch;
+    retryDelaysMs?: readonly number[];
+    sleepImpl?: (ms: number) => Promise<void>;
+    onRetry?: (attempt: number, reason: string, delayMs: number) => void;
+  },
+): Promise<Response> {
+  const fetchFn = options?.fetchImpl ?? fetch;
+  const delays = options?.retryDelaysMs ?? DEFAULT_GEMINI_RETRY_DELAYS_MS;
+  const sleepFn =
+    options?.sleepImpl ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+
+  let lastError: unknown;
+  const maxAttempts = 1 + delays.length;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      const res = await fetchFn(url, init);
+      if (!GEMINI_RETRYABLE_STATUS_CODES.has(res.status) || attempt === maxAttempts) {
+        return res;
+      }
+
+      const retryAfterMs = parseRetryAfterMs(res.headers?.get?.('retry-after') ?? null);
+      const delayMs = retryAfterMs ?? delays[attempt - 1] ?? 500;
+      await res.body?.cancel?.().catch(() => {});
+      options?.onRetry?.(attempt, `HTTP ${res.status}`, delayMs);
+      await sleepFn(delayMs);
+    } catch (err) {
+      lastError = err;
+      if (attempt === maxAttempts) {
+        throw err;
+      }
+      const delayMs = delays[attempt - 1] ?? 500;
+      options?.onRetry?.(
+        attempt,
+        err instanceof Error ? err.message : 'network error',
+        delayMs,
+      );
+      await sleepFn(delayMs);
+    }
+  }
+
+  throw lastError instanceof Error ? lastError : new Error('Gemini request failed after retries.');
+}
 
 export function isLockExpired(
   processingLockedAt: string | null | undefined,
@@ -706,7 +772,7 @@ export async function processClaimedConversation(
 
     await deps.logAiUsage?.({
       tenantId: claimed.tenant_id,
-      model: geminiResult.model || 'gemini-2.5-flash-lite',
+      model: geminiResult.model || DEFAULT_WHATSAPP_AI_GEMINI_MODEL,
       promptTokens: geminiResult.promptTokens || 0,
       completionTokens: geminiResult.completionTokens || 0,
       totalTokens: geminiResult.totalTokens || 0,
