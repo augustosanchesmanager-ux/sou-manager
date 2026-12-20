@@ -9,3 +9,4 @@ export { CashClosingPage } from './CashClosingPage';
 export { CommissionsPage } from './CommissionsPage';
 export { ChefClubPage } from './ChefClubPage';
 export { ClientsPage } from './ClientsPage';
+export { WhatsAppInboxPage } from './WhatsAppInboxPage';

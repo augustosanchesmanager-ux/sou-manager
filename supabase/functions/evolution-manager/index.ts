@@ -21,7 +21,8 @@ const jsonResponse = (body: Record<string, unknown>, status = 200) =>
     headers: { ...corsHeaders, "Content-Type": "application/json" },
   });
 
-const ALLOWED_ROLES = new Set(["owner", "manager", "admin", "super_admin", "superadmin"]);
+const ALLOWED_ROLES = new Set(["owner", "manager", "admin", "super_admin", "superadmin", "super admin"]);
+const SUPER_ADMIN_ROLES = new Set(["super_admin", "superadmin", "super admin"]);
 
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
@@ -66,7 +67,7 @@ Deno.serve(async (req: Request) => {
   // 2. Resolver tenant_id e role do usuário (fail-closed)
   const { data: profile, error: profileError } = await adminClient
     .from("profiles")
-    .select("tenant_id, role, is_super_admin")
+    .select("tenant_id, role, status")
     .eq("id", user.id)
     .maybeSingle();
 
@@ -74,8 +75,12 @@ Deno.serve(async (req: Request) => {
     return jsonResponse({ ok: false, code: "NO_TENANT", error: "Usuário sem barbearia vinculada." }, 403);
   }
 
-  const role = String(profile.role || "").toLowerCase();
-  const isSuperAdmin = Boolean(profile.is_super_admin);
+  if (String(profile.status || "").trim().toLowerCase() !== "active") {
+    return jsonResponse({ ok: false, code: "FORBIDDEN", error: "Usuário sem acesso ativo." }, 403);
+  }
+
+  const role = String(profile.role || "").trim().toLowerCase();
+  const isSuperAdmin = SUPER_ADMIN_ROLES.has(role);
   if (!isSuperAdmin && !ALLOWED_ROLES.has(role)) {
     return jsonResponse(
       { ok: false, code: "FORBIDDEN", error: "Apenas gestores ou proprietários podem configurar o WhatsApp." },
@@ -85,10 +90,10 @@ Deno.serve(async (req: Request) => {
 
   const tenantId = String(profile.tenant_id);
 
-  // 3. Verificar FeatureKey 'whatsapp' no plano efetivo do tenant
-  const { data: hasWhatsappFeature, error: featureError } = await adminClient.rpc("tenant_has_feature", {
+  // 3. Verificar FeatureKey 'whatsapp' no plano efetivo do tenant (via userClient para preencher auth.uid())
+  const { data: hasWhatsappFeature, error: featureError } = await userClient.rpc("tenant_has_feature", {
     p_tenant_id: tenantId,
-    p_feature_key: "whatsapp",
+    p_feature: "whatsapp",
   });
 
   if (featureError || (!isSuperAdmin && !hasWhatsappFeature)) {

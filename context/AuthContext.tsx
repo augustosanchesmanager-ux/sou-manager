@@ -21,6 +21,9 @@ export type AccessRole = 'superadmin' | 'manager' | 'barber' | 'receptionist' | 
 export const isManagerAccessRole = (role: AccessRole): boolean =>
     role === 'manager' || role === 'superadmin';
 
+export const isWhatsAppInboxAccessRole = (role: AccessRole): boolean =>
+    role === 'manager' || role === 'superadmin' || role === 'receptionist';
+
 interface AuthSessionContextType {
     session: Session | null;
     user: User | null;

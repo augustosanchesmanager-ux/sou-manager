@@ -46,14 +46,16 @@ import {
   Star,
   Target,
   Webhook,
+  MessageSquare,
   type LucideIcon,
 } from 'lucide-react';
-import { useAuth } from '../context/AuthContext';
+import { useAuth, type AccessRole } from '../context/AuthContext';
 import { getBusinessLabels } from '../src/lib/apps/businessLabels';
 import { isAppModuleEnabled, getFeatureForModule } from '../src/lib/apps/modules';
 import { useFeatureFlags } from '../src/hooks/useFeatureFlags';
 import { CHANGELOG_VERSION } from '../src/lib/changelog';
 import type { AppModuleSlug } from '../domain/shared/app';
+import type { FeatureKey } from '../domain/billing/featureKey';
 
 interface SidebarProps {
   isOpen: boolean;
@@ -74,8 +76,10 @@ export interface SubMenuItem {
   badge?: number | string;
   dot?: boolean;
   module?: AppModuleSlug;
+  feature?: FeatureKey;
   hideFromEsteticaMenu?: boolean;
   operationalAllowed?: boolean;
+  receptionistAllowed?: boolean;
   superAdminOnly?: boolean;
 }
 
@@ -140,6 +144,14 @@ export const buildRawSidebarMenu = ({
         icon: Activity,
         path: '/operations',
         module: 'dashboard',
+        hideFromEsteticaMenu: true,
+      },
+      {
+        name: 'Inbox WhatsApp',
+        icon: MessageSquare,
+        path: '/whatsapp-inbox',
+        feature: 'whatsapp',
+        receptionistAllowed: true,
         hideFromEsteticaMenu: true,
       },
     ],
@@ -266,6 +278,8 @@ export interface FilterSidebarMenuParams {
   isOperationalOnly: boolean;
   canAccessSuperAdmin: boolean;
   isModuleAllowed: (moduleName?: AppModuleSlug) => boolean;
+  accessRole?: AccessRole;
+  isFeatureAllowed?: (feature?: FeatureKey) => boolean;
 }
 
 /**
@@ -277,11 +291,17 @@ export const filterSidebarMenu = ({
   isOperationalOnly,
   canAccessSuperAdmin,
   isModuleAllowed,
+  accessRole,
+  isFeatureAllowed,
 }: FilterSidebarMenuParams): MenuEntry[] => {
   const isSubItemVisible = (item: SubMenuItem) => {
     if (isEsteticaApp && item.hideFromEsteticaMenu) return false;
     if (item.superAdminOnly && !canAccessSuperAdmin) return false;
-    if (isOperationalOnly && !item.operationalAllowed) return false;
+    if (isOperationalOnly) {
+      const allowedForReceptionist = Boolean(item.receptionistAllowed) && accessRole === 'receptionist';
+      if (!item.operationalAllowed && !allowedForReceptionist) return false;
+    }
+    if (item.feature && isFeatureAllowed && !isFeatureAllowed(item.feature)) return false;
     return isModuleAllowed(item.module);
   };
 
@@ -360,6 +380,8 @@ const Sidebar: React.FC<SidebarProps> = ({
     isOperationalOnly,
     canAccessSuperAdmin,
     isModuleAllowed,
+    accessRole,
+    isFeatureAllowed: (feature) => (feature ? can(feature) : true),
   });
 
   const isPathActive = (path?: string) => isSidebarPathActive(location.pathname, path);
