@@ -105,7 +105,7 @@ export const ServicesCatalogTab: React.FC<ServicesCatalogTabProps> = ({
       </div>
 
       {/* Services Vitrine */}
-      <ul className="space-y-2.5 list-none p-0 m-0" aria-label="Catálogo de Serviços">
+      <ul className="grid grid-cols-1 md:grid-cols-2 gap-3 list-none p-0 m-0" aria-label="Catálogo de Serviços">
         {filteredServices.map((service) => {
           const isSelected = selectedIds.includes(service.id);
 
@@ -113,18 +113,28 @@ export const ServicesCatalogTab: React.FC<ServicesCatalogTabProps> = ({
             <li key={service.id}>
               <button
                 type="button"
-                className={`w-full text-left p-3.5 rounded-2xl border transition-all cursor-pointer active:scale-[0.99] flex items-start justify-between gap-3 ${
+                className={`w-full h-full text-left p-3.5 rounded-2xl border transition-all cursor-pointer active:scale-[0.99] flex items-center justify-between gap-3 ${
                   isSelected
                     ? 'bg-amber-500/15 border-amber-500 ring-1 ring-amber-500/40 shadow-md'
-                    : 'bg-neutral-900 border-neutral-800 hover:border-amber-500/50'
+                    : 'bg-neutral-950/80 border-neutral-800 hover:border-amber-500/50'
                 }`}
                 onClick={() => onSelectService(service)}
               >
+                {service.image_url && (
+                  <img
+                    src={service.image_url}
+                    alt={service.name}
+                    className="w-16 h-16 rounded-xl object-cover border border-neutral-800 shrink-0"
+                    loading="lazy"
+                    width={64}
+                    height={64}
+                  />
+                )}
                 <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center flex-wrap gap-1.5">
                     <h3 className="font-bold text-sm text-white truncate">{service.name}</h3>
                     {service.category && (
-                      <span className="text-[9px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-neutral-800 text-amber-400">
+                      <span className="text-[11px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-neutral-800 text-amber-400">
                         {service.category}
                       </span>
                     )}

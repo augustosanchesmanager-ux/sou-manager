@@ -1157,6 +1157,19 @@ export const ClientProfile360Drawer: React.FC<ClientProfile360DrawerProps> = ({
                   )}
                 </div>
 
+                {/* Preferências informadas pelo cliente no Portal/Agendamento */}
+                {client.booking_preferences && client.booking_preferences.trim().length > 0 && (
+                  <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 space-y-1.5">
+                    <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300">
+                      <span className="material-symbols-outlined text-base">person_check</span>
+                      <span>Preferências Informadas pelo Cliente (Portal)</span>
+                    </div>
+                    <p className="text-xs text-slate-800 dark:text-slate-100 leading-relaxed whitespace-pre-line">
+                      {client.booking_preferences}
+                    </p>
+                  </div>
+                )}
+
                 {/* Seção Notas Técnicas Operacionais */}
                 <div className="rounded-xl border border-line bg-cream p-4.5 space-y-3">
                   <div className="flex items-center justify-between">

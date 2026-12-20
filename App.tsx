@@ -267,9 +267,20 @@ const AppDocumentTitle: React.FC = () => {
   return null;
 };
 
-const BookingSlugRedirect: React.FC = () => {
+const BookingSlugRedirect: React.FC<{ subPath?: string }> = ({ subPath }) => {
   const { tenantSlug } = useParams<{ tenantSlug: string }>();
-  return <Navigate to={resolveBookingRedirectPath(tenantSlug)} replace />;
+  const location = useLocation();
+  const basePath = resolveBookingRedirectPath(tenantSlug);
+  const inferredSubPath =
+    subPath !== undefined
+      ? subPath
+      : location.pathname.endsWith('/app/schedule') || location.pathname.startsWith('/booking/')
+      ? ''
+      : location.pathname.startsWith('/c/')
+      ? '/minha-conta'
+      : '';
+  const target = inferredSubPath && basePath !== '/' ? `${basePath}${inferredSubPath}` : basePath;
+  return <Navigate to={target} replace />;
 };
 
 const PasswordRecoveryRedirect: React.FC = () => {
@@ -359,12 +370,14 @@ const AppRoutes: React.FC = () => {
         <Route path="/kiosk/:tenantSlug/client" element={<ModuleRoute moduleName="kiosk"><KioskClientPage /></ModuleRoute>} />
 
         <Route path="/c/:tenantSlug" element={<BookingSlugRedirect />} />
-        <Route path="/c/:tenantSlug/login" element={<BookingSlugRedirect />} />
-        <Route path="/c/:tenantSlug/app" element={<BookingSlugRedirect />} />
-        <Route path="/c/:tenantSlug/app/schedule" element={<BookingSlugRedirect />} />
+        <Route path="/c/:tenantSlug/login" element={<BookingSlugRedirect subPath="/minha-conta" />} />
+        <Route path="/c/:tenantSlug/app" element={<BookingSlugRedirect subPath="/minha-conta" />} />
+        <Route path="/c/:tenantSlug/app/schedule" element={<BookingSlugRedirect subPath="" />} />
 
-        {/* Public Booking & Feedback Routes (no auth required) */}
+        {/* Public Booking & Client Area Routes (no auth required; Client Area protected by OTP/JWT) */}
         <Route path="/agendar/:tenantSlug" element={<PublicBookingPage />} />
+        <Route path="/agendar/:tenantSlug/cortes" element={<PublicBookingPage initialTab="portfolio" />} />
+        <Route path="/agendar/:tenantSlug/minha-conta" element={<PublicBookingPage initialTab="minha_conta" />} />
         <Route path="/booking/:tenantSlug" element={<BookingSlugRedirect />} />
         <Route path="/feedback/:tenantSlug" element={<PublicFeedbackPage />} />
         <Route path="/feedback/:tenantSlug/:token" element={<PublicFeedbackPage />} />
