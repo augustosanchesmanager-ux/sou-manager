@@ -14,7 +14,7 @@ export const PublicContactFab: React.FC<PublicContactFabProps> = ({
 
   return (
     <nav
-      className="fixed bottom-20 right-4 z-40 flex flex-col items-end gap-2 sm:bottom-6"
+      className="lg:hidden fixed bottom-20 right-4 z-40 flex flex-col items-end gap-2 sm:bottom-24"
       aria-label="Atalhos rápidos de contato"
     >
       {instagramUrl && (

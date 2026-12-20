@@ -16,6 +16,22 @@ export interface PublicShowcaseProduct {
   description: string | null;
 }
 
+export interface PublicCutGalleryItem {
+  id: string;
+  title: string;
+  caption?: string | null;
+  image_url: string;
+  service_id?: string | null;
+  service_name?: string | null;
+  staff_id?: string | null;
+  staff_name?: string | null;
+}
+
+export interface PublicTenantRatingSummary {
+  avg_rating: number | null;
+  reviews_count: number;
+}
+
 export interface PublicTenantProfile {
   tenant_id: string;
   name: string;
@@ -38,6 +54,8 @@ export interface PublicTenantProfile {
   featured_product_ids?: string[];
   featured_service_ids?: string[];
   showcase_products?: PublicShowcaseProduct[];
+  cut_gallery?: PublicCutGalleryItem[];
+  rating_summary?: PublicTenantRatingSummary | null;
   weekly_schedule?: Record<string, unknown> | null;
   social_links: PublicSocialLinks | null;
   booking_enabled: boolean;
@@ -58,6 +76,7 @@ export interface PublicBookingRules {
   min_booking_notice_minutes: number;
   auto_confirm_online_bookings: boolean;
   public_cancel_window_minutes: number;
+  public_reschedule_window_minutes?: number;
   appointment_interval_minutes: number;
   default_appointment_duration_minutes: number;
   timezone: string;

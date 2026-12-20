@@ -19,6 +19,7 @@ export interface Client {
   avatar: string;
   birthday: string;
   notes?: string;
+  booking_preferences?: string | null;
   preferred_frequency?: PreferredFrequency | null;
   preferred_weekday?: number | null;
   preferred_time?: string | null;
@@ -33,6 +34,7 @@ export interface CreateClientInput {
   phone: string;
   birthday: string;
   notes?: string;
+  booking_preferences?: string | null;
   preferred_frequency?: PreferredFrequency | null;
   preferred_weekday?: number | null;
   preferred_time?: string | null;
@@ -55,6 +57,7 @@ export interface UpdateClientInput {
   status?: string;
   birthday?: string;
   notes?: string;
+  booking_preferences?: string | null;
   preferred_frequency?: PreferredFrequency | null;
   preferred_weekday?: number | null;
   preferred_time?: string | null;
