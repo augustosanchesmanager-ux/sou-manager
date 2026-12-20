@@ -73,7 +73,7 @@ Deno.serve(async (req: Request) => {
   // 2. Resolve tenant & RBAC (owner / manager / receptionist / superadmin; barber blocked)
   const { data: profile, error: profileError } = await adminClient
     .from("profiles")
-    .select("tenant_id, role, is_super_admin")
+    .select("tenant_id, role, status")
     .eq("id", user.id)
     .maybeSingle();
 
@@ -84,7 +84,18 @@ Deno.serve(async (req: Request) => {
     );
   }
 
-  const isSuperAdmin = Boolean(profile.is_super_admin);
+  if (String(profile.status || "").trim().toLowerCase() !== "active") {
+    return jsonResponse(
+      { ok: false, code: "FORBIDDEN", error: "Usuário sem acesso ativo." },
+      403,
+    );
+  }
+
+  const normalizedRole = String(profile.role || "").trim().toLowerCase();
+  const isSuperAdmin =
+    normalizedRole === "superadmin" ||
+    normalizedRole === "super_admin" ||
+    normalizedRole === "super admin";
   if (!isInboxSendRoleAllowed(profile.role, isSuperAdmin)) {
     return jsonResponse(
       {
@@ -98,12 +109,12 @@ Deno.serve(async (req: Request) => {
 
   const tenantId = String(profile.tenant_id);
 
-  // 3. Verify FeatureKey 'whatsapp'
-  const { data: hasWhatsappFeature, error: featureError } = await adminClient.rpc(
+  // 3. Verify FeatureKey 'whatsapp' (via userClient so auth.uid() is populated inside tenant_has_feature)
+  const { data: hasWhatsappFeature, error: featureError } = await userClient.rpc(
     "tenant_has_feature",
     {
       p_tenant_id: tenantId,
-      p_feature_key: "whatsapp",
+      p_feature: "whatsapp",
     },
   );
 
