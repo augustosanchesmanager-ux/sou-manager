@@ -1,0 +1,344 @@
+{
+  "name": "B2B_Resumo_Diario",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Sao_Paulo",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "none"
+  },
+  "tags": [
+    { "name": "SMG" },
+    { "name": "B2B" },
+    { "name": "Copilot" }
+  ],
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "instanceId": "smgserveracer-b2b-copilot"
+  },
+  "nodes": [
+    {
+      "id": "node-schedule-summary",
+      "name": "Schedule Trigger (Janela 07:30 / 22:00 BRT)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [220, 300],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "*/15 7-12,18-23 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "node-resolve-shift",
+      "name": "Resolver Turno BRT (morning / evening)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [440, 300],
+      "parameters": {
+        "jsCode": "const now = new Date();\nconst hourStr = new Intl.DateTimeFormat('en-US', {\n  timeZone: 'America/Sao_Paulo',\n  hour: '2-digit',\n  hour12: false,\n}).format(now);\nconst hour = Number(hourStr) % 24;\nconst shift = hour < 15 ? 'morning' : 'evening';\nreturn [{ json: { shift, checkedAt: now.toISOString() } }];"
+      }
+    },
+    {
+      "id": "node-fetch-summaries",
+      "name": "Gateway: fetch_daily_summaries",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [680, 300],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.SMG_B2B_GATEWAY_URL }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "x-b2b-copilot-secret",
+              "value": "={{ $env.SMG_B2B_COPILOT_SECRET }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ action: 'fetch_daily_summaries', shift: $json.shift, ignoreSchedule: false }) }}",
+        "options": {
+          "timeout": 20000
+        }
+      }
+    },
+    {
+      "id": "node-if-eligible",
+      "name": "IF Existem Tenants Elegiveis",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [920, 300],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-eligible-count",
+              "leftValue": "={{ Number($json.data?.meta?.eligible_count || 0) }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "node-split-tenants",
+      "name": "Expandir Tenants (1 item por barbearia)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1160, 220],
+      "parameters": {
+        "jsCode": "const tenants = $input.first().json?.data?.tenants || [];\nreturn tenants.map((tenant) => ({ json: tenant }));"
+      }
+    },
+    {
+      "id": "node-loop-tenants",
+      "name": "Loop Over Tenants (batch=1)",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [1400, 220],
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      }
+    },
+    {
+      "id": "node-format-summary",
+      "name": "Formatar Mensagem Deterministica (Zero LLM)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1640, 220],
+      "parameters": {
+        "jsCode": "const item = $json;\nconst brl = (v) => `R$ ${Number(v || 0).toFixed(2).replace('.', ',')}`;\nconst [y, m, d] = String(item.dispatch_date || '').split('-');\nconst dateBr = d && m && y ? `${d}/${m}/${y}` : item.dispatch_date;\n\nlet text = '';\nif (item.shift === 'morning') {\n  const lines = [\n    `☀️ *SMG Copilot — Bom dia, ${item.tenant_name}!* (${dateBr})`,\n    '',\n    `📅 *Agenda de Hoje:* ${item.operations.appointments_total} agendamento(s) (${item.operations.pending_or_confirmed} pendentes/confirmados)`,\n  ];\n  if (item.operations.first_appointment_time) {\n    lines.push(`🕒 *Janela:* ${item.operations.first_appointment_time} às ${item.operations.last_appointment_time || '--:--'}`);\n  }\n  lines.push(`👑 *Clube dos Chefes:* ${item.chef_club.active_subscriptions} ativos · ${item.chef_club.club_appointments_today} atendimento(s) hoje`);\n  if (Number(item.chef_club.overdue_receivables_count || 0) > 0) {\n    lines.push(`⚠️ *Assinaturas em atraso:* ${item.chef_club.overdue_receivables_count} (${brl(item.chef_club.overdue_receivables_total)})`);\n  }\n  lines.push('', 'Ótimo expediente! 💈');\n  text = lines.join('\\n');\n} else {\n  const revSuffix = Number(item.financial.reversals || 0) > 0 ? ` (Estornos: -${brl(item.financial.reversals)})` : '';\n  const lines = [\n    `🌙 *SMG Copilot — Fechamento do Dia (${item.tenant_name})* — ${dateBr}`,\n    '',\n    `💰 *Receita Líquida:* ${brl(item.financial.net_revenue)}${revSuffix}`,\n    `📉 *Despesas Pagas:* ${brl(item.financial.expenses_paid)}`,\n    `✅ *Resultado Líquido:* ${brl(item.financial.net_result)}`,\n    `🧾 *Ticket Médio:* ${brl(item.financial.average_ticket)}`,\n    `💳 *Pagamentos:* Pix ${brl(item.payments_breakdown.pix)} · Créd ${brl(item.payments_breakdown.card_credit)} · Déb ${brl(item.payments_breakdown.card_debit)} · Din ${brl(item.payments_breakdown.cash)}`,\n    '',\n    `📅 *Agenda:* ${item.operations.completed} concluídos · ${item.operations.cancelled} cancelados · ${item.operations.no_show} faltas (total: ${item.operations.appointments_total})`,\n    `💈 *Comissões teóricas do dia:* ${brl(item.commissions.theoretical_total)}`,\n    `👑 *Clube dos Chefes:* ${item.chef_club.active_subscriptions} ativos · Recebido hoje: ${brl(item.chef_club.receivables_paid_today)}`,\n  ];\n  if (Number(item.financial.open_comandas_count || 0) > 0) {\n    lines.push(`⚠️ *Atenção:* ${item.financial.open_comandas_count} comanda(s) ainda aberta(s) (${brl(item.financial.open_comandas_total)})`);\n  }\n  if (Number(item.chef_club.overdue_receivables_count || 0) > 0) {\n    lines.push(`⚠️ *Clube em atraso:* ${item.chef_club.overdue_receivables_count} recebível(is) (${brl(item.chef_club.overdue_receivables_total)})`);\n  }\n  text = lines.join('\\n');\n}\n\nreturn [{ json: { ...item, formatted_text: text } }];"
+      }
+    },
+    {
+      "id": "node-send-evolution-summary",
+      "name": "Evolution API: sendText (smg_oficial)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1880, 220],
+      "continueOnFail": true,
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.SMG_EVOLUTION_BASE_URL + '/message/sendText/' + ($env.SMG_EVOLUTION_B2B_INSTANCE || 'smg_oficial') }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "apikey",
+              "value": "={{ $env.SMG_EVOLUTION_API_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ number: $json.recipient_phone, text: $json.formatted_text, options: { delay: 1800, presence: 'composing' } }) }}",
+        "options": {
+          "timeout": 20000
+        }
+      }
+    },
+    {
+      "id": "node-prepare-summary-ack",
+      "name": "Preparar Ack de Idempotencia",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2120, 220],
+      "parameters": {
+        "jsCode": "const src = $('Formatar Mensagem Deterministica (Zero LLM)').item.json;\nconst evo = $json || {};\nconst hasError = Boolean(evo.error);\nconst providerMessageId = evo?.key?.id || evo?.data?.key?.id || evo?.id || null;\n\nreturn [{\n  json: {\n    action: 'record_summary_dispatch',\n    tenantId: src.tenant_id,\n    dispatchDate: src.dispatch_date,\n    shift: src.shift,\n    idempotencyKey: src.idempotency_key,\n    status: hasError ? 'FAILED' : 'SENT',\n    recipientPhone: src.recipient_phone,\n    providerMessageId,\n    errorMessage: hasError ? String(evo.error?.message || evo.error || 'Evolution sendText failed') : null,\n    payloadSummary: {\n      net_revenue: src.financial?.net_revenue ?? 0,\n      net_result: src.financial?.net_result ?? 0,\n      appointments_total: src.operations?.appointments_total ?? 0,\n    },\n  }\n}];"
+      }
+    },
+    {
+      "id": "node-record-summary-dispatch",
+      "name": "Gateway: record_summary_dispatch",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2360, 220],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.SMG_B2B_GATEWAY_URL }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "x-b2b-copilot-secret",
+              "value": "={{ $env.SMG_B2B_COPILOT_SECRET }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "timeout": 15000
+        }
+      }
+    },
+    {
+      "id": "node-wait-antiban-summary",
+      "name": "Wait Anti-Ban (4s entre tenants)",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [2600, 220],
+      "parameters": {
+        "amount": 4,
+        "unit": "seconds"
+      }
+    }
+  ],
+  "connections": {
+    "Schedule Trigger (Janela 07:30 / 22:00 BRT)": {
+      "main": [
+        [
+          {
+            "node": "Resolver Turno BRT (morning / evening)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resolver Turno BRT (morning / evening)": {
+      "main": [
+        [
+          {
+            "node": "Gateway: fetch_daily_summaries",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gateway: fetch_daily_summaries": {
+      "main": [
+        [
+          {
+            "node": "IF Existem Tenants Elegiveis",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Existem Tenants Elegiveis": {
+      "main": [
+        [
+          {
+            "node": "Expandir Tenants (1 item por barbearia)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Expandir Tenants (1 item por barbearia)": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Tenants (batch=1)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Tenants (batch=1)": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Formatar Mensagem Deterministica (Zero LLM)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Formatar Mensagem Deterministica (Zero LLM)": {
+      "main": [
+        [
+          {
+            "node": "Evolution API: sendText (smg_oficial)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Evolution API: sendText (smg_oficial)": {
+      "main": [
+        [
+          {
+            "node": "Preparar Ack de Idempotencia",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar Ack de Idempotencia": {
+      "main": [
+        [
+          {
+            "node": "Gateway: record_summary_dispatch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gateway: record_summary_dispatch": {
+      "main": [
+        [
+          {
+            "node": "Wait Anti-Ban (4s entre tenants)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait Anti-Ban (4s entre tenants)": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Tenants (batch=1)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

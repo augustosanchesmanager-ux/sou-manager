@@ -1,0 +1,324 @@
+{
+  "name": "B2B_Alertas_Realtime",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Sao_Paulo",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "none"
+  },
+  "tags": [
+    { "name": "SMG" },
+    { "name": "B2B" },
+    { "name": "Copilot" },
+    { "name": "PullOutbox" }
+  ],
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "instanceId": "smgserveracer-b2b-copilot"
+  },
+  "nodes": [
+    {
+      "id": "node-schedule-alerts-pull",
+      "name": "Schedule Trigger PULL (a cada 1 min)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [220, 300],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "node-claim-alerts",
+      "name": "Gateway: claim_pending_alerts (Atomico)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [460, 300],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.SMG_B2B_GATEWAY_URL }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "x-b2b-copilot-secret",
+              "value": "={{ $env.SMG_B2B_COPILOT_SECRET }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"action\":\"claim_pending_alerts\",\"limit\":20}",
+        "options": {
+          "timeout": 15000
+        }
+      }
+    },
+    {
+      "id": "node-if-claimed-alerts",
+      "name": "IF Existem Alertas Reivindicados",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [700, 300],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-claimed-count",
+              "leftValue": "={{ Number($json.data?.claimed_count || 0) }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "node-split-alerts",
+      "name": "Expandir Alertas",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [940, 220],
+      "parameters": {
+        "jsCode": "const alerts = $input.first().json?.data?.alerts || [];\nreturn alerts.map((alert) => ({ json: alert }));"
+      }
+    },
+    {
+      "id": "node-loop-alerts",
+      "name": "Loop Over Alerts (batch=1)",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [1180, 220],
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      }
+    },
+    {
+      "id": "node-format-alert",
+      "name": "Formatar Alerta Deterministico (Zero LLM)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1420, 220],
+      "parameters": {
+        "jsCode": "const alert = $json;\nconst p = alert.payload || {};\nconst brl = (v) => `R$ ${Number(v || 0).toFixed(2).replace('.', ',')}`;\n\nlet text = '';\nswitch (alert.event_type) {\n  case 'comanda_cancelled':\n    text = [\n      `🚨 *SMG Alerta — Comanda Cancelada (${alert.tenant_name})*`,\n      `• Cliente: ${p.client_name || 'Não informado'}`,\n      `• Profissional: ${p.staff_name || 'Equipe'}`,\n      `• Valor: ${brl(p.total)}`,\n      p.closure_note ? `• Motivo: ${p.closure_note}` : null,\n    ].filter(Boolean).join('\\n');\n    break;\n  case 'cash_closing_completed':\n    text = [\n      `🧾 *SMG Alerta — Fechamento de Caixa Confirmado (${alert.tenant_name})*`,\n      `• Data: ${p.business_date || '-'}`,\n      `• Esperado: ${brl(p.expected_balance)}`,\n      `• Contado: ${brl(p.total_counted)}`,\n      `• Diferença: ${brl(p.total_difference)}`,\n      `• Atendimentos concluídos: ${Number(p.appointments_completed_count || 0)}`,\n    ].join('\\n');\n    break;\n  case 'subscription_overdue':\n    text = [\n      `👑 *SMG Alerta — Assinatura em Atraso (${alert.tenant_name})*`,\n      `• Assinante: ${p.client_name || 'Cliente Clube'}`,\n      `• Plano: ${p.plan_name || 'Clube dos Chefes'}`,\n      `• Vencimento: ${p.due_date || '-'} (${Number(p.days_overdue || 1)} dia(s) de atraso)`,\n      `• Valor: ${brl(p.amount)}`,\n    ].join('\\n');\n    break;\n  case 'high_discount_applied':\n    text = [\n      `🏷️ *SMG Alerta — Desconto Alto Aplicado (${alert.tenant_name})*`,\n      `• Cliente: ${p.client_name || 'Não informado'}`,\n      `• Profissional: ${p.staff_name || 'Equipe'}`,\n      `• Desconto: ${brl(p.discount_amount)} (${Number(p.discount_pct || 0).toFixed(1)}%)`,\n      `• Total final: ${brl(p.total)} (Subtotal: ${brl(p.subtotal)})`,\n      p.voucher_code ? `• Cupom: ${p.voucher_code}` : null,\n    ].filter(Boolean).join('\\n');\n    break;\n  default:\n    text = `🔔 *SMG Alerta (${alert.tenant_name})* — Evento: ${alert.event_type}`;\n}\n\nreturn [{ json: { ...alert, formatted_text: text } }];"
+      }
+    },
+    {
+      "id": "node-send-evolution-alert",
+      "name": "Evolution API: sendText (smg_oficial)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1660, 220],
+      "continueOnFail": true,
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.SMG_EVOLUTION_BASE_URL + '/message/sendText/' + ($env.SMG_EVOLUTION_B2B_INSTANCE || 'smg_oficial') }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "apikey",
+              "value": "={{ $env.SMG_EVOLUTION_API_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ number: $json.recipient_phone, text: $json.formatted_text, options: { delay: 1500, presence: 'composing' } }) }}",
+        "options": {
+          "timeout": 20000
+        }
+      }
+    },
+    {
+      "id": "node-prepare-alert-ack",
+      "name": "Preparar Ack do Alerta",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1900, 220],
+      "parameters": {
+        "jsCode": "const src = $('Formatar Alerta Deterministico (Zero LLM)').item.json;\nconst evo = $json || {};\nconst hasError = Boolean(evo.error);\nconst providerMessageId = evo?.key?.id || evo?.data?.key?.id || evo?.id || null;\n\nreturn [{\n  json: {\n    action: 'ack_alert_dispatch',\n    alertId: src.alert_id,\n    tenantId: src.tenant_id,\n    status: hasError ? 'FAILED' : 'SENT',\n    providerMessageId,\n    errorMessage: hasError ? String(evo.error?.message || evo.error || 'Evolution sendText failed') : null,\n  }\n}];"
+      }
+    },
+    {
+      "id": "node-ack-alert",
+      "name": "Gateway: ack_alert_dispatch",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2140, 220],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.SMG_B2B_GATEWAY_URL }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "x-b2b-copilot-secret",
+              "value": "={{ $env.SMG_B2B_COPILOT_SECRET }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "timeout": 15000
+        }
+      }
+    },
+    {
+      "id": "node-wait-antiban-alerts",
+      "name": "Wait Anti-Ban (3s entre alertas)",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [2380, 220],
+      "parameters": {
+        "amount": 3,
+        "unit": "seconds"
+      }
+    }
+  ],
+  "connections": {
+    "Schedule Trigger PULL (a cada 1 min)": {
+      "main": [
+        [
+          {
+            "node": "Gateway: claim_pending_alerts (Atomico)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gateway: claim_pending_alerts (Atomico)": {
+      "main": [
+        [
+          {
+            "node": "IF Existem Alertas Reivindicados",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Existem Alertas Reivindicados": {
+      "main": [
+        [
+          {
+            "node": "Expandir Alertas",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Expandir Alertas": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Alerts (batch=1)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Alerts (batch=1)": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Formatar Alerta Deterministico (Zero LLM)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Formatar Alerta Deterministico (Zero LLM)": {
+      "main": [
+        [
+          {
+            "node": "Evolution API: sendText (smg_oficial)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Evolution API: sendText (smg_oficial)": {
+      "main": [
+        [
+          {
+            "node": "Preparar Ack do Alerta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar Ack do Alerta": {
+      "main": [
+        [
+          {
+            "node": "Gateway: ack_alert_dispatch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gateway: ack_alert_dispatch": {
+      "main": [
+        [
+          {
+            "node": "Wait Anti-Ban (3s entre alertas)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait Anti-Ban (3s entre alertas)": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Alerts (batch=1)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}
