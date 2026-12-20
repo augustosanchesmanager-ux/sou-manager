@@ -255,6 +255,10 @@ export function buildWhatsAppAgentPrompt(params: {
 
   const cleanCustomFaq = (params.customInstructions || '').trim();
   const toneGuide = TONE_GUIDANCE[params.tone] || TONE_GUIDANCE.friendly;
+  const isFirstAgentReply = !params.contextHistory.some((turn) => turn.role === 'model');
+  const greetingRule = isFirstAgentReply
+    ? '8. Saudação: use "Fala, chefe!" apenas na primeira mensagem da conversa (esta é a primeira resposta deste atendimento; nas mensagens seguintes não repita a saudação).'
+    : '8. Saudação: esta conversa JÁ está em andamento (não é a primeira mensagem). Use "Fala, chefe!" apenas na primeira mensagem da conversa — PROIBIDO repetir "Fala, chefe!" ou abrir novamente com saudação repetitiva agora; responda diretamente ao ponto.';
 
   const systemInstruction = [
     `Você é ${params.agentName || 'Assistente'}, assistente virtual oficial de atendimento no WhatsApp da barbearia "${shopName}".`,
@@ -269,6 +273,7 @@ export function buildWhatsAppAgentPrompt(params: {
     '5. Nunca invente horários, preços, serviços ou barbeiros que não estejam nos dados oficiais abaixo.',
     '6. Se o cliente pedir explicitamente para falar com um atendente humano/barbeiro, fizer reclamação, tratar de cobrança/estorno/parceria/fornecedor ou fizer pergunta crítica fora das informações oficiais, defina "shouldHandoff": true, informe "handoffReason" curto e escreva uma resposta educada avisando que um atendente da equipe vai assumir em instantes.',
     '7. Responda sempre em português do Brasil, de forma concisa para leitura no WhatsApp.',
+    greetingRule,
     '',
     '=== DADOS OFICIAIS DA BARBEARIA (FONTE ÚNICA DA VERDADE) ===',
     `Nome: ${shopName}`,
