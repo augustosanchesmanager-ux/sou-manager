@@ -1,7 +1,6 @@
 import type React from 'react';
 import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { Bot, MessageSquare, RefreshCw, SlidersHorizontal } from 'lucide-react';
+import { Bot, RefreshCw } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import {
   DEFAULT_WHATSAPP_AGENT_CONFIG,
@@ -11,6 +10,7 @@ import {
   type WhatsAppAiQuotaSummary,
 } from '../services/whatsappAgentConfigService';
 import WhatsAppAgentConfigPanel from '../components/whatsapp/WhatsAppAgentConfigPanel';
+import WhatsAppHubTabs from '../components/whatsapp/WhatsAppHubTabs';
 import Button from '../components/ui/Button';
 
 const WhatsAppAgentConfig: React.FC = () => {
@@ -161,28 +161,8 @@ const WhatsAppAgentConfig: React.FC = () => {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <nav
-            aria-label="Navegação Inbox WhatsApp"
-            className="inline-flex items-center rounded-xl border border-line bg-card p-1 text-xs"
-          >
-            <Link
-              to="/whatsapp-inbox"
-              data-testid="whatsapp-tab-inbox"
-              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-semibold text-ink-soft hover:text-ink transition-colors"
-            >
-              <MessageSquare className="h-3.5 w-3.5" />
-              Conversas
-            </Link>
-            <Link
-              to="/whatsapp-inbox/config"
-              data-testid="whatsapp-tab-config"
-              className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 font-bold text-night shadow-xs"
-            >
-              <SlidersHorizontal className="h-3.5 w-3.5" />
-              Configuração IA
-            </Link>
-          </nav>
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+          <WhatsAppHubTabs activeTab="config" />
 
           <Button
             type="button"

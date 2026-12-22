@@ -4,31 +4,191 @@ import { businessDateInTimeZone } from '../shared/dates/timezone';
 import type {
   DailySummaryPayload,
   AutomationSettings,
+  B2BAlertEventType,
+  DispatchHistoryCategory,
+  DispatchHistoryPeriod,
+  DispatchHistoryStatusFilter,
   DispatchLogItem,
   ShiftType,
   PreviewChannel,
+  UnifiedDispatchCursor,
+  UnifiedDispatchHistoryItem,
+  UnifiedDispatchHistoryPage,
+  UnifiedDispatchRawStatus,
 } from '../src/types/dailySummary';
 
 const STORAGE_KEY_SETTINGS = 'smg_daily_summary_settings';
 const STORAGE_KEY_LOGS = 'smg_daily_summary_logs';
 const DAILY_SLOT_CAPACITY_PER_STAFF = 10;
 
-const DEFAULT_SETTINGS: AutomationSettings = {
+export const ALL_B2B_ALERT_EVENTS: readonly B2BAlertEventType[] = [
+  'comanda_cancelled',
+  'cash_closing_completed',
+  'subscription_overdue',
+  'high_discount_applied',
+] as const;
+
+export const B2B_ALERT_EVENT_LABELS: Record<B2BAlertEventType, string> = {
+  comanda_cancelled: 'Comanda cancelada',
+  cash_closing_completed: 'Fechamento de caixa concluído',
+  subscription_overdue: 'Assinatura do Clube vencida',
+  high_discount_applied: 'Desconto alto aplicado',
+};
+
+export const DEFAULT_AUTOMATION_SETTINGS: AutomationSettings = {
   morningEnabled: true,
   morningTime: '07:30',
   eveningEnabled: true,
-  eveningTime: '21:30',
+  eveningTime: '22:00',
   sendIndividualBarber: true,
+  b2bWhatsappEnabled: false,
+  managerWhatsappPhone: '',
+  realtimeAlertsEnabled: false,
+  realtimeAlertEvents: [...ALL_B2B_ALERT_EVENTS],
+  highDiscountThresholdPct: 20,
+  highDiscountThresholdAmount: 30,
+  skipEmptyEveningSummary: true,
 };
 
-const getStoredSettings = (tenantId: string): AutomationSettings => {
-  try {
-    const raw = localStorage.getItem(`${STORAGE_KEY_SETTINGS}_${tenantId}`);
-    if (raw) return JSON.parse(raw);
-  } catch {
-    // fallback
+export const normalizeBrazilWhatsAppPhone = (raw: string): string => {
+  const digits = raw.replace(/\D/g, '');
+  if (!digits) return '';
+  if (digits.startsWith('55') && (digits.length === 12 || digits.length === 13)) {
+    return digits;
   }
-  return DEFAULT_SETTINGS;
+  if (digits.length === 10 || digits.length === 11) {
+    return `55${digits}`;
+  }
+  return digits;
+};
+
+export const formatBrazilWhatsAppPhone = (raw: string | null | undefined): string => {
+  const digits = (raw ?? '').replace(/\D/g, '');
+  if (!digits) return '';
+
+  const local =
+    digits.startsWith('55') && digits.length > 11 ? digits.slice(2, 13) : digits.slice(0, 11);
+
+  if (local.length <= 2) return local ? `+55 (${local}` : '';
+  if (local.length <= 6) return `+55 (${local.slice(0, 2)}) ${local.slice(2)}`;
+  if (local.length <= 10) {
+    return `+55 (${local.slice(0, 2)}) ${local.slice(2, 6)}-${local.slice(6)}`;
+  }
+  return `+55 (${local.slice(0, 2)}) ${local.slice(2, 7)}-${local.slice(7, 11)}`;
+};
+
+export interface B2BSettingsValidationResult {
+  valid: boolean;
+  errors: Partial<Record<
+    'managerWhatsappPhone' | 'morningTime' | 'eveningTime' | 'highDiscountThresholdPct' | 'highDiscountThresholdAmount',
+    string
+  >>;
+}
+
+export const validateB2BCopilotSettings = (
+  settings: AutomationSettings
+): B2BSettingsValidationResult => {
+  const errors: B2BSettingsValidationResult['errors'] = {};
+  const normalizedPhone = normalizeBrazilWhatsAppPhone(settings.managerWhatsappPhone);
+  const requiresPhone = settings.b2bWhatsappEnabled || settings.realtimeAlertsEnabled;
+
+  if (requiresPhone && !normalizedPhone) {
+    errors.managerWhatsappPhone =
+      'Informe o WhatsApp do dono/gestor para ativar os envios automáticos.';
+  } else if (
+    normalizedPhone &&
+    !(normalizedPhone.startsWith('55') && (normalizedPhone.length === 12 || normalizedPhone.length === 13))
+  ) {
+    errors.managerWhatsappPhone = 'Informe um número brasileiro válido com DDD (10 ou 11 dígitos).';
+  }
+
+  if (!/^\d{2}:\d{2}$/.test(settings.morningTime)) {
+    errors.morningTime = 'Horário da manhã inválido.';
+  }
+
+  if (!/^\d{2}:\d{2}$/.test(settings.eveningTime)) {
+    errors.eveningTime = 'Horário da noite inválido.';
+  }
+
+  if (
+    !Number.isFinite(settings.highDiscountThresholdPct) ||
+    settings.highDiscountThresholdPct <= 0 ||
+    settings.highDiscountThresholdPct > 100
+  ) {
+    errors.highDiscountThresholdPct = 'Informe um percentual entre 1% e 100%.';
+  }
+
+  if (
+    !Number.isFinite(settings.highDiscountThresholdAmount) ||
+    settings.highDiscountThresholdAmount < 0
+  ) {
+    errors.highDiscountThresholdAmount = 'Informe um valor mínimo igual ou maior que R$ 0,00.';
+  }
+
+  return {
+    valid: Object.keys(errors).length === 0,
+    errors,
+  };
+};
+
+const normalizeAlertEvents = (raw: unknown): B2BAlertEventType[] => {
+  if (!Array.isArray(raw)) return [...ALL_B2B_ALERT_EVENTS];
+  return raw.filter((item): item is B2BAlertEventType =>
+    (ALL_B2B_ALERT_EVENTS as readonly string[]).includes(String(item))
+  );
+};
+
+const getPeriodStartIsoBrt = (period: DispatchHistoryPeriod): string => {
+  const todayIso = businessDateInTimeZone();
+  if (period === 'today') {
+    return `${todayIso}T00:00:00.000-03:00`;
+  }
+  const [y, m, d] = todayIso.split('-').map(Number);
+  const delta = period === '7d' ? -6 : -29;
+  const startDt = new Date(Date.UTC(y, m - 1, d + delta, 12, 0, 0));
+  const startDateIso = businessDateInTimeZone(startDt);
+  return `${startDateIso}T00:00:00.000-03:00`;
+};
+
+const mapRawStatusGroup = (
+  rawStatus: string
+): {
+  rawStatus: UnifiedDispatchRawStatus;
+  statusGroup: UnifiedDispatchHistoryItem['statusGroup'];
+  isDeadLetter: boolean;
+} => {
+  const trimmed = String(rawStatus || '').trim();
+  const upper = trimmed.toUpperCase();
+  if (upper === 'SENT') {
+    return { rawStatus: 'SENT', statusGroup: 'sent', isDeadLetter: false };
+  }
+  if (upper === 'PENDING') {
+    return { rawStatus: 'PENDING', statusGroup: 'pending', isDeadLetter: false };
+  }
+  if (upper === 'FAILED') {
+    return { rawStatus: 'FAILED', statusGroup: 'failed', isDeadLetter: false };
+  }
+  if (upper === 'DEAD_LETTER') {
+    return { rawStatus: 'DEAD_LETTER', statusGroup: 'failed', isDeadLetter: true };
+  }
+  if (upper === 'SKIPPED_DUPLICATE') {
+    return { rawStatus: 'SKIPPED_DUPLICATE', statusGroup: 'duplicate', isDeadLetter: false };
+  }
+  console.warn('[B2B DispatchHistory] Unknown dispatch status encountered:', trimmed || 'EMPTY');
+  return {
+    rawStatus: trimmed || 'UNKNOWN',
+    statusGroup: 'unknown',
+    isDeadLetter: false,
+  };
+};
+
+const compareByStableCursorDesc = (
+  a: Pick<UnifiedDispatchHistoryItem, 'createdAtIso' | 'sourceId'>,
+  b: Pick<UnifiedDispatchHistoryItem, 'createdAtIso' | 'sourceId'>
+): number => {
+  const byTime = b.createdAtIso.localeCompare(a.createdAtIso);
+  if (byTime !== 0) return byTime;
+  return b.sourceId.localeCompare(a.sourceId);
 };
 
 const getStoredLogs = (tenantId: string): DispatchLogItem[] => {
@@ -319,56 +479,278 @@ export const dailySummaryService = {
   },
 
   /**
-   * Obtém as configurações de automação do tenant
+   * Obtém as configurações de automação e Copiloto B2B do tenant.
+   * G2: nunca falha em silêncio quando o banco retorna erro.
    */
   async getAutomationSettings(tenantId: string): Promise<AutomationSettings> {
-    try {
-      const { data, error } = await supabase
-        .from('daily_summary_settings')
-        .select('*')
-        .eq('tenant_id', tenantId)
-        .maybeSingle();
+    const { data, error } = await supabase
+      .from('daily_summary_settings')
+      .select(
+        'morning_enabled, morning_time, evening_enabled, evening_time, send_individual_barber, b2b_whatsapp_enabled, manager_whatsapp_phone, realtime_alerts_enabled, realtime_alert_events, high_discount_threshold_pct, high_discount_threshold_amount, skip_empty_evening_summary'
+      )
+      .eq('tenant_id', tenantId)
+      .maybeSingle();
 
-      if (!error && data) {
-        return {
-          morningEnabled: data.morning_enabled ?? true,
-          morningTime: data.morning_time ? String(data.morning_time).slice(0, 5) : '07:30',
-          eveningEnabled: data.evening_enabled ?? true,
-          eveningTime: data.evening_time ? String(data.evening_time).slice(0, 5) : '21:30',
-          sendIndividualBarber: data.send_individual_barber ?? true,
-        };
-      }
-    } catch {
-      // Ignora erro e usa fallback
+    if (error) {
+      throw new Error(
+        `Não foi possível carregar as configurações do Copiloto B2B: ${error.message || 'erro desconhecido'}`
+      );
     }
-    return getStoredSettings(tenantId);
+
+    if (!data || Array.isArray(data)) {
+      return { ...DEFAULT_AUTOMATION_SETTINGS, realtimeAlertEvents: [...ALL_B2B_ALERT_EVENTS] };
+    }
+
+    const row = data as Record<string, unknown>;
+    return {
+      morningEnabled: typeof row.morning_enabled === 'boolean' ? row.morning_enabled : true,
+      morningTime: row.morning_time ? String(row.morning_time).slice(0, 5) : '07:30',
+      eveningEnabled: typeof row.evening_enabled === 'boolean' ? row.evening_enabled : true,
+      eveningTime: row.evening_time ? String(row.evening_time).slice(0, 5) : '22:00',
+      sendIndividualBarber:
+        typeof row.send_individual_barber === 'boolean' ? row.send_individual_barber : true,
+      b2bWhatsappEnabled:
+        typeof row.b2b_whatsapp_enabled === 'boolean' ? row.b2b_whatsapp_enabled : false,
+      managerWhatsappPhone:
+        typeof row.manager_whatsapp_phone === 'string' ? row.manager_whatsapp_phone : '',
+      realtimeAlertsEnabled:
+        typeof row.realtime_alerts_enabled === 'boolean' ? row.realtime_alerts_enabled : false,
+      realtimeAlertEvents: normalizeAlertEvents(row.realtime_alert_events),
+      highDiscountThresholdPct:
+        row.high_discount_threshold_pct != null && Number.isFinite(Number(row.high_discount_threshold_pct))
+          ? Number(row.high_discount_threshold_pct)
+          : 20,
+      highDiscountThresholdAmount:
+        row.high_discount_threshold_amount != null && Number.isFinite(Number(row.high_discount_threshold_amount))
+          ? Number(row.high_discount_threshold_amount)
+          : 30,
+      skipEmptyEveningSummary:
+        typeof row.skip_empty_evening_summary === 'boolean' ? row.skip_empty_evening_summary : true,
+    };
   },
 
   /**
-   * Salva as configurações de automação
+   * Salva as configurações do Copiloto B2B no banco.
+   * G2: propaga erro real do Supabase; preserva send_individual_barber no banco sem sobrescrever.
    */
   async saveAutomationSettings(
     tenantId: string,
     settings: AutomationSettings
-  ): Promise<void> {
-    try {
-      localStorage.setItem(`${STORAGE_KEY_SETTINGS}_${tenantId}`, JSON.stringify(settings));
-
-      await supabase.from('daily_summary_settings').upsert(
-        {
-          tenant_id: tenantId,
-          morning_enabled: settings.morningEnabled,
-          morning_time: `${settings.morningTime}:00`,
-          evening_enabled: settings.eveningEnabled,
-          evening_time: `${settings.eveningTime}:00`,
-          send_individual_barber: settings.sendIndividualBarber,
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: 'tenant_id' }
-      );
-    } catch {
-      // Fallback em storage local já garantido
+  ): Promise<AutomationSettings> {
+    const validation = validateB2BCopilotSettings(settings);
+    if (!validation.valid) {
+      const firstError = Object.values(validation.errors)[0] || 'Revise os campos antes de salvar.';
+      throw new Error(firstError);
     }
+
+    const normalizedPhone = normalizeBrazilWhatsAppPhone(settings.managerWhatsappPhone);
+    const sanitizedEvents = normalizeAlertEvents(settings.realtimeAlertEvents);
+
+    const payload = {
+      tenant_id: tenantId,
+      morning_enabled: settings.morningEnabled,
+      morning_time: `${settings.morningTime}:00`,
+      evening_enabled: settings.eveningEnabled,
+      evening_time: `${settings.eveningTime}:00`,
+      // TODO(b2b-deprecation): `send_individual_barber` is intentionally omitted here to preserve
+      // its stored DB value without overwriting it; the B2B Copilot V1 dispatch ignores this field.
+      b2b_whatsapp_enabled: settings.b2bWhatsappEnabled,
+      manager_whatsapp_phone: normalizedPhone || null,
+      realtime_alerts_enabled: settings.realtimeAlertsEnabled,
+      realtime_alert_events: sanitizedEvents,
+      high_discount_threshold_pct: Number(settings.highDiscountThresholdPct),
+      high_discount_threshold_amount: Number(settings.highDiscountThresholdAmount),
+      skip_empty_evening_summary: settings.skipEmptyEveningSummary,
+      updated_at: new Date().toISOString(),
+    };
+
+    const { error } = await supabase
+      .from('daily_summary_settings')
+      .upsert(payload, { onConflict: 'tenant_id' });
+
+    if (error) {
+      throw new Error(
+        `Não foi possível salvar as configurações do Copiloto B2B: ${error.message || 'erro desconhecido'}`
+      );
+    }
+
+    const persisted: AutomationSettings = {
+      ...settings,
+      managerWhatsappPhone: normalizedPhone,
+      realtimeAlertEvents: sanitizedEvents,
+    };
+
+    try {
+      localStorage.setItem(`${STORAGE_KEY_SETTINGS}_${tenantId}`, JSON.stringify(persisted));
+    } catch {
+      // Cache local auxiliar opcional
+    }
+
+    return persisted;
+  },
+
+  /**
+   * Auditoria unificada (Resumos + Alertas) sob RLS do tenant, com filtros V1 e paginação estável
+   * por cursor (created_at DESC, id DESC) para evitar duplicidade/saltos entre páginas.
+   */
+  async listUnifiedDispatchHistory(
+    tenantId: string,
+    params: {
+      category: DispatchHistoryCategory;
+      status: DispatchHistoryStatusFilter;
+      period: DispatchHistoryPeriod;
+      limit?: number;
+      cursor?: UnifiedDispatchCursor | null;
+    }
+  ): Promise<UnifiedDispatchHistoryPage> {
+    const limit = Math.max(1, Math.min(params.limit ?? 20, 200));
+    const fetchSlice = limit + 1;
+    const sinceIso = getPeriodStartIsoBrt(params.period);
+    const cursor = params.cursor ?? null;
+
+    const shouldFetchSummaries =
+      (params.category === 'all' || params.category === 'summaries') &&
+      params.status !== 'pending';
+    const shouldFetchAlerts = params.category === 'all' || params.category === 'alerts';
+
+    const applyCursorFilter = <T extends { or: (filter: string) => T }>(query: T): T => {
+      if (!cursor) return query;
+      return query.or(
+        `created_at.lt.${cursor.createdAt},and(created_at.eq.${cursor.createdAt},id.lt.${cursor.id})`
+      );
+    };
+
+    const fetchSummaries = async (): Promise<{ items: UnifiedDispatchHistoryItem[]; hasMore: boolean }> => {
+      if (!shouldFetchSummaries) return { items: [], hasMore: false };
+
+      let query = supabase
+        .from('summary_dispatch_logs')
+        .select('id, dispatch_date, shift, channel, status, dispatched_at, created_at, recipient_phone, provider_message_id, error_message')
+        .eq('tenant_id', tenantId)
+        .gte('created_at', sinceIso)
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: false })
+        .limit(fetchSlice);
+
+      query = applyCursorFilter(query);
+
+      if (params.status === 'sent') {
+        query = query.eq('status', 'SENT');
+      } else if (params.status === 'failed') {
+        query = query.eq('status', 'FAILED');
+      }
+
+      const { data, error } = await query;
+      if (error) {
+        throw new Error(
+          `Não foi possível carregar o histórico de resumos: ${error.message || 'erro desconhecido'}`
+        );
+      }
+
+      const rows = (Array.isArray(data) ? data : []) as Record<string, unknown>[];
+      const hasMore = rows.length > limit;
+      const items: UnifiedDispatchHistoryItem[] = rows.slice(0, limit).map((row) => {
+        const mapped = mapRawStatusGroup(String(row.status ?? ''));
+        const shiftLabel = row.shift === 'morning' ? 'Briefing da Manhã' : 'Fechamento da Noite';
+        const createdAtIso = String(row.created_at || row.dispatched_at || new Date().toISOString());
+        const occurredAtIso = String(row.dispatched_at || createdAtIso);
+        const sourceId = String(row.id);
+        return {
+          id: `summary-${sourceId}`,
+          sourceId,
+          category: 'summaries',
+          title: shiftLabel,
+          subtitle: `Resumo • ${String(row.dispatch_date ?? '')} • ${String(row.channel ?? 'WHATSAPP')}`,
+          rawStatus: mapped.rawStatus,
+          statusGroup: mapped.statusGroup,
+          isDeadLetter: mapped.isDeadLetter,
+          createdAtIso,
+          occurredAtIso,
+          recipientPhone: typeof row.recipient_phone === 'string' ? row.recipient_phone : null,
+          providerMessageId:
+            typeof row.provider_message_id === 'string' ? row.provider_message_id : null,
+          errorMessage: typeof row.error_message === 'string' ? row.error_message : null,
+        };
+      });
+
+      return { items, hasMore };
+    };
+
+    const fetchAlerts = async (): Promise<{ items: UnifiedDispatchHistoryItem[]; hasMore: boolean }> => {
+      if (!shouldFetchAlerts) return { items: [], hasMore: false };
+
+      let query = supabase
+        .from('b2b_alert_dispatch_logs')
+        .select('id, event_type, status, attempts, dispatched_at, created_at, updated_at, recipient_phone, provider_message_id, error_message')
+        .eq('tenant_id', tenantId)
+        .gte('created_at', sinceIso)
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: false })
+        .limit(fetchSlice);
+
+      query = applyCursorFilter(query);
+
+      if (params.status === 'sent') {
+        query = query.eq('status', 'SENT');
+      } else if (params.status === 'pending') {
+        query = query.eq('status', 'PENDING');
+      } else if (params.status === 'failed') {
+        query = query.in('status', ['FAILED', 'DEAD_LETTER']);
+      }
+
+      const { data, error } = await query;
+      if (error) {
+        throw new Error(
+          `Não foi possível carregar o histórico de alertas: ${error.message || 'erro desconhecido'}`
+        );
+      }
+
+      const rows = (Array.isArray(data) ? data : []) as Record<string, unknown>[];
+      const hasMore = rows.length > limit;
+      const items: UnifiedDispatchHistoryItem[] = rows.slice(0, limit).map((row) => {
+        const mapped = mapRawStatusGroup(String(row.status ?? ''));
+        const eventType = String(row.event_type ?? '') as B2BAlertEventType;
+        const label = B2B_ALERT_EVENT_LABELS[eventType] || eventType || 'Alerta operacional';
+        const createdAtIso = String(row.created_at || row.dispatched_at || new Date().toISOString());
+        const occurredAtIso = String(row.dispatched_at || row.updated_at || createdAtIso);
+        const attempts = typeof row.attempts === 'number' ? row.attempts : undefined;
+        const sourceId = String(row.id);
+        return {
+          id: `alert-${sourceId}`,
+          sourceId,
+          category: 'alerts',
+          title: label,
+          subtitle: attempts != null ? `Alerta Realtime • ${attempts} tentativa(s)` : 'Alerta Realtime',
+          rawStatus: mapped.rawStatus,
+          statusGroup: mapped.statusGroup,
+          isDeadLetter: mapped.isDeadLetter,
+          createdAtIso,
+          occurredAtIso,
+          recipientPhone: typeof row.recipient_phone === 'string' ? row.recipient_phone : null,
+          providerMessageId:
+            typeof row.provider_message_id === 'string' ? row.provider_message_id : null,
+          errorMessage: typeof row.error_message === 'string' ? row.error_message : null,
+          attempts,
+        };
+      });
+
+      return { items, hasMore };
+    };
+
+    const [summariesRes, alertsRes] = await Promise.all([fetchSummaries(), fetchAlerts()]);
+    const merged = [...summariesRes.items, ...alertsRes.items].sort(compareByStableCursorDesc);
+    const pageItems = merged.slice(0, limit);
+    const hasMore = merged.length > limit || summariesRes.hasMore || alertsRes.hasMore;
+    const lastItem = pageItems[pageItems.length - 1];
+
+    return {
+      items: pageItems,
+      hasMore,
+      nextCursor:
+        hasMore && lastItem
+          ? { createdAt: lastItem.createdAtIso, id: lastItem.sourceId }
+          : null,
+    };
   },
 
   /**
