@@ -17,7 +17,6 @@ import {
   RefreshCw,
   Search,
   Send,
-  SlidersHorizontal,
   Smartphone,
   User,
   Wifi,
@@ -42,6 +41,7 @@ import {
 import { generateWhatsAppLink } from '../src/utils/whatsappHub';
 import Button from '../components/ui/Button';
 import StatusBadge from '../components/ui/StatusBadge';
+import WhatsAppHubTabs from '../components/whatsapp/WhatsAppHubTabs';
 
 type FilterTab = WhatsAppConversationStatus | 'all';
 
@@ -457,29 +457,7 @@ const WhatsAppInbox: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {canConfigureConnection && (
-            <nav
-              aria-label="Navegação Inbox WhatsApp"
-              className="inline-flex items-center rounded-xl border border-line bg-card p-1 text-xs"
-            >
-              <Link
-                to="/whatsapp-inbox"
-                data-testid="whatsapp-tab-inbox"
-                className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 font-bold text-night shadow-xs"
-              >
-                <MessageSquare className="h-3.5 w-3.5" />
-                Conversas
-              </Link>
-              <Link
-                to="/whatsapp-inbox/config"
-                data-testid="whatsapp-tab-config"
-                className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-semibold text-ink-soft hover:text-ink transition-colors"
-              >
-                <SlidersHorizontal className="h-3.5 w-3.5" />
-                Configuração IA
-              </Link>
-            </nav>
-          )}
+          <WhatsAppHubTabs activeTab="inbox" />
 
           <div className="inline-flex items-center gap-2 rounded-xl border border-line bg-card px-3 py-1.5 text-xs">
             {isConnected ? (

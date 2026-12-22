@@ -81,6 +81,8 @@ const Welcome = lazy(() => import('./pages/onboarding/Welcome'));
 const SmartReturn = lazy(() => import('./pages/SmartReturn'));
 const WhatsAppInbox = lazy(() => import('./pages/WhatsAppInbox'));
 const WhatsAppAgentConfig = lazy(() => import('./pages/WhatsAppAgentConfig'));
+const WhatsAppCopilotConfig = lazy(() => import('./pages/WhatsAppCopilotConfig'));
+const WhatsAppDispatchHistory = lazy(() => import('./pages/WhatsAppDispatchHistory'));
 // GTM-009 (#401): monitoramento real reativado exclusivamente sob <SuperAdminRoute> (sem fallback mock).
 const SupabaseMonitoring = lazy(() => import('./pages/SupabaseMonitoring'));
 const SuperAdmin = lazy(() => import('./pages/SuperAdmin'));
@@ -416,6 +418,8 @@ const AppRoutes: React.FC = () => {
             <Route path="/smart-return" element={<ManagerRoute><SmartReturn /></ManagerRoute>} />
             <Route path="/whatsapp-inbox" element={<WhatsAppInboxRoute><FeatureRoute feature="whatsapp"><WhatsAppInbox /></FeatureRoute></WhatsAppInboxRoute>} />
             <Route path="/whatsapp-inbox/config" element={<ManagerRoute><FeatureRoute feature="whatsapp"><WhatsAppAgentConfig /></FeatureRoute></ManagerRoute>} />
+            <Route path="/whatsapp-inbox/copilot" element={<ManagerRoute><WhatsAppCopilotConfig /></ManagerRoute>} />
+            <Route path="/whatsapp-inbox/history" element={<ManagerRoute><WhatsAppDispatchHistory /></ManagerRoute>} />
             <Route path="/chef-club-plans" element={<ModuleRoute moduleName="chef_club"><ManagerRoute><FeatureRoute feature="chef_club"><ChefClubPlans /></FeatureRoute></ManagerRoute></ModuleRoute>} />
             <Route path="/chef-club-receivables" element={<ModuleRoute moduleName="chef_club"><ManagerRoute><FeatureRoute feature="chef_club"><ChefClubReceivables /></FeatureRoute></ManagerRoute></ModuleRoute>} />
             <Route path="/chef-club-subscriptions" element={<ModuleRoute moduleName="chef_club"><ManagerRoute><FeatureRoute feature="chef_club"><ChefClubSubscriptions /></FeatureRoute></ManagerRoute></ModuleRoute>} />

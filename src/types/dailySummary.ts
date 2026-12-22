@@ -2,6 +2,51 @@ export type ShiftType = 'morning' | 'evening';
 export type PreviewChannel = 'WHATSAPP' | 'EMAIL';
 export type DispatchStatus = 'SENT' | 'SKIPPED_DUPLICATE' | 'FAILED';
 
+export type B2BAlertEventType =
+  | 'comanda_cancelled'
+  | 'cash_closing_completed'
+  | 'subscription_overdue'
+  | 'high_discount_applied';
+
+export type DispatchHistoryCategory = 'all' | 'summaries' | 'alerts';
+export type DispatchHistoryStatusFilter = 'all' | 'sent' | 'pending' | 'failed';
+export type DispatchHistoryPeriod = 'today' | '7d' | '30d';
+export type UnifiedDispatchRawStatus =
+  | 'SENT'
+  | 'PENDING'
+  | 'FAILED'
+  | 'DEAD_LETTER'
+  | 'SKIPPED_DUPLICATE'
+  | (string & {});
+
+export interface UnifiedDispatchCursor {
+  createdAt: string;
+  id: string;
+}
+
+export interface UnifiedDispatchHistoryItem {
+  id: string;
+  sourceId: string;
+  category: 'summaries' | 'alerts';
+  title: string;
+  subtitle: string;
+  rawStatus: UnifiedDispatchRawStatus;
+  statusGroup: 'sent' | 'pending' | 'failed' | 'duplicate' | 'unknown';
+  isDeadLetter: boolean;
+  createdAtIso: string;
+  occurredAtIso: string;
+  recipientPhone: string | null;
+  providerMessageId: string | null;
+  errorMessage: string | null;
+  attempts?: number;
+}
+
+export interface UnifiedDispatchHistoryPage {
+  items: UnifiedDispatchHistoryItem[];
+  hasMore: boolean;
+  nextCursor: UnifiedDispatchCursor | null;
+}
+
 export interface StaffOccupancyItem {
   staffId: string;
   name: string;
@@ -87,6 +132,13 @@ export interface AutomationSettings {
   eveningEnabled: boolean;
   eveningTime: string;
   sendIndividualBarber: boolean;
+  b2bWhatsappEnabled: boolean;
+  managerWhatsappPhone: string;
+  realtimeAlertsEnabled: boolean;
+  realtimeAlertEvents: B2BAlertEventType[];
+  highDiscountThresholdPct: number;
+  highDiscountThresholdAmount: number;
+  skipEmptyEveningSummary: boolean;
 }
 
 export interface DispatchLogItem {

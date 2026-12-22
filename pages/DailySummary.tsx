@@ -2,13 +2,12 @@ import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom';
 import { Sunrise, Moon, AlertTriangle, Check } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { dailySummaryService } from '../services/dailySummaryService';
+import { DEFAULT_AUTOMATION_SETTINGS, dailySummaryService } from '../services/dailySummaryService';
 import { businessDateInTimeZone } from '../shared/dates/timezone';
 import type {
   DailySummaryPayload,
   ShiftType,
   PreviewChannel,
-  DispatchLogItem,
   AutomationSettings,
 } from '../src/types/dailySummary';
 import { DailySummaryHeader } from '../components/daily-summary/DailySummaryHeader';
@@ -39,14 +38,7 @@ export const DailySummary: React.FC = () => {
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [summaryData, setSummaryData] = useState<DailySummaryPayload | null>(null);
-  const [settings, setSettings] = useState<AutomationSettings>({
-    morningEnabled: true,
-    morningTime: '07:30',
-    eveningEnabled: true,
-    eveningTime: '21:30',
-    sendIndividualBarber: true,
-  });
-  const [dispatchLogs, setDispatchLogs] = useState<DispatchLogItem[]>([]);
+  const [settings, setSettings] = useState<AutomationSettings>(DEFAULT_AUTOMATION_SETTINGS);
   const [headerCopyLabel, setHeaderCopyLabel] = useState<string>('Copiar p/ WhatsApp');
 
   const [toast, setToast] = useState<{ visible: boolean; title: string; subtitle: string }>({
@@ -77,7 +69,6 @@ export const DailySummary: React.FC = () => {
       const data = await dailySummaryService.getDailySummary(tenantId, selectedDate, tenantName);
       setSummaryData(data);
       setSettings(data.automationSettings);
-      setDispatchLogs(data.recentLogs);
     } catch (err) {
       console.error('Erro ao carregar resumo diário:', err);
       setError('Não foi possível carregar os dados do resumo diário para esta data.');
@@ -138,8 +129,6 @@ export const DailySummary: React.FC = () => {
       activeChannel
     );
 
-    setDispatchLogs((prev) => [res.item, ...prev]);
-
     if (res.wasDuplicate) {
       showToast(
         'Envio já registrado para esta data',
@@ -151,14 +140,6 @@ export const DailySummary: React.FC = () => {
         `Registrado para ${selectedDate} no horário de Brasília (UTC-3).`
       );
     }
-  };
-
-  const handleSettingChange = async (key: keyof AutomationSettings, value: unknown) => {
-    if (!tenantId) return;
-    const updated = { ...settings, [key]: value };
-    setSettings(updated);
-    await dailySummaryService.saveAutomationSettings(tenantId, updated);
-    showToast('Automação atualizada', 'Configurações de horário e envio salvas com sucesso.');
   };
 
   const focusAutomationPanel = () => {
@@ -298,11 +279,8 @@ export const DailySummary: React.FC = () => {
 
             <AutomationSettingsCard
               cardRef={automationCardRef}
-              tenantName={tenantName}
-              selectedDate={selectedDate}
               settings={settings}
-              dispatchLogs={dispatchLogs}
-              onSettingChange={handleSettingChange}
+              onConfigureInWhatsApp={() => navigate('/whatsapp-inbox/copilot')}
             />
           </div>
         </div>
