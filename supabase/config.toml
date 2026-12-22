@@ -126,6 +126,11 @@ verify_jwt = true
 # Autenticado internamente via header x-worker-secret comparado em tempo constante.
 verify_jwt = false
 
+[functions.b2b-copilot-gateway]
+# Fase B (SMG Copilot B2B via n8n): Gateway fail-closed PULL/OUTBOX para resumos diarios e alertas realtime.
+# Autenticado exclusivamente via header x-b2b-copilot-secret comparado em tempo constante (zero service_role no n8n).
+verify_jwt = false
+
 [functions.stripe-checkout]
 # GTM-010 (ADR-061): Criacao de sessao Stripe Checkout / Billing Portal (feature-flagged).
 # Exige JWT autenticado + validacao interna de tenant_id e role (owner/manager/super_admin).
