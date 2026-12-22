@@ -31,6 +31,8 @@ export interface TenantSettings {
   appointment_interval_minutes: number;
   booking_buffer_minutes?: number | null;
   min_booking_notice_minutes?: number | null;
+  public_cancel_window_minutes?: number | null;
+  public_reschedule_window_minutes?: number | null;
   default_appointment_duration_minutes: number;
   booking_horizon_days: number;
   staff_owned_schedule: boolean;
@@ -107,6 +109,8 @@ export interface UpsertOnlineBookingSettingsInput {
   appointment_interval_minutes?: number | null;
   booking_buffer_minutes?: number | null;
   min_booking_notice_minutes?: number | null;
+  public_cancel_window_minutes?: number | null;
+  public_reschedule_window_minutes?: number | null;
   booking_horizon_days?: number | null;
 }
 

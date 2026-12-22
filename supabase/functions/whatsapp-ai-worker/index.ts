@@ -4,6 +4,8 @@ import { validateEvolutionBaseUrl } from "../evolution-manager/contract.ts";
 import { extractEvolutionSentMessageId } from "../whatsapp-inbox-send/contract.ts";
 import {
   buildAiSendTextPayload,
+  DEFAULT_WHATSAPP_AI_GEMINI_MODEL,
+  fetchGeminiWithRetry,
   processClaimedConversation,
   timingSafeEqual,
   type ClaimedWhatsAppAiConversation,
@@ -28,7 +30,7 @@ const jsonResponse = (body: Record<string, unknown>, status = 200) =>
     headers: { ...corsHeaders, "Content-Type": "application/json" },
   });
 
-const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash-lite";
+const DEFAULT_GEMINI_MODEL = DEFAULT_WHATSAPP_AI_GEMINI_MODEL;
 const MAX_BATCH_SIZE = 10;
 
 function estimateBase64ByteLength(base64: string): number {
@@ -209,32 +211,45 @@ function createRuntimeDeps(params: {
 
     async transcribeAudioWithGemini({ base64, mimeType }) {
       const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent?key=${geminiApiKey}`;
-      const res = await fetch(geminiUrl, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [
-            {
-              role: "user",
-              parts: [
-                {
-                  text: "Transcreva fielmente em português do Brasil o áudio a seguir enviado por um cliente de barbearia. Retorne apenas a transcrição limpa, sem comentários adicionais.",
-                },
-                {
-                  inlineData: {
-                    mimeType,
-                    data: base64,
+      const res = await fetchGeminiWithRetry(
+        geminiUrl,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [
+              {
+                role: "user",
+                parts: [
+                  {
+                    text: "Transcreva fielmente em português do Brasil o áudio a seguir enviado por um cliente de barbearia. Retorne apenas a transcrição limpa, sem comentários adicionais.",
                   },
-                },
-              ],
+                  {
+                    inlineData: {
+                      mimeType,
+                      data: base64,
+                    },
+                  },
+                ],
+              },
+            ],
+            generationConfig: {
+              temperature: 0.1,
+              maxOutputTokens: 400,
             },
-          ],
-          generationConfig: {
-            temperature: 0.1,
-            maxOutputTokens: 400,
+          }),
+        },
+        {
+          onRetry: (attempt, reason, delayMs) => {
+            console.warn("[whatsapp-ai-worker] Retry transcrição Gemini:", {
+              attempt,
+              reason,
+              delayMs,
+              model: geminiModel,
+            });
           },
-        }),
-      }).catch(() => null);
+        },
+      ).catch(() => null);
 
       if (!res || !res.ok) return null;
       const data = await res.json().catch(() => null);
@@ -252,21 +267,34 @@ function createRuntimeDeps(params: {
 
     async generateAgentReply(prompt: GeminiStructuredPrompt) {
       const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent?key=${geminiApiKey}`;
-      const res = await fetch(geminiUrl, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          systemInstruction: {
-            parts: [{ text: prompt.systemInstruction }],
+      const res = await fetchGeminiWithRetry(
+        geminiUrl,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            systemInstruction: {
+              parts: [{ text: prompt.systemInstruction }],
+            },
+            contents: prompt.contents,
+            generationConfig: {
+              temperature: 0.3,
+              maxOutputTokens: 700,
+              responseMimeType: "application/json",
+            },
+          }),
+        },
+        {
+          onRetry: (attempt, reason, delayMs) => {
+            console.warn("[whatsapp-ai-worker] Retry resposta Gemini:", {
+              attempt,
+              reason,
+              delayMs,
+              model: geminiModel,
+            });
           },
-          contents: prompt.contents,
-          generationConfig: {
-            temperature: 0.3,
-            maxOutputTokens: 700,
-            responseMimeType: "application/json",
-          },
-        }),
-      });
+        },
+      );
 
       if (!res.ok) {
         const errBody = await res.text().catch(() => "");

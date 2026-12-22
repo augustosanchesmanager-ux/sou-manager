@@ -46,9 +46,11 @@ import { StaffSelectionModal } from './modals/StaffSelectionModal';
 import { DateTimeBookingModal, buildFitInWhatsAppMessage } from './modals/DateTimeBookingModal';
 import { PublicBookingCancelModal } from './modals/PublicBookingCancelModal';
 import { ServicesGridSelector } from './components/ServicesGridSelector';
+import { CutGallerySection } from './components/CutGallerySection';
+import { BookingDesktopSidebar } from './components/BookingDesktopSidebar';
+import { ClientAreaTab } from './client-area/ClientAreaTab';
 import { PublicProductsShowcase } from './components/PublicProductsShowcase';
 import { PublicSocialProofSection } from './components/PublicSocialProofSection';
-import { PublicContactFab } from './components/PublicContactFab';
 import { BookingStickyBottomBar } from './components/BookingStickyBottomBar';
 import { BookingUpsellBottomSheet } from './components/BookingUpsellBottomSheet';
 import { getSuggestedUpsellServices } from './utils/upsellRecommendation';
@@ -62,7 +64,11 @@ import {
 import { Toast } from './Toast';
 import type { PublicSlot, PublicService } from './hooks/types';
 
-const PublicBookingPage: React.FC = () => {
+interface PublicBookingPageProps {
+  initialTab?: BookingNavigationTab;
+}
+
+const PublicBookingPage: React.FC<PublicBookingPageProps> = ({ initialTab = 'agendamento' }) => {
   const {
     tenantProfile,
     showcaseProducts,
@@ -95,6 +101,8 @@ const PublicBookingPage: React.FC = () => {
     setClientName,
     clientPhoneDisplay,
     setClientPhone,
+    clientNotes,
+    setClientNotes,
 
     // Step 5: Success
     bookingResult,
@@ -114,7 +122,11 @@ const PublicBookingPage: React.FC = () => {
   } = usePublicBooking();
 
   // Navigation tab state
-  const [activeTab, setActiveTab] = useState<BookingNavigationTab>('agendamento');
+  const [activeTab, setActiveTab] = useState<BookingNavigationTab>(initialTab);
+
+  useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab]);
 
   // Guided 3-Phase Modals State
   const [selectedServiceForModal, setSelectedServiceForModal] = useState<PublicService | null>(null);
@@ -128,6 +140,7 @@ const PublicBookingPage: React.FC = () => {
 
   // Standalone Lead Capture Modal state (for editing identity directly from bar)
   const [isLeadModalOpen, setIsLeadModalOpen] = useState(false);
+  const [hasDismissedLeadPrompt, setHasDismissedLeadPrompt] = useState(false);
   const [isPromoModalOpen, setIsPromoModalOpen] = useState(false);
   const [isSubmittingBooking, setIsSubmittingBooking] = useState(false);
   const pendingAdvanceToStaffRef = useRef(false);
@@ -309,8 +322,8 @@ const PublicBookingPage: React.FC = () => {
         selectDate(dateOptions[0].value);
       }
 
-      // First click lead capture if client is not yet identified
-      if (!isCurrentlySelected && !isClientIdentified) {
+      // First click lead capture if client is not yet identified and hasn't dismissed it
+      if (!isCurrentlySelected && !isClientIdentified && !hasDismissedLeadPrompt) {
         setIsLeadModalOpen(true);
       }
     },
@@ -324,6 +337,7 @@ const PublicBookingPage: React.FC = () => {
       dateOptions,
       selectDate,
       isClientIdentified,
+      hasDismissedLeadPrompt,
     ]
   );
 
@@ -400,6 +414,44 @@ const PublicBookingPage: React.FC = () => {
     },
     [handleToggleService]
   );
+
+  // Agendar diretamente a partir de uma foto do portfólio de cortes
+  const handleBookFromCutPhoto = useCallback(
+    (serviceId?: string | null, staffId?: string | null) => {
+      if (serviceId && !selectedServiceIds.includes(serviceId)) {
+        toggleService(serviceId);
+      }
+      if (staffId && availableStaff.some((s) => s.id === staffId)) {
+        selectStaff(staffId);
+      } else if (!selectedStaffId) {
+        selectStaff(ANY_STAFF_ID);
+      }
+      if (!selectedDate && dateOptions.length > 0) {
+        selectDate(dateOptions[0].value);
+      }
+      setActiveTab('agendamento');
+    },
+    [
+      selectedServiceIds,
+      toggleService,
+      availableStaff,
+      selectStaff,
+      selectedStaffId,
+      ANY_STAFF_ID,
+      selectedDate,
+      dateOptions,
+      selectDate,
+    ],
+  );
+
+  const handleViewReviews = useCallback(() => {
+    setActiveTab('agendamento');
+    window.setTimeout(() => {
+      document
+        .getElementById('avaliacoes-barbearia')
+        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 80);
+  }, []);
 
   // Advance Phase 1 (Service Spec) -> Phase 2 (Staff Selection)
   const handleProceedToStaff = useCallback(() => {
@@ -605,23 +657,20 @@ const PublicBookingPage: React.FC = () => {
   }
 
   const primaryColor = tenantProfile.primary_color || '#B88A44';
-  const isLightMode = tenantProfile.theme_mode === 'light';
 
   return (
     <div
-      className={`min-h-screen ${
-        isLightMode ? 'bg-neutral-100' : 'bg-neutral-950'
-      } flex items-start sm:items-center justify-center p-0 sm:p-4 font-sans text-white`}
+      className="min-h-screen bg-neutral-950 flex items-start justify-center p-0 sm:p-4 lg:p-8 font-sans text-white"
       style={{ '--brand-primary': primaryColor } as React.CSSProperties}
       data-theme-mode={tenantProfile.theme_mode || 'dark'}
     >
-      {/* Container Mobile Card */}
-      <div className="w-full max-w-sm sm:max-w-md bg-neutral-900 text-white rounded-none sm:rounded-3xl overflow-hidden shadow-2xl border-0 sm:border border-neutral-800 flex flex-col min-h-screen sm:min-h-0 sm:my-6">
+      {/* Container Responsivo (Mobile Card -> Desktop Split Shell) */}
+      <div className="w-full max-w-md md:max-w-3xl lg:max-w-6xl bg-neutral-900 text-white rounded-none sm:rounded-3xl overflow-hidden shadow-2xl border-0 sm:border border-neutral-800/90 flex flex-col min-h-screen sm:min-h-0">
         {/* Error Toast notification (Portaled above all L1/L2 modals) */}
         {error &&
           createPortal(
             <div className="fixed top-4 left-4 right-4 z-[9999] px-4 pointer-events-none">
-              <div className="max-w-sm mx-auto pointer-events-auto">
+              <div className="max-w-md mx-auto pointer-events-auto">
                 <Toast
                   message={error.message}
                   variant="error"
@@ -636,7 +685,7 @@ const PublicBookingPage: React.FC = () => {
         {/* Demo Mode Badge */}
         {isUsingMock && (
           <div className="bg-amber-950/80 border-b border-amber-800/60 px-3 py-1.5 text-center">
-            <span className="text-[10px] font-bold text-amber-300 uppercase tracking-wider flex items-center justify-center gap-1.5">
+            <span className="text-[11px] font-bold text-amber-300 uppercase tracking-wider flex items-center justify-center gap-1.5">
               <span className="size-1.5 rounded-full bg-amber-400 animate-pulse" />
               Ambiente de Demonstração (Mock Ativo)
             </span>
@@ -693,35 +742,66 @@ const PublicBookingPage: React.FC = () => {
               tenant={tenantProfile}
               activeTab={activeTab}
               onTabChange={setActiveTab}
+              onViewReviews={handleViewReviews}
               whatsappUrl={whatsappUrl}
               instagramUrl={instagramUrl}
               mapsUrl={mapsUrl}
             />
 
             {/* Main Content Area */}
-            <main className="p-4 sm:p-5 flex-1 bg-neutral-900 pb-28 sm:pb-32">
-              {/* Tab 2: Serviços Catalog */}
-              {activeTab === 'servicos' && (
-                <ServicesCatalogTab
-                  services={availableServices}
-                  selectedIds={selectedServiceIds}
-                  onSelectService={handleOpenServiceModal}
-                  formatPriceBRL={formatPriceBRL}
-                />
+            <main className="p-4 sm:p-6 lg:p-8 flex-1 bg-neutral-900 pb-28 sm:pb-32 lg:pb-10">
+              {/* Tab: Área do Cliente */}
+              {activeTab === 'minha_conta' && (
+                <div className="max-w-4xl mx-auto">
+                  <ClientAreaTab
+                    tenantId={tenantProfile.tenant_id}
+                    tenantSlug={tenantProfile.slug}
+                    initialPhone={clientPhoneDisplay}
+                    staffList={availableStaff}
+                    horizonDays={tenantProfile.booking_rules?.horizon_days || 30}
+                    whatsappUrl={whatsappUrl}
+                    formatPriceBRL={formatPriceBRL}
+                    onStartNewBooking={() => setActiveTab('agendamento')}
+                    onSyncClientLead={handleLeadSaved}
+                  />
+                </div>
               )}
 
-              {/* Tab 3: Sobre Nós */}
+              {/* Tab: Sobre Nós */}
               {(activeTab === 'sobre' || activeTab === 'contato') && (
-                <AboutUsTab
-                  tenant={tenantProfile}
-                  mapsUrl={mapsUrl}
-                  whatsappUrl={whatsappUrl}
-                  instagramUrl={instagramUrl}
-                />
+                <div className="max-w-4xl mx-auto">
+                  <AboutUsTab
+                    tenant={tenantProfile}
+                    mapsUrl={mapsUrl}
+                    whatsappUrl={whatsappUrl}
+                    instagramUrl={instagramUrl}
+                  />
+                </div>
               )}
 
-              {/* Tab 1: Agendamento Principal (Vitrine de Alto Padrão) */}
-              {activeTab === 'agendamento' && (
+              {/* Tabs de Catálogo / Agendamento / Portfólio (Split 2 colunas no Desktop) */}
+              {(activeTab === 'agendamento' || activeTab === 'servicos' || activeTab === 'portfolio') && (
+                <div className="grid grid-cols-1 lg:grid-cols-12 lg:gap-7 items-start">
+                  <div className="lg:col-span-8 space-y-5 min-w-0">
+                    {activeTab === 'portfolio' && (
+                      <CutGallerySection
+                        galleryItems={tenantProfile.cut_gallery || []}
+                        services={availableServices}
+                        onBookFromPhoto={handleBookFromCutPhoto}
+                        primaryColor={primaryColor}
+                      />
+                    )}
+
+                    {activeTab === 'servicos' && (
+                      <ServicesCatalogTab
+                        services={availableServices}
+                        selectedIds={selectedServiceIds}
+                        onSelectService={handleOpenServiceModal}
+                        formatPriceBRL={formatPriceBRL}
+                      />
+                    )}
+
+                    {activeTab === 'agendamento' && (
                 <div className="space-y-4">
                   {/* Active Booking Reminder Banner */}
                   {tenantProfile?.slug && (
@@ -762,7 +842,7 @@ const PublicBookingPage: React.FC = () => {
                   ) : (
                     <div className="px-3.5 py-2.5 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-xs text-amber-300 flex items-center gap-2.5">
                       <ShieldCheck className="w-4 h-4 text-amber-400 flex-shrink-0" />
-                      <span className="text-[11px] leading-snug">
+                      <span className="text-xs leading-snug">
                         Selecione um serviço abaixo para escolher o profissional e horário.
                       </span>
                     </div>
@@ -775,7 +855,7 @@ const PublicBookingPage: React.FC = () => {
                         <Scissors className="w-4 h-4" style={{ color: primaryColor }} />
                         Serviços Disponíveis
                       </h2>
-                      <p className="text-[11px] text-neutral-400">
+                      <p className="text-xs text-neutral-400">
                         Selecione um ou mais serviços para agendar
                       </p>
                     </div>
@@ -787,7 +867,7 @@ const PublicBookingPage: React.FC = () => {
                     </span>
                   </div>
 
-                  {/* 2-Column Grid of Services with Multi-selection */}
+                  {/* Responsive Grid of Services with Multi-selection */}
                   <ServicesGridSelector
                     services={availableServices}
                     selectedServiceIds={selectedServiceIds}
@@ -806,11 +886,11 @@ const PublicBookingPage: React.FC = () => {
                         <p className="text-xs font-bold text-amber-300">
                           Quer participar de promoções e descontos?
                         </p>
-                        <p className="text-[11px] text-neutral-300 mt-0.5">
+                        <p className="text-xs text-neutral-300 mt-0.5">
                           Clique aqui e faça seu cadastro rápido no clube de ofertas.
                         </p>
                       </div>
-                      <span className="shrink-0 rounded-lg bg-amber-500 text-neutral-950 px-2.5 py-1 text-[11px] font-extrabold">
+                      <span className="shrink-0 rounded-lg bg-amber-500 text-neutral-950 px-3 py-1.5 text-xs font-extrabold">
                         Cadastrar
                       </span>
                     </button>
@@ -825,29 +905,53 @@ const PublicBookingPage: React.FC = () => {
                     />
                   )}
 
-                  {/* Prova Social (Google Reviews Cache ou Convite para Avaliar) */}
+                  {/* Prova Social (Nota Real + Google Reviews Cache + Convite para Avaliar) */}
                   <PublicSocialProofSection
                     tenantId={tenantProfile.tenant_id}
                     tenantSlug={tenantProfile.slug}
                     primaryColor={primaryColor}
+                    ratingSummary={tenantProfile.rating_summary}
                   />
 
                   {/* Reassurance Features */}
-                  <div className="mt-4 pt-3 border-t border-neutral-800/80 grid grid-cols-2 gap-2 text-[11px] text-neutral-400">
-                    <div className="flex items-center gap-1.5 p-2 rounded-xl bg-neutral-950/40">
-                      <CheckCircle2 size={13} className="text-emerald-400 flex-shrink-0" />
+                  <div className="mt-4 pt-3 border-t border-neutral-800/80 grid grid-cols-2 gap-2 text-xs text-neutral-400">
+                    <div className="flex items-center gap-1.5 p-2.5 rounded-xl bg-neutral-950/40">
+                      <CheckCircle2 size={14} className="text-emerald-400 flex-shrink-0" />
                       <span>Sem pagamento antecipado</span>
                     </div>
-                    <div className="flex items-center gap-1.5 p-2 rounded-xl bg-neutral-950/40">
-                      <Sparkles size={13} className="text-amber-400 flex-shrink-0" />
+                    <div className="flex items-center gap-1.5 p-2.5 rounded-xl bg-neutral-950/40">
+                      <Sparkles size={14} className="text-amber-400 flex-shrink-0" />
                       <span>Confirmação no WhatsApp</span>
                     </div>
+                  </div>
+                </div>
+                    )}
+                  </div>
+
+                  {/* Coluna Lateral Sticky (Desktop >= lg) */}
+                  <div className="lg:col-span-4">
+                    <BookingDesktopSidebar
+                      selectedServices={selectedServices}
+                      totalPrice={totalPrice}
+                      totalDuration={totalDuration}
+                      clientNotes={clientNotes}
+                      onChangeClientNotes={setClientNotes}
+                      onRemoveService={toggleService}
+                      onContinue={handleContinueFromBottomBar}
+                      formatDuration={formatDuration}
+                      formatPriceBRL={formatPriceBRL}
+                      whatsappUrl={whatsappUrl}
+                      instagramUrl={instagramUrl}
+                      primaryColor={primaryColor}
+                      tenantSlug={tenantProfile.slug}
+                      ratingSummary={tenantProfile.rating_summary}
+                    />
                   </div>
                 </div>
               )}
 
               {/* Institutional Signature Footer */}
-              <footer className="mt-12 pb-6 text-center text-xs text-zinc-500">
+              <footer className="mt-10 pb-4 text-center text-xs text-zinc-500">
                 <span>Powered by </span>
                 <a
                   href="https://barber.soumanager.com"
@@ -860,10 +964,8 @@ const PublicBookingPage: React.FC = () => {
               </footer>
             </main>
 
-            <PublicContactFab whatsappUrl={whatsappUrl} instagramUrl={instagramUrl} />
-
-            {/* Sticky Bottom Summary Bar */}
-            {(activeTab === 'agendamento' || activeTab === 'servicos') && (
+            {/* Sticky Bottom Summary Bar (Mobile/Tablet < lg) */}
+            {(activeTab === 'agendamento' || activeTab === 'servicos' || activeTab === 'portfolio') && (
               <BookingStickyBottomBar
                 selectedCount={selectedServiceIds.length}
                 totalPrice={totalPrice}
@@ -942,6 +1044,8 @@ const PublicBookingPage: React.FC = () => {
         whatsappFitInUrl={whatsappFitInUrl}
         clientName={clientName}
         clientPhone={clientPhoneDisplay}
+        clientNotes={clientNotes}
+        onChangeClientNotes={setClientNotes}
         bookingError={error}
         onDismissError={dismissError}
         onLookupPhone={tenantProfile?.slug ? handleLookupPhone : undefined}
@@ -953,7 +1057,10 @@ const PublicBookingPage: React.FC = () => {
         initialName={clientName}
         initialPhoneDisplay={clientPhoneDisplay}
         onSave={handleLeadSaved}
-        onClose={() => setIsLeadModalOpen(false)}
+        onClose={() => {
+          setIsLeadModalOpen(false);
+          setHasDismissedLeadPrompt(true);
+        }}
         pendingServiceName={selectedServiceForModal?.name}
         onLookupPhone={
           tenantProfile?.slug

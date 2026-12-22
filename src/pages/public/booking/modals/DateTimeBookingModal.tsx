@@ -96,6 +96,8 @@ interface DateTimeBookingModalProps {
   whatsappFitInUrl?: string | null;
   clientName?: string;
   clientPhone?: string;
+  clientNotes?: string;
+  onChangeClientNotes?: (notes: string) => void;
   bookingError?: PublicBookingError | null;
   onDismissError?: () => void;
   onLookupPhone?: (phoneDigits: string, targetDate?: string | null) => Promise<PublicClientLookupResult>;
@@ -127,6 +129,8 @@ export const DateTimeBookingModal: React.FC<DateTimeBookingModalProps> = ({
   whatsappFitInUrl,
   clientName,
   clientPhone,
+  clientNotes = '',
+  onChangeClientNotes,
   bookingError,
   onDismissError,
   onLookupPhone,
@@ -666,6 +670,44 @@ export const DateTimeBookingModal: React.FC<DateTimeBookingModalProps> = ({
                   <MessageCircle size={14} className="text-emerald-400 flex-shrink-0" />
                   <span>Solicitar encaixe via WhatsApp</span>
                 </a>
+              </div>
+            )}
+
+            {/* Observações e Preferências do Cliente */}
+            {onChangeClientNotes && (
+              <div className="pt-3 border-t border-neutral-800/80 space-y-2">
+                <label
+                  htmlFor="modal-client-notes"
+                  className="block text-[11px] font-bold uppercase tracking-wider text-neutral-400"
+                >
+                  Observações ou preferências do corte (opcional)
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {['Degradê na zero', 'Navalhado', 'Barba alinhada', 'Sem gel'].map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => {
+                        const trimmed = clientNotes.trim();
+                        if (trimmed.toLowerCase().includes(preset.toLowerCase())) return;
+                        const next = trimmed ? `${trimmed}, ${preset}` : preset;
+                        onChangeClientNotes(next.slice(0, 300));
+                      }}
+                      className="px-2.5 py-1 rounded-full bg-neutral-950 border border-neutral-800 hover:border-amber-500/50 text-[11px] font-semibold text-neutral-300 hover:text-amber-300 transition-colors cursor-pointer"
+                    >
+                      + {preset}
+                    </button>
+                  ))}
+                </div>
+                <textarea
+                  id="modal-client-notes"
+                  rows={2}
+                  maxLength={300}
+                  value={clientNotes}
+                  onChange={(e) => onChangeClientNotes(e.target.value)}
+                  placeholder="Ex: Prefiro máquina 1 nas laterais, pele sensível no pescoço..."
+                  className="w-full rounded-xl bg-neutral-950 border border-neutral-800 focus:border-amber-500 px-3 py-2 text-xs text-white placeholder:text-neutral-500 outline-none resize-none transition-colors"
+                />
               </div>
             )}
           </div>

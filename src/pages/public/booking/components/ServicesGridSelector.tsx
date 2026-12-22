@@ -52,9 +52,7 @@ export const ServicesGridSelector: React.FC<ServicesGridSelectorProps> = ({
         type="button"
         onClick={() => onToggleService(service)}
         aria-pressed={isSelected}
-        className={`${
-          isPopularHighlight ? 'w-full' : 'min-w-[200px] sm:min-w-[220px] shrink-0 snap-start'
-        } text-left p-3 rounded-2xl border transition-all duration-150 cursor-pointer flex flex-col justify-between min-h-[125px] active:scale-[0.98] relative ${
+        className={`w-full text-left p-3 sm:p-3.5 rounded-2xl border transition-all duration-150 cursor-pointer flex flex-col justify-between min-h-[128px] active:scale-[0.98] relative ${
           isSelected
             ? 'bg-amber-500/15 border-amber-500 ring-1 ring-amber-500 shadow-md'
             : isPopularHighlight
@@ -65,16 +63,16 @@ export const ServicesGridSelector: React.FC<ServicesGridSelectorProps> = ({
         {/* Top row: Category / Mais Pedido Badge & Selection Checkbox Indicator */}
         <div className="flex items-start justify-between gap-1.5 w-full">
           {isPopularHighlight ? (
-            <span className="inline-flex items-center gap-1 text-[9px] uppercase font-extrabold tracking-wider px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40">
+            <span className="inline-flex items-center gap-1 text-[11px] uppercase font-extrabold tracking-wider px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40">
               <Star size={10} className="fill-amber-400 text-amber-400" />
               Mais Pedido
             </span>
           ) : service.category ? (
-            <span className="text-[9px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-neutral-800/90 text-amber-400 truncate max-w-[90px]">
+            <span className="text-[11px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-neutral-800/90 text-amber-400 truncate max-w-[115px]">
               {service.category}
             </span>
           ) : (
-            <span className="text-[9px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-neutral-800/50 text-neutral-400">
+            <span className="text-[11px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-neutral-800/50 text-neutral-400">
               Serviço
             </span>
           )}
@@ -94,14 +92,14 @@ export const ServicesGridSelector: React.FC<ServicesGridSelectorProps> = ({
 
         {/* Service illustrative photo */}
         {service.image_url && (
-          <div className="my-2 flex-1 relative overflow-hidden rounded-xl bg-neutral-800/50">
+          <div className="my-2 relative overflow-hidden rounded-xl bg-neutral-800/50 aspect-[16/10] w-full">
             <img
               src={service.image_url}
               alt={service.name}
-              className="w-full h-20 sm:h-24 object-cover"
+              className="w-full h-full object-cover"
               loading="lazy"
               width={400}
-              height={400}
+              height={250}
               decoding="async"
             />
           </div>
@@ -139,10 +137,10 @@ export const ServicesGridSelector: React.FC<ServicesGridSelectorProps> = ({
               <Flame size={14} className="text-amber-400 fill-amber-400/20" />
               Favoritos dos Clientes
             </span>
-            <span className="text-[10px] text-neutral-400">Mais escolhidos</span>
+            <span className="text-[11px] text-neutral-400">Mais escolhidos</span>
           </div>
 
-          <div className="grid grid-cols-2 gap-2.5 w-full min-w-0">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 w-full min-w-0">
             {popularServices.map((service) => renderServiceCard(service, true))}
           </div>
         </div>
@@ -151,15 +149,15 @@ export const ServicesGridSelector: React.FC<ServicesGridSelectorProps> = ({
       {/* 2. Divisor de Categoria / Catálogo Geral */}
       {popularServices.length > 0 && (
         <div className="flex items-center gap-2 pt-1 pb-0.5">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-400">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-neutral-400">
             Todos os Serviços
           </span>
           <div className="h-px flex-1 bg-neutral-800/80" />
         </div>
       )}
 
-      {/* 3. Carrossel Horizontal com Todos os Serviços */}
-      <div className="flex w-full min-w-0 overflow-x-auto snap-x snap-mandatory gap-2.5 pb-2">
+      {/* 3. Grade Responsiva com Todos os Serviços (sem corte horizontal em desktop/tablet) */}
+      <div className="grid grid-cols-2 md:grid-cols-3 gap-2.5 sm:gap-3 w-full">
         {services.map((service) => renderServiceCard(service, false))}
       </div>
     </fieldset>

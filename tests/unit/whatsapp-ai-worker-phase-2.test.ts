@@ -5,6 +5,8 @@ import {
   buildAiSendTextPayload,
   classifyPendingBatchMedia,
   computeAntiBanDelayMs,
+  DEFAULT_WHATSAPP_AI_GEMINI_MODEL,
+  fetchGeminiWithRetry,
   isAudioPayloadWithinLimits,
   isLockExpired,
   MAX_ANTIBAN_DELAY_MS,
@@ -604,6 +606,90 @@ describe('WhatsApp AI Worker — Phase 2 Unit Tests (ADR-063)', () => {
         text: replyText,
         options: { delay: 1720, presence: 'composing' },
       });
+    });
+  });
+
+  describe('7. Gemini resilience (gemini-3.5-flash-lite default, 503/429 retry & first-message greeting rule)', () => {
+    it('should_use_gemini_3_5_flash_lite_as_default_model', () => {
+      expect(DEFAULT_WHATSAPP_AI_GEMINI_MODEL).toBe('gemini-3.5-flash-lite');
+    });
+
+    it('should_retry_gemini_requests_on_503_and_429_and_fail_fast_on_400', async () => {
+      // Arrange: 503 -> 429 -> 200
+      const sleepCalls: number[] = [];
+      const fetchMock = vi
+        .fn<typeof fetch>()
+        .mockResolvedValueOnce(new Response('overloaded', { status: 503 }))
+        .mockResolvedValueOnce(new Response('rate limited', { status: 429 }))
+        .mockResolvedValueOnce(new Response(JSON.stringify({ ok: true }), { status: 200 }));
+
+      // Act
+      const okRes = await fetchGeminiWithRetry(
+        'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent',
+        { method: 'POST', body: '{}' },
+        {
+          fetchImpl: fetchMock,
+          retryDelaysMs: [100, 250],
+          sleepImpl: async (ms) => {
+            sleepCalls.push(ms);
+          },
+        },
+      );
+
+      // Assert
+      expect(okRes.status).toBe(200);
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+      expect(sleepCalls).toEqual([100, 250]);
+
+      // Permanent 400 must fail fast without retrying
+      const badReqFetch = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response('bad', { status: 400 }));
+      const badRes = await fetchGeminiWithRetry(
+        'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent',
+        { method: 'POST', body: '{}' },
+        {
+          fetchImpl: badReqFetch,
+          retryDelaysMs: [100, 250],
+          sleepImpl: async () => {},
+        },
+      );
+      expect(badRes.status).toBe(400);
+      expect(badReqFetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('should_enforce_fala_chefe_greeting_only_on_first_message_of_conversation', () => {
+      const firstTurnPrompt = buildWhatsAppAgentPrompt({
+        agentName: 'Assistente',
+        tone: 'casual',
+        customInstructions: '',
+        tenantProfile: buildTenantProfile(),
+        slotsByDay: [],
+        bookingUrl: 'https://barber.soumanager.com/#/agendar/barbearia-central',
+        timezone: 'America/Sao_Paulo',
+        nowIso: '2026-12-20T15:00:00.000Z',
+        contactName: 'Carlos',
+        contextHistory: [],
+        currentClientMessages: ['Oi, qual o preço do corte?'],
+      });
+
+      const followUpPrompt = buildWhatsAppAgentPrompt({
+        agentName: 'Assistente',
+        tone: 'casual',
+        customInstructions: '',
+        tenantProfile: buildTenantProfile(),
+        slotsByDay: [],
+        bookingUrl: 'https://barber.soumanager.com/#/agendar/barbearia-central',
+        timezone: 'America/Sao_Paulo',
+        nowIso: '2026-12-20T15:02:00.000Z',
+        contactName: 'Carlos',
+        contextHistory: [
+          { role: 'user', text: 'Oi, qual o preço do corte?' },
+          { role: 'model', text: 'Fala, chefe! O corte custa R$ 55,00.' },
+        ],
+        currentClientMessages: ['E tem horário hoje?'],
+      });
+
+      expect(firstTurnPrompt.systemInstruction).toContain('use "Fala, chefe!" apenas na primeira mensagem da conversa');
+      expect(followUpPrompt.systemInstruction).toContain('PROIBIDO repetir "Fala, chefe!"');
     });
   });
 });

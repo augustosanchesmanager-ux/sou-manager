@@ -530,7 +530,7 @@ export const ScheduleBlockFormModal: React.FC<ScheduleBlockFormModalProps> = ({
                 className="w-full bg-slate-50 dark:bg-[#1A1A1A] border border-slate-200 dark:border-white/10 rounded-xl p-2.5 text-sm"
               >
                 {SCHEDULE_BLOCK_CATEGORIES[form.category].allowAllProfessionals && (
-                  <option value="all">Toda a barbearia (Fechamento Geral)</option>
+                  <option value="all">Todos (Toda a barbearia)</option>
                 )}
                 {staffList.map((staff) => (
                   <option key={staff.id} value={staff.id}>

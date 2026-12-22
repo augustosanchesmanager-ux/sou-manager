@@ -12,12 +12,14 @@ import type {
   ShowcaseProductItem,
 } from '../../domain/tenantSettings/types';
 import { staffRepository } from '../../domain/staff/repository';
+import { serviceRepository } from '../../domain/service/repository';
 import { shouldAppearOnSchedule } from '../../src/lib/staff/roles';
 import {
   BookingQrCodePanel,
   type BookingQrStaffOption,
 } from '../../src/components/qrcode/BookingQrCodePanel';
 import { ProductShowcaseSelector } from './ProductShowcaseSelector';
+import { CutGalleryManager, type GalleryServiceOption } from './CutGalleryManager';
 import { invalidateTenantCommunicationCache } from '../../src/hooks/useTenantCommunicationConfig';
 
 const BRAND_COLOR_PRESETS = [
@@ -149,10 +151,13 @@ const OnlineBookingSettings: React.FC = () => {
   const [bookingBufferMinutes, setBookingBufferMinutes] = useState<number>(0);
   const [minBookingNoticeMinutes, setMinBookingNoticeMinutes] = useState<number>(30);
   const [bookingHorizonDays, setBookingHorizonDays] = useState<number>(30);
+  const [publicCancelWindowMinutes, setPublicCancelWindowMinutes] = useState<number>(120);
+  const [publicRescheduleWindowMinutes, setPublicRescheduleWindowMinutes] = useState<number>(120);
   const [instagramInput, setInstagramInput] = useState<string>('');
   const [whatsappInput, setWhatsappInput] = useState<string>('');
   const [mapsInput, setMapsInput] = useState<string>('');
   const [googleReviewInput, setGoogleReviewInput] = useState<string>('');
+  const [galleryServiceOptions, setGalleryServiceOptions] = useState<GalleryServiceOption[]>([]);
 
   const [weeklySchedule, setWeeklySchedule] = useState<{
     [day: string]: { enabled: boolean; open: string; close: string };
@@ -199,11 +204,16 @@ const OnlineBookingSettings: React.FC = () => {
 
     setLoading(true);
     try {
-      const [legacyData, onlineData, staffMembers] = await Promise.all([
+      const [legacyData, onlineData, staffMembers, activeServices] = await Promise.all([
         tenantSettingsRepository.getByTenantId(tenantId),
         tenantSettingsRepository.getOnlineBookingSettings(tenantId),
         staffRepository.list(tenantId).catch(() => []),
+        serviceRepository.listActive(tenantId).catch(() => []),
       ]);
+
+      setGalleryServiceOptions(
+        activeServices.map((svc) => ({ id: svc.id, name: svc.name })),
+      );
 
       setQrStaffOptions(
         staffMembers
@@ -247,6 +257,18 @@ const OnlineBookingSettings: React.FC = () => {
           legacyData.booking_horizon_days > 0
         ) {
           setBookingHorizonDays(legacyData.booking_horizon_days);
+        }
+        if (
+          typeof legacyData.public_cancel_window_minutes === 'number' &&
+          legacyData.public_cancel_window_minutes >= 0
+        ) {
+          setPublicCancelWindowMinutes(legacyData.public_cancel_window_minutes);
+        }
+        if (
+          typeof legacyData.public_reschedule_window_minutes === 'number' &&
+          legacyData.public_reschedule_window_minutes >= 0
+        ) {
+          setPublicRescheduleWindowMinutes(legacyData.public_reschedule_window_minutes);
         }
       }
 
@@ -458,6 +480,8 @@ const OnlineBookingSettings: React.FC = () => {
         appointment_interval_minutes: appointmentIntervalMinutes,
         booking_buffer_minutes: bookingBufferMinutes,
         min_booking_notice_minutes: minBookingNoticeMinutes,
+        public_cancel_window_minutes: publicCancelWindowMinutes,
+        public_reschedule_window_minutes: publicRescheduleWindowMinutes,
         booking_horizon_days: bookingHorizonDays,
       });
 
@@ -619,6 +643,7 @@ const OnlineBookingSettings: React.FC = () => {
           </div>
         </section>
       ) : (
+        <>
         <form onSubmit={handleSave} className="space-y-8">
           {/* SEÇÃO 1: Identificação e Vitrine */}
           <section className="bg-white dark:bg-card-dark rounded-2xl border border-slate-200 dark:border-border-dark p-6 sm:p-7 shadow-sm space-y-6">
@@ -1313,6 +1338,67 @@ const OnlineBookingSettings: React.FC = () => {
                 </span>
               </div>
             </div>
+
+            {/* Janelas da Área do Cliente (Cancelamento & Reagendamento) */}
+            <div className="pt-5 border-t border-slate-100 dark:border-white/5 space-y-4">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                  <span className="material-symbols-outlined text-primary text-lg">manage_history</span>
+                  Regras da Área do Cliente (Cancelamento e Reagendamento)
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Defina com quantas horas/minutos de antecedência o cliente pode cancelar ou reagendar sozinho pelo portal.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="public-cancel-window"
+                    className="block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300"
+                  >
+                    Antecedência p/ Cancelar
+                  </label>
+                  <select
+                    id="public-cancel-window"
+                    value={publicCancelWindowMinutes}
+                    disabled={saving}
+                    onChange={(e) => setPublicCancelWindowMinutes(Number(e.target.value))}
+                    className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-[#1A1A1A] border border-slate-200 dark:border-white/10 rounded-xl text-sm text-slate-900 dark:text-white outline-none [color-scheme:light] dark:[color-scheme:dark]"
+                  >
+                    <option value={30}>30 minutos antes</option>
+                    <option value={60}>1 hora antes</option>
+                    <option value={120}>2 horas antes</option>
+                    <option value={240}>4 horas antes</option>
+                    <option value={720}>12 horas antes</option>
+                    <option value={1440}>24 horas antes</option>
+                  </select>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="public-reschedule-window"
+                    className="block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300"
+                  >
+                    Antecedência p/ Reagendar
+                  </label>
+                  <select
+                    id="public-reschedule-window"
+                    value={publicRescheduleWindowMinutes}
+                    disabled={saving}
+                    onChange={(e) => setPublicRescheduleWindowMinutes(Number(e.target.value))}
+                    className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-[#1A1A1A] border border-slate-200 dark:border-white/10 rounded-xl text-sm text-slate-900 dark:text-white outline-none [color-scheme:light] dark:[color-scheme:dark]"
+                  >
+                    <option value={30}>30 minutos antes</option>
+                    <option value={60}>1 hora antes</option>
+                    <option value={120}>2 horas antes</option>
+                    <option value={240}>4 horas antes</option>
+                    <option value={720}>12 horas antes</option>
+                    <option value={1440}>24 horas antes</option>
+                  </select>
+                </div>
+              </div>
+            </div>
           </section>
 
           {/* SEÇÃO 5: Canais de Atendimento e Localização */}
@@ -1530,6 +1616,15 @@ const OnlineBookingSettings: React.FC = () => {
             </div>
           </section>
         </form>
+        {tenantId && (
+          <CutGalleryManager
+            tenantId={tenantId}
+            services={galleryServiceOptions}
+            staffOptions={qrStaffOptions.map((st) => ({ id: st.id, name: st.name }))}
+            onNotify={(nextToast) => setToast(nextToast)}
+          />
+        )}
+        </>
       )}
     </div>
   );

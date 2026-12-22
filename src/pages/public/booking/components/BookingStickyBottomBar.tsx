@@ -27,7 +27,7 @@ export const BookingStickyBottomBar: React.FC<BookingStickyBottomBarProps> = ({
 
   return (
     <section
-      className="fixed bottom-0 left-0 right-0 max-w-sm sm:max-w-md mx-auto p-3.5 bg-neutral-950/95 backdrop-blur-md border-t border-neutral-800 z-30 shadow-2xl transition-all"
+      className="lg:hidden fixed bottom-0 left-0 right-0 max-w-3xl mx-auto p-3.5 bg-neutral-950/95 backdrop-blur-md border-t border-neutral-800 z-30 shadow-2xl transition-all"
       style={{ paddingBottom: 'calc(0.875rem + env(safe-area-inset-bottom, 0px))' }}
       aria-label="Resumo dos serviços selecionados"
     >
@@ -45,7 +45,7 @@ export const BookingStickyBottomBar: React.FC<BookingStickyBottomBarProps> = ({
             </span>
 
             {hasSelected && totalDuration > 0 && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-neutral-800 text-neutral-200 text-[10px] font-bold">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-neutral-800 text-neutral-200 text-[11px] font-bold">
                 <Clock size={11} className="text-amber-400 flex-shrink-0" />
                 <span>{formatDuration(totalDuration)}</span>
               </span>

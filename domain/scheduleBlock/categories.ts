@@ -38,7 +38,7 @@ export const SCHEDULE_BLOCK_CATEGORIES: Record<ScheduleBlockCategory, ScheduleBl
     description: 'Dia ou turno de descanso do profissional.',
     defaultReason: 'Folga programada',
     defaultBlockType: 'full_day',
-    allowAllProfessionals: false,
+    allowAllProfessionals: true,
     badgeClass: 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/30',
     gridClass: 'bg-sky-500/15 border-sky-500/40 text-sky-900 dark:text-sky-100',
     chipClass: 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/30',
