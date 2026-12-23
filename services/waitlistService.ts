@@ -1,10 +1,13 @@
-import { supabase, getScopedClient } from './supabaseClient';
+import { getScopedClient } from './supabaseClient';
 import type { WaitlistEntry, CreateWaitlistInput, WaitlistStatus } from '../src/types/waitlist';
+import { getTodayDateKey } from '../src/utils/dateTimezone';
+import { ACTIVE_WAITLIST_STATUSES, filterActiveWaitlistEntries } from '../src/utils/waitlistRules';
 
 export const waitlistService = {
   async listWaitlist(tenantId: string, date?: string): Promise<WaitlistEntry[]> {
     if (!tenantId) return [];
 
+    const todayKey = getTodayDateKey();
     const client = getScopedClient('barber');
     let query = client
       .from('waitlist')
@@ -25,6 +28,8 @@ export const waitlistService = {
         staff:preferred_staff_id (name)
       `)
       .eq('tenant_id', tenantId)
+      .in('status', [...ACTIVE_WAITLIST_STATUSES])
+      .gte('desired_date', todayKey)
       .order('created_at', { ascending: false });
 
     if (date) {
@@ -37,7 +42,7 @@ export const waitlistService = {
       throw error;
     }
 
-    return (data || []).map((row: any) => ({
+    const mapped: WaitlistEntry[] = (data || []).map((row: any) => ({
       id: row.id,
       tenant_id: row.tenant_id,
       client_id: row.client_id,
@@ -54,16 +59,20 @@ export const waitlistService = {
       notified_at: row.notified_at,
       created_at: row.created_at,
     }));
+
+    return filterActiveWaitlistEntries(mapped, todayKey);
   },
 
   async countWaiting(tenantId: string, date?: string): Promise<number> {
     if (!tenantId) return 0;
+    const todayKey = getTodayDateKey();
     const client = getScopedClient('barber');
     let query = client
       .from('waitlist')
       .select('id', { count: 'exact', head: true })
       .eq('tenant_id', tenantId)
-      .eq('status', 'waiting');
+      .in('status', [...ACTIVE_WAITLIST_STATUSES])
+      .gte('desired_date', todayKey);
 
     if (date) {
       query = query.eq('desired_date', date);

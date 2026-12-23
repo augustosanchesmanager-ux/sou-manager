@@ -13,7 +13,7 @@ const ExpenseCategoryChart: React.FC<ExpenseCategoryChartProps> = ({ pieData, co
     <section className="grid grid-cols-1 xl:grid-cols-2 gap-4">
       <article className="rounded-2xl border border-slate-200/80 dark:border-border-dark bg-white dark:bg-card-dark p-5 h-[280px]">
         <h3 className="text-base font-bold text-slate-900 dark:text-white">Despesas por categoria</h3>
-        <p className="text-xs text-slate-500 dark:text-slate-400 mb-2">ConcentraÃ§Ã£o das saÃ­das no perÃ­odo selecionado</p>
+        <p className="text-xs text-slate-500 dark:text-slate-400 mb-2">Concentração das saídas no período selecionado</p>
         <ResponsiveContainer width="100%" height={210}>
           <PieChart>
             <Pie data={pieData} dataKey="value" nameKey="name" outerRadius={78} innerRadius={48} paddingAngle={2}>
@@ -27,8 +27,8 @@ const ExpenseCategoryChart: React.FC<ExpenseCategoryChartProps> = ({ pieData, co
       </article>
 
       <article className="rounded-2xl border border-slate-200/80 dark:border-border-dark bg-white dark:bg-card-dark p-5 h-[280px]">
-        <h3 className="text-base font-bold text-slate-900 dark:text-white">SaÃ­das por centro de custo</h3>
-        <p className="text-xs text-slate-500 dark:text-slate-400 mb-2">VisÃ£o executiva dos focos de gasto</p>
+        <h3 className="text-base font-bold text-slate-900 dark:text-white">Saídas por centro de custo</h3>
+        <p className="text-xs text-slate-500 dark:text-slate-400 mb-2">Visão executiva dos focos de gasto</p>
         <ResponsiveContainer width="100%" height={210}>
           <BarChart data={costCenterData}>
             <CartesianGrid vertical={false} strokeDasharray="4 4" stroke="#cbd5e1" opacity={0.3} />
