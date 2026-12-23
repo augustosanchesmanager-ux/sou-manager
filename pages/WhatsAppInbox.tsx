@@ -21,6 +21,7 @@ import {
   User,
   Wifi,
   WifiOff,
+  X,
 } from 'lucide-react';
 import { isManagerAccessRole, useAuth } from '../context/AuthContext';
 import {
@@ -28,6 +29,8 @@ import {
   type TenantWhatsAppInstance,
 } from '../services/whatsappEvolutionService';
 import {
+  countInboxAiStates,
+  filterInboxConversations,
   formatAiPauseReasonLabel,
   formatWhatsAppPhone,
   isConversationAiPaused,
@@ -35,6 +38,7 @@ import {
   whatsappInboxService,
   type WhatsAppConversation,
   type WhatsAppConversationStatus,
+  type WhatsAppInboxAiFilter,
   type WhatsAppMessage,
   type WhatsAppMessageDeliveryStatus,
 } from '../services/whatsappInboxService';
@@ -150,6 +154,7 @@ const WhatsAppInbox: React.FC = () => {
   const [listError, setListError] = useState<string | null>(null);
 
   const [filterTab, setFilterTab] = useState<FilterTab>('open');
+  const [aiFilter, setAiFilter] = useState<WhatsAppInboxAiFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedConversationId, setSelectedConversationId] = useState<string | null>(null);
 
@@ -296,17 +301,20 @@ const WhatsAppInbox: React.FC = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages.length, selectedConversationId]);
 
-  const filteredConversations = useMemo(() => {
-    const query = searchQuery.trim().toLowerCase();
-    return conversations.filter((conv) => {
-      if (filterTab !== 'all' && conv.status !== filterTab) return false;
-      if (!query) return true;
-      const name = (conv.contact_name || '').toLowerCase();
-      const phone = conv.contact_phone.toLowerCase();
-      const preview = (conv.last_message_preview || '').toLowerCase();
-      return name.includes(query) || phone.includes(query) || preview.includes(query);
-    });
-  }, [conversations, filterTab, searchQuery]);
+  const aiStateCounts = useMemo(
+    () => countInboxAiStates(conversations, filterTab),
+    [conversations, filterTab],
+  );
+
+  const filteredConversations = useMemo(
+    () =>
+      filterInboxConversations(conversations, {
+        statusTab: filterTab,
+        aiFilter,
+        searchQuery,
+      }),
+    [conversations, filterTab, aiFilter, searchQuery],
+  );
 
   const totalUnread = useMemo(
     () => conversations.reduce((sum, c) => sum + (c.status === 'open' ? c.unread_count || 0 : 0), 0),
@@ -436,64 +444,66 @@ const WhatsAppInbox: React.FC = () => {
   return (
     <div className="space-y-4">
       {/* Header */}
-      <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="h-11 w-11 rounded-xl bg-primary text-night flex items-center justify-center shrink-0 shadow-xs">
-            <MessageSquare className="h-5 w-5" />
+      <header className="space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="h-11 w-11 rounded-xl bg-primary text-night flex items-center justify-center shrink-0 shadow-xs">
+              <MessageSquare className="h-5 w-5" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-xl font-bold text-ink tracking-tight">Inbox WhatsApp</h1>
+                {totalUnread > 0 && (
+                  <span className="inline-flex items-center rounded-full bg-primary px-2 py-0.5 text-xs font-bold text-night">
+                    {totalUnread} {totalUnread === 1 ? 'não lida' : 'não lidas'}
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-ink-soft">
+                Atendimento em tempo real da barbearia com controle de pausa do Agente IA.
+              </p>
+            </div>
           </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-xl font-bold text-ink tracking-tight">Inbox WhatsApp</h1>
-              {totalUnread > 0 && (
-                <span className="inline-flex items-center rounded-full bg-primary px-2 py-0.5 text-xs font-bold text-night">
-                  {totalUnread} {totalUnread === 1 ? 'não lida' : 'não lidas'}
-                </span>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <div className="inline-flex items-center gap-2 rounded-xl border border-line bg-card px-3 py-1.5 text-xs">
+              {isConnected ? (
+                <>
+                  <Wifi className="h-3.5 w-3.5 text-emerald-600" />
+                  <span className="font-semibold text-ink">WhatsApp Conectado</span>
+                </>
+              ) : (
+                <>
+                  <WifiOff className="h-3.5 w-3.5 text-amber-600" />
+                  <span className="font-semibold text-ink">WhatsApp Desconectado</span>
+                </>
               )}
             </div>
-            <p className="text-xs text-ink-soft">
-              Atendimento em tempo real da barbearia com controle de pausa do Agente IA.
-            </p>
-          </div>
-        </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <WhatsAppHubTabs activeTab="inbox" />
-
-          <div className="inline-flex items-center gap-2 rounded-xl border border-line bg-card px-3 py-1.5 text-xs">
-            {isConnected ? (
-              <>
-                <Wifi className="h-3.5 w-3.5 text-emerald-600" />
-                <span className="font-semibold text-ink">WhatsApp Conectado</span>
-              </>
-            ) : (
-              <>
-                <WifiOff className="h-3.5 w-3.5 text-amber-600" />
-                <span className="font-semibold text-ink">WhatsApp Desconectado</span>
-              </>
+            {canConfigureConnection && (
+              <Link
+                to="/ecosystem?tab=integrations"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-card px-3 py-1.5 text-xs font-semibold text-ink hover:bg-gold-pale/60 transition-colors"
+              >
+                Conexão QR Code
+                <ExternalLink className="h-3.5 w-3.5" />
+              </Link>
             )}
-          </div>
 
-          {canConfigureConnection && (
-            <Link
-              to="/ecosystem?tab=integrations"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-card px-3 py-1.5 text-xs font-semibold text-ink hover:bg-gold-pale/60 transition-colors"
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              isLoading={loadingList}
+              onClick={() => void loadInboxHeaderAndList()}
             >
-              Conexão QR Code
-              <ExternalLink className="h-3.5 w-3.5" />
-            </Link>
-          )}
-
-          <Button
-            type="button"
-            size="sm"
-            variant="secondary"
-            isLoading={loadingList}
-            onClick={() => void loadInboxHeaderAndList()}
-          >
-            <RefreshCw className="h-3.5 w-3.5" />
-            Atualizar
-          </Button>
+              <RefreshCw className="h-3.5 w-3.5" />
+              Atualizar
+            </Button>
+          </div>
         </div>
+
+        <WhatsAppHubTabs activeTab="inbox" />
       </header>
 
       {/* Disconnected fallback banner */}
@@ -543,12 +553,24 @@ const WhatsAppInbox: React.FC = () => {
                 <Search className="h-4 w-4 text-ink-soft absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
+                  data-testid="inbox-search-input"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Buscar por nome, telefone ou mensagem..."
                   aria-label="Buscar conversas"
-                  className="w-full rounded-xl border border-line bg-card pl-9 pr-3 py-2 text-xs text-ink placeholder:text-ink-soft focus:outline-none focus:ring-2 focus:ring-primary/40"
+                  className="w-full rounded-xl border border-line bg-card pl-9 pr-8 py-2 text-xs text-ink placeholder:text-ink-soft focus:outline-none focus:ring-2 focus:ring-primary/40"
                 />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    data-testid="inbox-search-clear"
+                    onClick={() => setSearchQuery('')}
+                    aria-label="Limpar busca"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-0.5 text-ink-soft hover:text-ink"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
               </div>
 
               <div className="grid grid-cols-3 gap-1 rounded-xl bg-card p-1 border border-line text-xs">
@@ -562,6 +584,7 @@ const WhatsAppInbox: React.FC = () => {
                   <button
                     key={tab.id}
                     type="button"
+                    data-testid={`inbox-status-tab-${tab.id}`}
                     onClick={() => setFilterTab(tab.id)}
                     className={`rounded-lg py-1.5 font-semibold transition-colors ${
                       filterTab === tab.id
@@ -570,6 +593,37 @@ const WhatsAppInbox: React.FC = () => {
                     }`}
                   >
                     {tab.label}
+                  </button>
+                ))}
+              </div>
+
+              <div
+                className="flex flex-wrap items-center gap-1.5 text-[11px]"
+                role="group"
+                aria-label="Filtrar por estado da IA"
+              >
+                {(
+                  [
+                    { id: 'all', label: `Todos (${aiStateCounts.total})` },
+                    { id: 'ai_active', label: `IA Ativa (${aiStateCounts.aiActive})` },
+                    { id: 'ai_paused', label: `Pausadas (${aiStateCounts.aiPaused})` },
+                  ] as const
+                ).map((pill) => (
+                  <button
+                    key={pill.id}
+                    type="button"
+                    data-testid={`inbox-ai-filter-${pill.id}`}
+                    aria-pressed={aiFilter === pill.id}
+                    onClick={() => setAiFilter(pill.id)}
+                    className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 font-semibold transition-colors cursor-pointer ${
+                      aiFilter === pill.id
+                        ? 'bg-night text-[#F4EFE6] border border-[#B88A44]/50 shadow-xs'
+                        : 'border border-line bg-card text-ink-soft hover:text-ink'
+                    }`}
+                  >
+                    {pill.id === 'ai_active' && <Bot className="h-3 w-3 text-[#B88A44]" />}
+                    {pill.id === 'ai_paused' && <PauseCircle className="h-3 w-3 text-amber-600" />}
+                    <span>{pill.label}</span>
                   </button>
                 ))}
               </div>
@@ -595,10 +649,24 @@ const WhatsAppInbox: React.FC = () => {
                   <MessageSquare className="h-8 w-8 text-ink-soft/50 mx-auto" />
                   <p className="text-sm font-semibold text-ink">Nenhuma conversa encontrada</p>
                   <p className="text-xs text-ink-soft">
-                    {searchQuery
-                      ? 'Ajuste sua busca para encontrar outro contato.'
+                    {searchQuery || aiFilter !== 'all'
+                      ? 'Nenhuma conversa corresponde aos filtros ativos.'
                       : 'Novas mensagens recebidas no WhatsApp da barbearia aparecerão aqui em tempo real.'}
                   </p>
+                  {(searchQuery || aiFilter !== 'all') && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      data-testid="inbox-reset-filters"
+                      onClick={() => {
+                        setSearchQuery('');
+                        setAiFilter('all');
+                      }}
+                    >
+                      Limpar filtros
+                    </Button>
+                  )}
                 </div>
               ) : (
                 filteredConversations.map((conv) => {

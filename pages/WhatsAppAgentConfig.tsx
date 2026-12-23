@@ -148,33 +148,35 @@ const WhatsAppAgentConfig: React.FC = () => {
 
   return (
     <div className="space-y-4">
-      <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="h-11 w-11 rounded-xl bg-night text-[#B88A44] border border-[#B88A44]/40 flex items-center justify-center shrink-0 shadow-xs">
-            <Bot className="h-5 w-5" />
+      <header className="space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="h-11 w-11 rounded-xl bg-night text-[#B88A44] border border-[#B88A44]/40 flex items-center justify-center shrink-0 shadow-xs">
+              <Bot className="h-5 w-5" />
+            </div>
+            <div className="min-w-0">
+              <h1 className="text-xl font-bold text-ink tracking-tight">Agente IA · WhatsApp</h1>
+              <p className="text-xs text-ink-soft">
+                Personalize o atendimento automático e acompanhe as quotas diária e mensal da unidade.
+              </p>
+            </div>
           </div>
-          <div>
-            <h1 className="text-xl font-bold text-ink tracking-tight">Agente IA · WhatsApp</h1>
-            <p className="text-xs text-ink-soft">
-              Personalize o atendimento automático e acompanhe as quotas diária e mensal da unidade.
-            </p>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              isLoading={loading}
+              onClick={() => void loadAll()}
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              Atualizar
+            </Button>
           </div>
         </div>
 
-        <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-          <WhatsAppHubTabs activeTab="config" />
-
-          <Button
-            type="button"
-            size="sm"
-            variant="secondary"
-            isLoading={loading}
-            onClick={() => void loadAll()}
-          >
-            <RefreshCw className="h-3.5 w-3.5" />
-            Atualizar
-          </Button>
-        </div>
+        <WhatsAppHubTabs activeTab="config" />
       </header>
 
       <WhatsAppAgentConfigPanel

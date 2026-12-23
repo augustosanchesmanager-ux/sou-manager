@@ -84,6 +84,8 @@ const CONVERSATION_COLUMNS =
 const MESSAGE_COLUMNS =
   'id, tenant_id, conversation_id, external_message_id, direction, sender_type, sender_user_id, message_type, body, media_metadata, delivery_status, created_at';
 
+export type WhatsAppInboxAiFilter = 'all' | 'ai_active' | 'ai_paused';
+
 export function isConversationAiPaused(
   conversation: Pick<WhatsAppConversation, 'ai_paused_until'> | null | undefined,
   nowMs: number = Date.now(),
@@ -91,6 +93,63 @@ export function isConversationAiPaused(
   if (!conversation?.ai_paused_until) return false;
   const pausedUntilMs = Date.parse(conversation.ai_paused_until);
   return !Number.isNaN(pausedUntilMs) && pausedUntilMs > nowMs;
+}
+
+export function filterInboxConversations(
+  conversations: WhatsAppConversation[],
+  params: {
+    statusTab: WhatsAppConversationStatus | 'all';
+    aiFilter: WhatsAppInboxAiFilter;
+    searchQuery: string;
+    nowMs?: number;
+  },
+): WhatsAppConversation[] {
+  const nowMs = params.nowMs ?? Date.now();
+  const query = params.searchQuery.trim().toLowerCase();
+  const queryDigits = query.replace(/\D/g, '');
+
+  return conversations.filter((conv) => {
+    if (params.statusTab !== 'all' && conv.status !== params.statusTab) return false;
+
+    const paused = isConversationAiPaused(conv, nowMs);
+    if (params.aiFilter === 'ai_active' && paused) return false;
+    if (params.aiFilter === 'ai_paused' && !paused) return false;
+
+    if (!query) return true;
+    const name = (conv.contact_name || '').toLowerCase();
+    const phone = conv.contact_phone.toLowerCase();
+    const phoneDigits = conv.contact_phone.replace(/\D/g, '');
+    const preview = (conv.last_message_preview || '').toLowerCase();
+
+    return (
+      name.includes(query) ||
+      phone.includes(query) ||
+      (queryDigits.length >= 2 && phoneDigits.includes(queryDigits)) ||
+      preview.includes(query)
+    );
+  });
+}
+
+export function countInboxAiStates(
+  conversations: WhatsAppConversation[],
+  statusTab: WhatsAppConversationStatus | 'all',
+  nowMs: number = Date.now(),
+): { total: number; aiActive: number; aiPaused: number } {
+  let total = 0;
+  let aiActive = 0;
+  let aiPaused = 0;
+
+  for (const conv of conversations) {
+    if (statusTab !== 'all' && conv.status !== statusTab) continue;
+    total += 1;
+    if (isConversationAiPaused(conv, nowMs)) {
+      aiPaused += 1;
+    } else {
+      aiActive += 1;
+    }
+  }
+
+  return { total, aiActive, aiPaused };
 }
 
 export function formatAiPauseReasonLabel(reason: WhatsAppAiPauseReason | null): string {

@@ -83,7 +83,7 @@ export const AutomationSettingsCard: React.FC<AutomationSettingsCardProps> = ({
             </span>
             <span
               data-testid="daily-summary-copilot-schedule"
-              className="text-xs font-mono font-semibold text-[#191611] dark:text-[#F4EFE6] block truncate"
+              className="text-xs font-mono font-semibold text-[#191611] dark:text-[#F4EFE6] block leading-snug break-words"
             >
               {scheduleLabel}
             </span>
@@ -98,7 +98,7 @@ export const AutomationSettingsCard: React.FC<AutomationSettingsCardProps> = ({
             </span>
             <span
               data-testid="daily-summary-copilot-alerts"
-              className="text-xs font-mono font-semibold text-[#191611] dark:text-[#F4EFE6] block truncate"
+              className="text-xs font-mono font-semibold text-[#191611] dark:text-[#F4EFE6] block leading-snug break-words"
             >
               {alertsLabel}
             </span>

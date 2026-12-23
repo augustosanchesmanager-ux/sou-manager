@@ -170,33 +170,36 @@ const WhatsAppCopilotConfig: React.FC = () => {
   const highDiscountSelected = form.realtimeAlertEvents.includes('high_discount_applied');
 
   return (
-    <div className="space-y-5">
-      <header className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex items-center gap-3">
-          <div className="h-11 w-11 rounded-xl bg-night text-[#B88A44] border border-[#B88A44]/40 flex items-center justify-center shrink-0 shadow-xs">
-            <BellRing className="h-5 w-5" />
+    <div className="space-y-5 pb-16 sm:pb-6">
+      <header className="space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="h-11 w-11 rounded-xl bg-night text-[#B88A44] border border-[#B88A44]/40 flex items-center justify-center shrink-0 shadow-xs">
+              <BellRing className="h-5 w-5" />
+            </div>
+            <div className="min-w-0">
+              <h1 className="text-xl font-bold text-ink tracking-tight">Copiloto Gestor B2B</h1>
+              <p className="text-xs text-ink-soft">
+                Configure os resumos diários e alertas operacionais enviados ao WhatsApp da gestão.
+              </p>
+            </div>
           </div>
-          <div>
-            <h1 className="text-xl font-bold text-ink tracking-tight">Copiloto Gestor B2B</h1>
-            <p className="text-xs text-ink-soft">
-              Configure os resumos diários e alertas operacionais enviados ao WhatsApp da gestão.
-            </p>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              isLoading={loading}
+              onClick={() => void loadSettings()}
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              Atualizar
+            </Button>
           </div>
         </div>
 
-        <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-          <WhatsAppHubTabs activeTab="copilot" />
-          <Button
-            type="button"
-            size="sm"
-            variant="secondary"
-            isLoading={loading}
-            onClick={() => void loadSettings()}
-          >
-            <RefreshCw className="h-3.5 w-3.5" />
-            Atualizar
-          </Button>
-        </div>
+        <WhatsAppHubTabs activeTab="copilot" />
       </header>
 
       {loadError && (
@@ -575,8 +578,8 @@ const WhatsAppCopilotConfig: React.FC = () => {
             </section>
           </div>
 
-          {/* Barra explícita de salvamento (sem autosave) */}
-          <div className="rounded-2xl border border-line bg-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+          {/* Barra explícita de salvamento (sem autosave) — pr-16 evita sobreposição do botão flutuante de suporte */}
+          <div className="rounded-2xl border border-line bg-card p-4 sm:pr-16 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
             <div className="text-xs text-ink-soft">
               {hasUnsavedChanges ? (
                 <span className="font-semibold text-[#B88A44]">
