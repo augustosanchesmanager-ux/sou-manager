@@ -107,4 +107,50 @@ describe('waitlistService', () => {
     expect(mockGte).toHaveBeenCalledWith('desired_date', '2026-12-23');
     expect(count).toBe(2);
   });
+
+  it('should_reject_past_desired_date_in_createEntry_without_inserting', async () => {
+    await expect(
+      waitlistService.createEntry('t-1', {
+        client_id: 'c-1',
+        desired_date: '2026-12-22',
+      }),
+    ).rejects.toThrow('Não é possível adicionar cliente à fila de espera para uma data passada.');
+
+    expect(mockFrom).not.toHaveBeenCalled();
+  });
+
+  it.each(['2026-12-23', '2026-12-24'])(
+    'should_accept_today_or_future_desired_date_%s_in_createEntry',
+    async (desiredDate) => {
+      const createdRow = {
+        id: 'new-1',
+        tenant_id: 't-1',
+        client_id: 'c-1',
+        desired_date: desiredDate,
+        status: 'waiting',
+        created_at: '2026-12-23T15:00:00.000Z',
+      };
+      const mockSingle = vi.fn().mockResolvedValue({ data: createdRow, error: null });
+      const mockInsert = vi.fn().mockReturnValue({
+        select: vi.fn().mockReturnValue({ single: mockSingle }),
+      });
+      mockFrom.mockReturnValue({ insert: mockInsert });
+
+      const result = await waitlistService.createEntry('t-1', {
+        client_id: 'c-1',
+        desired_date: desiredDate,
+      });
+
+      expect(mockFrom).toHaveBeenCalledWith('waitlist');
+      expect(mockInsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          tenant_id: 't-1',
+          client_id: 'c-1',
+          desired_date: desiredDate,
+          status: 'waiting',
+        }),
+      );
+      expect(result.desired_date).toBe(desiredDate);
+    },
+  );
 });

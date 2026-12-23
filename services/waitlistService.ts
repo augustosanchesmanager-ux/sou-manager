@@ -1,7 +1,12 @@
 import { getScopedClient } from './supabaseClient';
 import type { WaitlistEntry, CreateWaitlistInput, WaitlistStatus } from '../src/types/waitlist';
 import { getTodayDateKey } from '../src/utils/dateTimezone';
-import { ACTIVE_WAITLIST_STATUSES, filterActiveWaitlistEntries } from '../src/utils/waitlistRules';
+import {
+  ACTIVE_WAITLIST_STATUSES,
+  PAST_WAITLIST_DATE_ERROR,
+  filterActiveWaitlistEntries,
+  isDesiredDateValidForWaitlist,
+} from '../src/utils/waitlistRules';
 
 export const waitlistService = {
   async listWaitlist(tenantId: string, date?: string): Promise<WaitlistEntry[]> {
@@ -88,6 +93,9 @@ export const waitlistService = {
 
   async createEntry(tenantId: string, input: CreateWaitlistInput): Promise<WaitlistEntry> {
     if (!tenantId) throw new Error('Tenant ID obrigatório');
+    if (!isDesiredDateValidForWaitlist(input.desired_date)) {
+      throw new Error(PAST_WAITLIST_DATE_ERROR);
+    }
 
     const client = getScopedClient('barber');
     const { data, error } = await client

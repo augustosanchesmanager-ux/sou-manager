@@ -2,7 +2,13 @@
 import Modal from '../ui/Modal';
 import { waitlistService } from '../../services/waitlistService';
 import type { WaitlistEntry, WaitlistStatus } from '../../src/types/waitlist';
-import { canTransitionWaitlistStatus, formatWaitlistDateBR } from '../../src/utils/waitlistRules';
+import {
+  PAST_WAITLIST_DATE_ERROR,
+  canTransitionWaitlistStatus,
+  formatWaitlistDateBR,
+  isDesiredDateValidForWaitlist,
+} from '../../src/utils/waitlistRules';
+import { getTodayDateKey } from '../../src/utils/dateTimezone';
 import Toast from '../Toast';
 
 interface ClientOption {
@@ -97,7 +103,8 @@ export const WaitlistModal: React.FC<WaitlistModalProps> = ({
   useEffect(() => {
     if (isOpen) {
       void loadEntries();
-      setNewDate(selectedDate);
+      const todayKey = getTodayDateKey();
+      setNewDate(selectedDate >= todayKey ? selectedDate : todayKey);
     }
   }, [isOpen, tenantId, selectedDate, filterDate]);
 
@@ -105,6 +112,11 @@ export const WaitlistModal: React.FC<WaitlistModalProps> = ({
     e.preventDefault();
     if (!tenantId || !newClientId || !newDate) {
       setToast({ message: 'Selecione o cliente e a data desejada.', type: 'error' });
+      return;
+    }
+
+    if (!isDesiredDateValidForWaitlist(newDate)) {
+      setToast({ message: PAST_WAITLIST_DATE_ERROR, type: 'error' });
       return;
     }
 
@@ -273,6 +285,7 @@ export const WaitlistModal: React.FC<WaitlistModalProps> = ({
                 <input
                   type="date"
                   required
+                  min={getTodayDateKey()}
                   value={newDate}
                   onChange={(e) => setNewDate(e.target.value)}
                   className="w-full bg-white dark:bg-[#1A1A1A] border border-slate-200 dark:border-white/10 rounded-xl p-2.5 text-xs text-slate-900 dark:text-white"

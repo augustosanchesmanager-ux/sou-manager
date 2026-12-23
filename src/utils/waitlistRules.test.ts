@@ -6,6 +6,7 @@ import {
   canTransitionWaitlistStatus,
   filterActiveWaitlistEntries,
   formatWaitlistDateBR,
+  isDesiredDateValidForWaitlist,
   isWaitlistEntryActive,
   isWaitlistEntryExpired,
 } from './waitlistRules';
@@ -79,7 +80,14 @@ describe('waitlistRules', () => {
     });
   });
 
-  describe('date formatting in America/Sao_Paulo', () => {
+  describe('date validation and formatting in America/Sao_Paulo', () => {
+    it('should_reject_past_dates_and_accept_today_or_future_dates', () => {
+      const today = '2026-12-23';
+      expect(isDesiredDateValidForWaitlist('2026-12-22', today)).toBe(false);
+      expect(isDesiredDateValidForWaitlist('2026-12-23', today)).toBe(true);
+      expect(isDesiredDateValidForWaitlist('2026-12-24', today)).toBe(true);
+    });
+
     it('should_format_desired_date_without_utc_day_shift', () => {
       expect(formatWaitlistDateBR('2026-12-23')).toBe('23/12/2026');
     });

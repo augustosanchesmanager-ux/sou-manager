@@ -7,6 +7,9 @@ import { getTodayDateKey, toLocalDateKey } from './dateTimezone';
  */
 export const ACTIVE_WAITLIST_STATUSES: readonly WaitlistStatus[] = ['waiting', 'notified'] as const;
 
+export const PAST_WAITLIST_DATE_ERROR =
+  'Não é possível adicionar cliente à fila de espera para uma data passada.';
+
 const ALLOWED_TRANSITIONS: Record<WaitlistStatus, readonly WaitlistStatus[]> = {
   waiting: ['notified', 'booked', 'expired'],
   notified: ['booked', 'expired'],
@@ -20,6 +23,18 @@ const ALLOWED_TRANSITIONS: Record<WaitlistStatus, readonly WaitlistStatus[]> = {
  */
 export function canTransitionWaitlistStatus(from: WaitlistStatus, to: WaitlistStatus): boolean {
   return ALLOWED_TRANSITIONS[from]?.includes(to) ?? false;
+}
+
+/**
+ * Validates that desired_date is today or in the future in America/Sao_Paulo.
+ */
+export function isDesiredDateValidForWaitlist(
+  desiredDate: string,
+  todayKey: string = getTodayDateKey(),
+): boolean {
+  const dateKey = toLocalDateKey(desiredDate);
+  if (!dateKey) return false;
+  return dateKey >= todayKey;
 }
 
 /**
