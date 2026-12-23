@@ -111,6 +111,17 @@ export function getNextAiPauseExpirationMs(
   return earliest;
 }
 
+export function getAiPauseExpiryDelayMs(
+  conversations: ReadonlyArray<Pick<WhatsAppConversation, 'ai_paused_until'>>,
+  nowMs: number = Date.now(),
+): number | null {
+  const nextExpirationMs = getNextAiPauseExpirationMs(conversations, nowMs);
+  if (nextExpirationMs === null) return null;
+
+  const MAX_TIMEOUT_MS = 2_147_483_647;
+  return Math.min(Math.max(50, nextExpirationMs - nowMs + 250), MAX_TIMEOUT_MS);
+}
+
 export function filterInboxConversations(
   conversations: WhatsAppConversation[],
   params: {

@@ -22,6 +22,7 @@ import WhatsAppHubTabs from '../../components/whatsapp/WhatsAppHubTabs';
 import {
   countInboxAiStates,
   filterInboxConversations,
+  getAiPauseExpiryDelayMs,
   getNextAiPauseExpirationMs,
   type WhatsAppConversation,
 } from '../../services/whatsappInboxService';
@@ -120,5 +121,18 @@ describe('B2C Production Gate Prep — Flag B2B oculta por padrão & Tick de Exp
       }),
     ).toHaveLength(1);
     expect(getNextAiPauseExpirationMs(conversations, afterExpiryMs)).toBeNull();
+  });
+
+  it('should_base_expiry_delay_on_current_time_when_inbox_was_idle_before_pause_arrived', () => {
+    // Inbox sat idle since 11:00 with no pending expiry, then a pause
+    // expiring at 12:05 arrives at 12:04. The delay must be ~1 minute
+    // from the current wall clock, not ~65 minutes from the stale clock.
+    const currentNowMs = Date.parse('2026-12-23T12:04:00Z');
+    const conversations = [makeConv('c1', '2026-12-23T12:05:00Z')];
+
+    expect(getAiPauseExpiryDelayMs(conversations, currentNowMs)).toBe(60_250);
+    expect(
+      getAiPauseExpiryDelayMs(conversations, Date.parse('2026-12-23T12:05:01Z')),
+    ).toBeNull();
   });
 });

@@ -33,7 +33,7 @@ import {
   filterInboxConversations,
   formatAiPauseReasonLabel,
   formatWhatsAppPhone,
-  getNextAiPauseExpirationMs,
+  getAiPauseExpiryDelayMs,
   isConversationAiPaused,
   sortConversationsByLastMessage,
   whatsappInboxService,
@@ -304,11 +304,17 @@ const WhatsAppInbox: React.FC = () => {
   }, [messages.length, selectedConversationId]);
 
   useEffect(() => {
-    const nextExpirationMs = getNextAiPauseExpirationMs(conversations, aiClockNowMs);
-    if (nextExpirationMs === null) return undefined;
+    // Use the current wall clock, not aiClockNowMs: the displayed clock stops
+    // advancing while no pause is pending, so basing the delay on it would
+    // include the whole idle period if a pause arrives later via Realtime.
+    const nowMs = Date.now();
+    setAiClockNowMs((previousMs) =>
+      Math.abs(nowMs - previousMs) >= 1000 ? nowMs : previousMs,
+    );
 
-    const MAX_TIMEOUT_MS = 2_147_483_647;
-    const delayMs = Math.min(Math.max(50, nextExpirationMs - aiClockNowMs + 250), MAX_TIMEOUT_MS);
+    const delayMs = getAiPauseExpiryDelayMs(conversations, nowMs);
+    if (delayMs === null) return undefined;
+
     const timer = window.setTimeout(() => {
       setAiClockNowMs(Date.now());
     }, delayMs);
