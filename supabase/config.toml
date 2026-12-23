@@ -111,8 +111,24 @@ verify_jwt = false
 verify_jwt = true
 
 [functions.evolution-webhook]
-# ADR-062 (Fase A): Receptor de eventos inbound da Evolution API v2 (QRCODE_UPDATED, CONNECTION_UPDATE).
+# ADR-062 + ADR-063 (Subfase 1): Receptor de eventos inbound da Evolution API v2
+# (QRCODE_UPDATED, CONNECTION_UPDATE, MESSAGES_UPSERT, MESSAGES_UPDATE).
 # Autenticado via header x-evolution-webhook-secret comparado em tempo constante.
+verify_jwt = false
+
+[functions.whatsapp-inbox-send]
+# ADR-063 (Subfase 1): Envio manual de mensagens pela Inbox WhatsApp em Tempo Real.
+# Exige JWT autenticado + validacao interna de tenant_id, role (owner/manager/receptionist) e FeatureKey 'whatsapp'.
+verify_jwt = true
+
+[functions.whatsapp-ai-worker]
+# ADR-063 (Subfase 2): Worker autonomo do agente IA WhatsApp (disparo assincrono pos-debounce + pg_cron fallback).
+# Autenticado internamente via header x-worker-secret comparado em tempo constante.
+verify_jwt = false
+
+[functions.b2b-copilot-gateway]
+# Fase B (SMG Copilot B2B via n8n): Gateway fail-closed PULL/OUTBOX para resumos diarios e alertas realtime.
+# Autenticado exclusivamente via header x-b2b-copilot-secret comparado em tempo constante (zero service_role no n8n).
 verify_jwt = false
 
 [functions.stripe-checkout]

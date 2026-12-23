@@ -1046,8 +1046,13 @@ const Team: React.FC = () => {
                                 </button>
                                 <button onClick={() => setScheduleModalMember(member)}
                                     className="p-2.5 bg-slate-100 dark:bg-white/5 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-white/10 rounded-lg text-xs font-bold transition-all flex items-center justify-center"
-                                    title="Horários de Atendimento">
+                                    title="Horários de Atendimento Semanal">
                                     <span className="material-symbols-outlined text-sm">schedule</span>
+                                </button>
+                                <button onClick={() => navigate(`/time-off?staffId=${member.id}`)}
+                                    className="p-2.5 bg-slate-100 dark:bg-white/5 text-slate-700 dark:text-slate-300 hover:bg-amber-500/15 hover:text-amber-600 dark:hover:text-amber-400 rounded-lg text-xs font-bold transition-all flex items-center justify-center"
+                                    title="Folgas, Férias e Escala">
+                                    <span className="material-symbols-outlined text-sm">event_busy</span>
                                 </button>
                                 <button onClick={() => openEditModal(member)}
                                     className="flex-1 flex items-center justify-center gap-1.5 py-2.5 bg-slate-100 dark:bg-white/5 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-white/10 rounded-lg text-xs font-bold transition-all">

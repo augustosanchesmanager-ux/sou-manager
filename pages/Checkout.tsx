@@ -29,6 +29,10 @@ import Modal from '../components/ui/Modal';
 import { useAuth } from '../context/AuthContext';
 import { settleCheckoutComanda, settleComandaSplit } from '../src/lib/finance/settlement';
 import {
+    buildCheckoutPaymentDateIso,
+    resolveSafeCheckoutReturnPath,
+} from '../src/lib/routing/checkoutReturn';
+import {
     getTenantBusinessRules,
     DEFAULT_TENANT_BUSINESS_RULES,
     type TenantBusinessRules,
@@ -227,6 +231,8 @@ const Checkout: React.FC = () => {
     const [paymentMethod, setPaymentMethod] = useState<'credit' | 'debit' | 'credit_installment' | 'cash' | 'pix' | 'payment_link' | 'other'>('credit');
     const [paymentDescription, setPaymentDescription] = useState<string>('');
     const [isShortcutsHelpOpen, setIsShortcutsHelpOpen] = useState(false);
+    const [paymentDateInput, setPaymentDateInput] = useState('');
+    const [retroactivePin, setRetroactivePin] = useState('');
     // ADR-059: Split Payment (múltiplas formas) + Regras de Negócio do tenant
     const [tenantRules, setTenantRules] = useState<TenantBusinessRules>(DEFAULT_TENANT_BUSINESS_RULES);
     const [isSplitMode, setIsSplitMode] = useState(false);
@@ -416,6 +422,15 @@ const Checkout: React.FC = () => {
     const shouldCollectDiscountAudit = discountValue > 0;
     const creditItems = React.useMemo(() => cart.filter(item => item.usedCredit && item.type === 'service' && item.service_id), [cart]);
     const canCloseWithAdministrativeOrigin = isManagerLikeRole(accessRole, canAccessSuperAdmin);
+    const safeReturnPath = React.useMemo(
+        () => resolveSafeCheckoutReturnPath(searchParams.get('returnTo'), checkoutCopy.redirectPath),
+        [location.search, checkoutCopy.redirectPath],
+    );
+    const hasCustomReturnPath = safeReturnPath !== checkoutCopy.redirectPath;
+    const parsedPaymentDate = React.useMemo(
+        () => buildCheckoutPaymentDateIso(paymentDateInput),
+        [paymentDateInput],
+    );
     // P7: apenas edição de comanda existente com status pagável e papel recepção/gestão
     const canRegisterComandaPayment = checkoutEntryMode === 'edit_comanda'
         && !!comandaId
@@ -1303,6 +1318,23 @@ const Checkout: React.FC = () => {
         const effectiveManualDiscount = appliedVoucher ? 0 : discountValue;
         const effectiveVoucherDiscount = appliedVoucher ? discountValue : 0;
 
+        const resolvedPaymentDateIso =
+            paymentStatus === 'paid' && !isLegacyClubSettlement && canCloseWithAdministrativeOrigin
+                ? parsedPaymentDate.iso
+                : undefined;
+
+        if (
+            paymentStatus === 'paid' &&
+            !isLegacyClubSettlement &&
+            canCloseWithAdministrativeOrigin &&
+            paymentDateInput.trim() &&
+            parsedPaymentDate.error
+        ) {
+            setToast({ message: parsedPaymentDate.error, type: 'error' });
+            finishLockRef.current = false;
+            return;
+        }
+
         const terminalSnapshot = chosenTerminal && feeSnapshot
             ? {
                 terminalId: chosenTerminal.id,
@@ -1385,6 +1417,7 @@ const Checkout: React.FC = () => {
                     comandaId: saved.comandaId,
                     supabase: getSharedClient(),
                     payments: parsedSplits,
+                    paymentDateReal: resolvedPaymentDateIso,
                     source: 'checkout_split',
                     notes: closureNote || null,
                     idempotencyKey: `${comandaRequestKeyRef.current}::split`,
@@ -1416,7 +1449,7 @@ const Checkout: React.FC = () => {
                     });
                     setIsSplitMode(false);
                     setSplitPayments([]);
-                    navigate(checkoutCopy.redirectPath, { replace: true });
+                    navigate(safeReturnPath, { replace: true });
                 }
             } catch (err: any) {
                 console.error('Split settlement error:', err);
@@ -1475,6 +1508,11 @@ const Checkout: React.FC = () => {
             internalSettlementTitle,
             incomeCategory,
             terminalSnapshot,
+            paymentDateReal: resolvedPaymentDateIso,
+            auditPin:
+                parsedPaymentDate.isRetroactive && retroactivePin.trim()
+                    ? retroactivePin.trim()
+                    : null,
             cashAudit: (paymentMethod === 'cash' && paymentStatus === 'paid' && cashTendered >= remainingToPay) ? {
                 amountTendered: cashTendered,
                 changeReturned: Math.max(0, roundMoney(cashTendered - remainingToPay)),
@@ -1531,7 +1569,7 @@ const Checkout: React.FC = () => {
                     if (checkoutEntryMode === 'pdv' && !comandaId && !result.isLegacyClubSettlement) {
                         resetOperationalState();
                     }
-                    navigate(checkoutCopy.redirectPath, { replace: true });
+                    navigate(safeReturnPath, { replace: true });
                 }, 1500);
             }
 
@@ -1710,6 +1748,16 @@ const Checkout: React.FC = () => {
                         </div>
                     </div>
                     <div className="flex flex-wrap items-center gap-2 lg:justify-end">
+                        {hasCustomReturnPath && (
+                            <button
+                                type="button"
+                                onClick={() => navigate(safeReturnPath)}
+                                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 shadow-sm transition hover:bg-slate-50 dark:border-white/10 dark:bg-card-dark dark:text-slate-200 dark:hover:bg-white/5"
+                            >
+                                <span className="material-symbols-outlined text-sm">arrow_back</span>
+                                Voltar
+                            </button>
+                        )}
                         <span className="rounded-xl border border-primary/30 bg-card px-3 py-2 text-xs font-bold text-ink">
                             {checkoutCopy.orderLabel}: #{comandaId ? comandaId.slice(0, 8) : 'NOVO'}
                         </span>
@@ -2455,6 +2503,60 @@ const Checkout: React.FC = () => {
                                     onChangeSplits={setSplitPayments}
                                     disabled={loading || cart.length === 0}
                                 />
+
+                                {canCloseWithAdministrativeOrigin && !isLegacyClubSettlement && (
+                                    <div className="mt-4 rounded-xl border border-slate-200 dark:border-border-dark bg-slate-50/70 dark:bg-white/5 p-3 space-y-2.5">
+                                        <div className="flex items-center justify-between gap-2">
+                                            <label className="text-[11px] font-black uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                                                Data do pagamento (opcional)
+                                            </label>
+                                            {paymentDateInput && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setPaymentDateInput('');
+                                                        setRetroactivePin('');
+                                                    }}
+                                                    className="text-[11px] font-bold text-amber-600 hover:underline dark:text-amber-300"
+                                                >
+                                                    Usar agora
+                                                </button>
+                                            )}
+                                        </div>
+                                        <input
+                                            type="datetime-local"
+                                            aria-label="Data do pagamento (opcional)"
+                                            value={paymentDateInput}
+                                            onChange={(e) => setPaymentDateInput(e.target.value)}
+                                            className="w-full rounded-lg border border-slate-200 dark:border-border-dark bg-white dark:bg-background-dark px-3 py-2 text-xs font-bold text-slate-900 dark:text-white outline-none focus:border-primary"
+                                        />
+                                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                                            Em branco usa a data/hora atual. Para baixar em dia anterior, selecione a data real acima.
+                                        </p>
+                                        {parsedPaymentDate.error && paymentDateInput.trim() && (
+                                            <p className="text-[11px] font-bold text-rose-500">
+                                                {parsedPaymentDate.error}
+                                            </p>
+                                        )}
+                                        {parsedPaymentDate.isRetroactive && !isSplitMode && (
+                                            <label className="block pt-1">
+                                                <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                                                    PIN de gerência (se o caixa desse dia já estiver fechado)
+                                                </span>
+                                                <input
+                                                    type="password"
+                                                    inputMode="numeric"
+                                                    autoComplete="off"
+                                                    maxLength={8}
+                                                    value={retroactivePin}
+                                                    onChange={(e) => setRetroactivePin(e.target.value.replace(/\D/g, '').slice(0, 8))}
+                                                    placeholder="6 a 8 dígitos (opcional se caixa aberto)"
+                                                    className="mt-1 w-full rounded-lg border border-slate-200 dark:border-border-dark bg-white dark:bg-background-dark px-3 py-2 text-xs tracking-widest outline-none focus:border-primary"
+                                                />
+                                            </label>
+                                        )}
+                                    </div>
+                                )}
                             </div>
                         )}
 

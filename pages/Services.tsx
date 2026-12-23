@@ -11,6 +11,8 @@ import {
   type ComboDiscountType,
   type ServiceItemForCombo,
 } from '../src/utils/comboCalculation';
+import { uploadBarberMediaImage } from '../src/lib/media/barberMediaStorage';
+import { sanitizeMediaUrl } from '../src/lib/media/imageCompression';
 
 interface Service {
   id: string;
@@ -21,6 +23,7 @@ interface Service {
   active: boolean;
   show_in_booking?: boolean;
   description?: string;
+  image_url?: string | null;
   is_combo?: boolean;
   combo_service_ids?: string[];
   combo_discount_amount?: number;
@@ -79,6 +82,7 @@ const Services: React.FC = () => {
   };
 
   const [editingService, setEditingService] = useState<Service | null>(null);
+  const [uploadingImage, setUploadingImage] = useState(false);
   const [form, setForm] = useState({
     name: '',
     category: 'Cabelo',
@@ -86,6 +90,7 @@ const Services: React.FC = () => {
     duration: '30',
     active: true,
     show_in_booking: true,
+    image_url: '',
     is_combo: false,
     combo_service_ids: [] as string[],
     combo_discount_amount: '0',
@@ -205,6 +210,7 @@ const Services: React.FC = () => {
       duration: '30',
       active: true,
       show_in_booking: true,
+      image_url: '',
       is_combo: false,
       combo_service_ids: [],
       combo_discount_amount: '0',
@@ -223,6 +229,7 @@ const Services: React.FC = () => {
       duration: service.duration.toString(),
       active: service.active,
       show_in_booking: service.show_in_booking ?? true,
+      image_url: service.image_url || '',
       is_combo: isCombo,
       combo_service_ids: Array.isArray(service.combo_service_ids) ? service.combo_service_ids : [],
       combo_discount_amount: (service.combo_discount_amount ?? 0).toString(),
@@ -231,9 +238,28 @@ const Services: React.FC = () => {
     setView('form');
   };
 
+  const handleServiceImageUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file || !tenantId) return;
+
+    setUploadingImage(true);
+    try {
+      const uploaded = await uploadBarberMediaImage(tenantId, 'services', file);
+      setForm(prev => ({ ...prev, image_url: uploaded.publicUrl }));
+      setToast({ message: 'Foto do corte enviada e otimizada!', type: 'success' });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Falha ao enviar foto do serviço.';
+      setToast({ message: msg, type: 'error' });
+    } finally {
+      setUploadingImage(false);
+    }
+  };
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     const isCombo = form.category === 'Combo' || form.is_combo;
+    const sanitizedImageUrl = sanitizeMediaUrl(form.image_url, { allowDataUrl: true });
     const payload = {
       name: form.name,
       category: form.category,
@@ -241,6 +267,7 @@ const Services: React.FC = () => {
       duration: parseInt(form.duration) || 30,
       active: form.active,
       show_in_booking: form.show_in_booking,
+      image_url: sanitizedImageUrl,
       is_combo: isCombo,
       combo_service_ids: isCombo ? form.combo_service_ids : [],
       combo_discount_amount: isCombo ? (parseFloat(form.combo_discount_amount) || 0) : 0,
@@ -546,6 +573,67 @@ const Services: React.FC = () => {
               </div>
             </div>
 
+            {/* Foto ilustrativa do serviço / corte */}
+            <div className="p-4 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/[0.02] space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <span className="text-sm font-bold text-slate-800 dark:text-white flex items-center gap-1.5">
+                    <span className="material-symbols-outlined text-primary text-lg">photo_camera</span>
+                    Foto do Corte / Serviço (Vitrine Online)
+                  </span>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Exibida nos cards de agendamento online para o cliente visualizar o estilo do serviço.
+                  </p>
+                </div>
+                {form.image_url && (
+                  <button
+                    type="button"
+                    onClick={() => setForm(prev => ({ ...prev, image_url: '' }))}
+                    className="text-xs font-bold text-red-500 hover:text-red-400 px-2.5 py-1 rounded-lg hover:bg-red-500/10 transition-colors"
+                  >
+                    Remover
+                  </button>
+                )}
+              </div>
+
+              <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4">
+                <div className="w-24 h-24 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-background-dark overflow-hidden flex items-center justify-center shrink-0">
+                  {form.image_url ? (
+                    <img
+                      src={form.image_url}
+                      alt={form.name || 'Prévia do corte'}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <span className="material-symbols-outlined text-3xl text-slate-400">add_a_photo</span>
+                  )}
+                </div>
+
+                <div className="flex-1 w-full space-y-2.5">
+                  <label className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-primary/15 hover:bg-primary/25 text-primary text-xs font-bold cursor-pointer transition-colors">
+                    <span className="material-symbols-outlined text-base">
+                      {uploadingImage ? 'sync' : 'upload'}
+                    </span>
+                    <span>{uploadingImage ? 'Otimizando e enviando...' : 'Enviar Foto do Dispositivo'}</span>
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp,image/avif"
+                      onChange={handleServiceImageUpload}
+                      disabled={uploadingImage}
+                      className="hidden"
+                    />
+                  </label>
+                  <input
+                    type="url"
+                    value={form.image_url}
+                    onChange={(e) => setForm(prev => ({ ...prev, image_url: e.target.value }))}
+                    placeholder="Ou cole a URL da imagem (https://...)"
+                    className="w-full bg-white dark:bg-background-dark border border-slate-200 dark:border-border-dark rounded-lg p-2.5 text-xs text-slate-900 dark:text-white outline-none focus:ring-1 focus:ring-primary"
+                  />
+                </div>
+              </div>
+            </div>
+
             {/* Visibilidade no Agendamento Online */}
             <div className="p-4 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 flex items-center justify-between">
               <div>
@@ -702,13 +790,22 @@ const Services: React.FC = () => {
                     <tr key={service.id} className={`hover:bg-slate-50/80 dark:hover:bg-white/[0.02] transition-colors ${!service.active ? 'opacity-60' : ''}`}>
                       <td className="py-3 px-4">
                         <div className="flex items-center gap-3">
-                          <div className={`w-8 h-8 rounded-lg flex items-center justify-center font-bold text-xs shrink-0 ${
-                            comboDetails ? 'bg-amber-500/10 text-amber-500' : 'bg-primary/10 text-primary'
-                          }`}>
-                            <span className="material-symbols-outlined text-sm">
-                              {comboDetails ? 'layers' : 'content_cut'}
-                            </span>
-                          </div>
+                          {service.image_url ? (
+                            <img
+                              src={service.image_url}
+                              alt={displayName}
+                              className="w-9 h-9 rounded-lg object-cover border border-slate-200 dark:border-white/10 shrink-0"
+                              loading="lazy"
+                            />
+                          ) : (
+                            <div className={`w-9 h-9 rounded-lg flex items-center justify-center font-bold text-xs shrink-0 ${
+                              comboDetails ? 'bg-amber-500/10 text-amber-500' : 'bg-primary/10 text-primary'
+                            }`}>
+                              <span className="material-symbols-outlined text-sm">
+                                {comboDetails ? 'layers' : 'content_cut'}
+                              </span>
+                            </div>
+                          )}
                           <div>
                             <div className="flex items-center gap-2">
                               <span className="font-semibold text-slate-900 dark:text-white block">{displayName}</span>
@@ -791,6 +888,16 @@ const Services: React.FC = () => {
             const comboDetails = getComboDetails(service);
             return (
             <div key={service.id} className={`bg-white dark:bg-card-dark rounded-xl border border-slate-200 dark:border-border-dark p-5 hover:shadow-md transition-all group ${!service.active ? 'opacity-60' : ''}`}>
+              {service.image_url && (
+                <div className="mb-3 h-32 w-full rounded-lg overflow-hidden border border-slate-200 dark:border-white/10 bg-slate-100 dark:bg-background-dark">
+                  <img
+                    src={service.image_url}
+                    alt={displayName}
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                    loading="lazy"
+                  />
+                </div>
+              )}
               <div className="flex items-start justify-between mb-3">
                 <div>
                   <div className="flex items-center gap-2">

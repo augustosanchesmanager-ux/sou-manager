@@ -26,6 +26,7 @@ import { ServiceMatrixCard } from '../components/bi/ServiceMatrixCard';
 import { AiIntelligencePanel } from '../components/bi/AiIntelligencePanel';
 import { fetchBiCockpitData, type BiCockpitData, type BiPeriod } from '../src/modules/bi/biCockpitService';
 import {
+    computeCanonicalStaffProductivity,
     filterProductiveStaff,
     isPaidCashTransaction,
     isPersonalCategory,
@@ -43,6 +44,25 @@ const periodLabels: Record<string, string> = {
     '7d': '7 Dias',
     '30d': '30 Dias',
     '90d': '90 Dias',
+};
+
+const getBiPeriodBounds = (period: string, now = new Date()) => {
+    const todayStr = businessDateInTimeZone(now);
+    const [y, m, d] = todayStr.split('-').map(Number);
+    let deltaDays = 0;
+    if (period === '7d') deltaDays = -7;
+    else if (period === '30d') deltaDays = -30;
+    else if (period === '90d') deltaDays = -90;
+
+    const fromDate = new Date(Date.UTC(y, m - 1, d + deltaDays, 12, 0, 0));
+    const fromDateStr = businessDateInTimeZone(fromDate);
+    return {
+        fromDate,
+        fromDateStr,
+        toDateStr: todayStr,
+        fromIso: `${fromDateStr}T00:00:00.000-03:00`,
+        toIso: `${todayStr}T23:59:59.999-03:00`,
+    };
 };
 
 type ActiveBiTab = 'cockpit' | 'forecast' | 'executive' | 'staff' | 'heatmap' | 'legacy_charts';
@@ -130,19 +150,9 @@ const BusinessIntelligence: React.FC = () => {
 
         const fetchAdvancedBI = async () => {
             try {
-                // Determinar filtro de datas com base no período
+                // Determinar filtro de datas com base no período em America/Sao_Paulo (-03:00)
                 const now = new Date();
-                let fromDate = new Date();
-                if (period === 'today') {
-                    fromDate = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-                } else if (period === '7d') {
-                    fromDate = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-                } else if (period === '30d') {
-                    fromDate = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
-                } else if (period === '90d') {
-                    fromDate = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000);
-                }
-                const fromIso = fromDate.toISOString();
+                const { fromDate, fromIso, toIso } = getBiPeriodBounds(period, now);
 
                 // 1. Heatmap e Produtividade via Appointments
                 const futureHorizonIso = new Date(now.getTime() + 45 * 24 * 60 * 60 * 1000).toISOString();
@@ -223,56 +233,34 @@ const BusinessIntelligence: React.FC = () => {
                 });
                 setHeatmapCells(cells);
 
-                // 2. Produtividade real por profissional (somente período realizado, sem agendamentos futuros)
-                const staffMap: Record<
-                    string,
-                    { name: string; appointments: number; revenue: number }
-                > = {};
-
+                // 2. Produtividade e comissões canônicas por profissional (commission_records + comandas pagas)
+                const historicalStaffNames = new Map<string, string>();
                 periodAppointments.forEach((apt: any) => {
-                    const sId = apt.staff_id || 'unknown';
-                    const sName = apt.staff_name || 'Profissional';
-                    if (!staffMap[sId]) {
-                        staffMap[sId] = { name: sName, appointments: 0, revenue: 0 };
-                    }
-                    if (apt.status !== 'cancelled' && apt.status !== 'canceled') {
-                        staffMap[sId].appointments++;
-                        staffMap[sId].revenue += Number(apt.price) || 0;
+                    if (apt.staff_id && apt.staff_name && !historicalStaffNames.has(apt.staff_id)) {
+                        historicalStaffNames.set(apt.staff_id, apt.staff_name);
                     }
                 });
 
-                const staffRows = await staffRepository.list(tenantId).catch(() => []);
-                const commissionRateByStaff = new Map<string, number>();
-                staffRows.forEach((st: any) => {
-                    commissionRateByStaff.set(st.id, Number(st.commission_rate) || 0);
+                const [staffRows, commissionRecords, paidComandas, txData, stmtTxs] = await Promise.all([
+                    staffRepository.list(tenantId).catch(() => []),
+                    biService.fetchBiCommissionRecords(tenantId, fromIso, toIso),
+                    biService.fetchBiPaidComandas(tenantId, fromIso, toIso),
+                    biService.fetchBiTransactions(tenantId, fromIso, toIso),
+                    biService.fetchBankStatementStatuses(tenantId),
+                ]);
+
+                (staffRows || []).forEach((st: any) => {
+                    if (st.id && st.name) historicalStaffNames.set(st.id, st.name);
                 });
 
-                const staffProductivityList: StaffProductivityDetail[] = Object.entries(staffMap).map(
-                    ([staffId, info]) => {
-                        const totalGrossRevenue = info.revenue;
-                        const avgTicket = info.appointments > 0 ? totalGrossRevenue / info.appointments : 0;
-                        const rate = (commissionRateByStaff.get(staffId) ?? 0) / 100;
-                        const totalCommission = totalGrossRevenue * rate;
-                        const netShopMargin = totalGrossRevenue - totalCommission;
-                        const netMarginPercent = totalGrossRevenue > 0 ? (netShopMargin / totalGrossRevenue) * 100 : 0;
-
-                        return {
-                            staffId,
-                            name: info.name,
-                            appointmentsCount: info.appointments,
-                            totalGrossRevenue,
-                            avgTicket,
-                            totalCommission,
-                            netShopMargin,
-                            netMarginPercent,
-                        };
-                    }
-                );
+                const { staffDetails: staffProductivityList, totalCommissions } = computeCanonicalStaffProductivity({
+                    staffList: Array.from(historicalStaffNames.entries()).map(([id, name]) => ({ id, name })),
+                    commissionRecords,
+                    paidComandas,
+                });
                 setStaffDetails(staffProductivityList);
 
                 // 3. Liquidez Real e Conciliação Bancária
-                const txData = await biService.fetchBiTransactions(tenantId, businessDateInTimeZone(fromDate));
-
                 let totalGross = 0;
                 let bankingFees = 0;
                 let otherExpenses = 0;
@@ -294,10 +282,6 @@ const BusinessIntelligence: React.FC = () => {
                 });
 
                 const effectiveGross = totalGross;
-                const totalCommissions = staffProductivityList.reduce((acc, s) => acc + s.totalCommission, 0);
-
-                // Buscar contagem de transações conciliadas
-                const stmtTxs = await biService.fetchBankStatementStatuses(tenantId);
 
                 const reconciledCount = stmtTxs.filter((s) => s.status === 'reconciled').length;
                 const unreconciledCount = stmtTxs.filter((s) => s.status === 'pending').length;
@@ -331,23 +315,22 @@ const BusinessIntelligence: React.FC = () => {
         const fetchAll = async () => {
             try {
                 try {
-                    const expenses = await biService.fetchBiExpenses(tenantId);
+                    const { fromIso, toIso } = getBiPeriodBounds(period);
+                    const expenses = await biService.fetchBiExpenses(tenantId, fromIso, toIso);
 
-                    if (expenses && expenses.length > 0) {
-                        const categoryTotals: Record<string, number> = {};
-                        expenses.forEach((e: any) => {
-                            if (!isPaidCashTransaction(e) || isPersonalCategory(e.category)) return;
-                            const cat = e.category || 'Outros';
-                            categoryTotals[cat] = (categoryTotals[cat] || 0) + Math.abs(e.amount || 0);
-                        });
-                        setExpenseData(
-                            Object.entries(categoryTotals).map(([category, amount]) => ({
-                                category,
-                                amount,
-                                color: '#B88A44',
-                            }))
-                        );
-                    }
+                    const categoryTotals: Record<string, number> = {};
+                    (expenses || []).forEach((e: any) => {
+                        if (!isPaidCashTransaction(e) || isPersonalCategory(e.category)) return;
+                        const cat = e.category || 'Outros';
+                        categoryTotals[cat] = (categoryTotals[cat] || 0) + Math.abs(e.amount || 0);
+                    });
+                    setExpenseData(
+                        Object.entries(categoryTotals).map(([category, amount]) => ({
+                            category,
+                            amount,
+                            color: '#B88A44',
+                        }))
+                    );
                 } catch (err) {
                     console.warn('Erro ao carregar despesas:', err);
                 }

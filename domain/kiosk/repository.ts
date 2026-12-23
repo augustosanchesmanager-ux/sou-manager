@@ -129,12 +129,13 @@ class KioskRepositoryImpl {
   async getTenantBySlug(slug: string): Promise<KioskTenantRecord | null> {
     const normalized = slug.trim();
     if (!normalized) return null;
-    const { data, error } = await this.table('tenants')
-      .select('id, name, slug')
-      .eq('slug', normalized)
-      .maybeSingle();
+    const { data, error } = await createSupabaseClient('tenants', this.appSlug).rpc(
+      'resolve_public_tenant',
+      { p_identifier: normalized }
+    );
     if (error) throw error;
-    return data ?? null;
+    const row = Array.isArray(data) ? (data[0] ?? null) : (data ?? null);
+    return (row as KioskTenantRecord | null) ?? null;
   }
 
   async getTenantBySlugOrId(identifier: string): Promise<KioskTenantRecord | null> {

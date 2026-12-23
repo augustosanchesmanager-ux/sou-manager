@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { biService } from '../services/biService';
 import { useAuth } from '../context/AuthContext';
+import { businessDateInTimeZone } from '../shared/dates/timezone';
 import { getTodayDateKey, toLocalDateKey } from '../src/utils/dateTimezone';
 
 export interface StrategicDashboardData {
@@ -41,38 +42,47 @@ export interface StrategicDashboardData {
 
 type Period = 'today' | 'week' | 'month';
 
+const shiftDateKey = (dateKey: string, deltaDays: number): string => {
+  const [y, m, d] = dateKey.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + deltaDays, 12, 0, 0));
+  return businessDateInTimeZone(dt);
+};
+
 const getPeriodDates = (period: Period) => {
   const now = new Date();
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  
+  const todayStr = businessDateInTimeZone(now);
+
   switch (period) {
-    case 'today':
+    case 'today': {
+      const prevStr = shiftDateKey(todayStr, -1);
       return {
-        start: today.toISOString(),
-        end: now.toISOString(),
-        previousStart: new Date(today.getTime() - 24 * 60 * 60 * 1000).toISOString(),
-        previousEnd: today.toISOString(),
+        start: `${todayStr}T00:00:00.000-03:00`,
+        end: `${todayStr}T23:59:59.999-03:00`,
+        previousStart: `${prevStr}T00:00:00.000-03:00`,
+        previousEnd: `${todayStr}T00:00:00.000-03:00`,
       };
+    }
     case 'week': {
-      const monday = new Date(now);
-      monday.setDate(now.getDate() - ((now.getDay() + 6) % 7));
-      monday.setHours(0, 0, 0, 0);
-      const weekDuration = 7 * 24 * 60 * 60 * 1000;
+      const [y, m, d] = todayStr.split('-').map(Number);
+      const dayOfWeek = new Date(Date.UTC(y, m - 1, d, 12, 0, 0)).getUTCDay();
+      const daysSinceMonday = (dayOfWeek + 6) % 7;
+      const mondayStr = shiftDateKey(todayStr, -daysSinceMonday);
+      const prevMondayStr = shiftDateKey(mondayStr, -7);
       return {
-        start: monday.toISOString(),
-        end: now.toISOString(),
-        previousStart: new Date(monday.getTime() - weekDuration).toISOString(),
-        previousEnd: monday.toISOString(),
+        start: `${mondayStr}T00:00:00.000-03:00`,
+        end: `${todayStr}T23:59:59.999-03:00`,
+        previousStart: `${prevMondayStr}T00:00:00.000-03:00`,
+        previousEnd: `${mondayStr}T00:00:00.000-03:00`,
       };
     }
     case 'month': {
-      const firstDay = new Date(now.getFullYear(), now.getMonth(), 1);
-      const monthDuration = 30 * 24 * 60 * 60 * 1000;
+      const firstDayStr = `${todayStr.slice(0, 7)}-01`;
+      const prevStartStr = shiftDateKey(firstDayStr, -30);
       return {
-        start: firstDay.toISOString(),
-        end: now.toISOString(),
-        previousStart: new Date(firstDay.getTime() - monthDuration).toISOString(),
-        previousEnd: firstDay.toISOString(),
+        start: `${firstDayStr}T00:00:00.000-03:00`,
+        end: `${todayStr}T23:59:59.999-03:00`,
+        previousStart: `${prevStartStr}T00:00:00.000-03:00`,
+        previousEnd: `${firstDayStr}T00:00:00.000-03:00`,
       };
     }
   }
@@ -166,7 +176,8 @@ export const useStrategicDashboard = (period: Period = 'month') => {
       // Revenue evolution chart
       const revenueByDayMap: Record<string, number> = {};
       currentTxList.forEach(t => {
-        const date = t.date.split('T')[0];
+        const raw = String(t.date || '').trim();
+        const date = /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : businessDateInTimeZone(new Date(raw));
         revenueByDayMap[date] = (revenueByDayMap[date] || 0) + Number(t.amount || 0);
       });
       const revenueEvolution = Object.entries(revenueByDayMap)

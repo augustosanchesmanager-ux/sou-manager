@@ -2,9 +2,15 @@ import React, { Suspense } from 'react';
 import { HashRouter, Navigate, Outlet, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { lazyWithRetry as lazy } from './src/lib/routing/lazyWithRetry';
 import { saveLastVisitedRoute } from './src/lib/routing/lastVisitedRoute';
-import { AuthProvider, isManagerAccessRole, useAuth } from './context/AuthContext';
+import {
+  clearPendingPasswordSetup,
+  hasAuthCallbackTokensInHash,
+  hasPendingPasswordSetup,
+} from './src/lib/routing/authRedirect';
+import { AuthProvider, isManagerAccessRole, isWhatsAppInboxAccessRole, useAuth } from './context/AuthContext';
 import { LoadingProvider } from './context/LoadingContext';
 import { ThemeProvider } from './context/ThemeContext';
+import HolidayOverlay from './components/seasonal/HolidayOverlay';
 import { isAppModuleEnabled } from './src/lib/apps/modules';
 import { buildAppUrl, isInstitutionalHostname, resolveBookingRedirectPath } from './src/lib/apps/publicUrl';
 import { AppProvider } from './src/context/AppContext';
@@ -67,11 +73,16 @@ const Reports = lazy(() => import('./pages/Reports'));
 const ResetPassword = lazy(() => import('./pages/ResetPassword'));
 const Observability = lazy(() => import('./pages/Observability'));
 const Schedule = lazy(() => import('./pages/Schedule'));
+const TimeOffHub = lazy(() => import('./pages/TimeOffHub'));
 const Services = lazy(() => import('./pages/Services'));
 const Settings = lazy(() => import('./pages/Settings'));
 const ShopSetup = lazy(() => import('./pages/onboarding/ShopSetup'));
 const Welcome = lazy(() => import('./pages/onboarding/Welcome'));
 const SmartReturn = lazy(() => import('./pages/SmartReturn'));
+const WhatsAppInbox = lazy(() => import('./pages/WhatsAppInbox'));
+const WhatsAppAgentConfig = lazy(() => import('./pages/WhatsAppAgentConfig'));
+const WhatsAppCopilotConfig = lazy(() => import('./pages/WhatsAppCopilotConfig'));
+const WhatsAppDispatchHistory = lazy(() => import('./pages/WhatsAppDispatchHistory'));
 // GTM-009 (#401): monitoramento real reativado exclusivamente sob <SuperAdminRoute> (sem fallback mock).
 const SupabaseMonitoring = lazy(() => import('./pages/SupabaseMonitoring'));
 const SuperAdmin = lazy(() => import('./pages/SuperAdmin'));
@@ -197,6 +208,14 @@ const ManagerRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => 
   return <>{children}</>;
 };
 
+const WhatsAppInboxRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { accessRole } = useAuth();
+  if (!isWhatsAppInboxAccessRole(accessRole)) {
+    return <Navigate to="/dashboard" replace />;
+  }
+  return <>{children}</>;
+};
+
 const SuperAdminRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { canAccessSuperAdmin } = useAuth();
   if (!canAccessSuperAdmin) {
@@ -250,9 +269,20 @@ const AppDocumentTitle: React.FC = () => {
   return null;
 };
 
-const BookingSlugRedirect: React.FC = () => {
+const BookingSlugRedirect: React.FC<{ subPath?: string }> = ({ subPath }) => {
   const { tenantSlug } = useParams<{ tenantSlug: string }>();
-  return <Navigate to={resolveBookingRedirectPath(tenantSlug)} replace />;
+  const location = useLocation();
+  const basePath = resolveBookingRedirectPath(tenantSlug);
+  const inferredSubPath =
+    subPath !== undefined
+      ? subPath
+      : location.pathname.endsWith('/app/schedule') || location.pathname.startsWith('/booking/')
+      ? ''
+      : location.pathname.startsWith('/c/')
+      ? '/minha-conta'
+      : '';
+  const target = inferredSubPath && basePath !== '/' ? `${basePath}${inferredSubPath}` : basePath;
+  return <Navigate to={target} replace />;
 };
 
 const PasswordRecoveryRedirect: React.FC = () => {
@@ -260,24 +290,69 @@ const PasswordRecoveryRedirect: React.FC = () => {
   const location = useLocation();
 
   React.useEffect(() => {
-    if (
-      (window.location.hash.includes('type=recovery') || window.location.pathname === '/reset-password') &&
-      location.pathname !== '/reset-password'
-    ) {
-      navigate('/reset-password', { replace: true });
+    let cancelled = false;
+    const client = getSharedClient();
+
+    if (location.pathname === '/reset-password') {
+      clearPendingPasswordSetup();
+    } else if (hasPendingPasswordSetup()) {
+      // Wait for Supabase client initialization to extract #access_token before HashRouter rewrites the hash.
+      client.auth
+        .getSession()
+        .catch(() => undefined)
+        .finally(() => {
+          if (cancelled) return;
+          clearPendingPasswordSetup();
+          navigate('/reset-password', { replace: true });
+        });
     }
 
-    const client = getSharedClient();
     const { data: { subscription } } = client.auth.onAuthStateChange((event) => {
       if (event === 'PASSWORD_RECOVERY') {
+        clearPendingPasswordSetup();
         navigate('/reset-password', { replace: true });
       }
     });
 
-    return () => subscription.unsubscribe();
+    return () => {
+      cancelled = true;
+      subscription.unsubscribe();
+    };
   }, [navigate, location.pathname]);
 
   return null;
+};
+
+const FallbackRouteRedirect: React.FC = () => {
+  const navigate = useNavigate();
+  const awaitingAuthTokens =
+    hasPendingPasswordSetup() || hasAuthCallbackTokensInHash(window.location.hash);
+
+  React.useEffect(() => {
+    if (!awaitingAuthTokens) return;
+    let cancelled = false;
+    getSharedClient()
+      .auth.getSession()
+      .catch(() => undefined)
+      .finally(() => {
+        if (cancelled) return;
+        if (hasPendingPasswordSetup()) {
+          clearPendingPasswordSetup();
+          navigate('/reset-password', { replace: true });
+        } else {
+          navigate('/', { replace: true });
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [awaitingAuthTokens, navigate]);
+
+  if (awaitingAuthTokens) {
+    return <RouteFallback />;
+  }
+
+  return <Navigate to="/" replace />;
 };
 
 const AppRoutes: React.FC = () => {
@@ -297,12 +372,14 @@ const AppRoutes: React.FC = () => {
         <Route path="/kiosk/:tenantSlug/client" element={<ModuleRoute moduleName="kiosk"><KioskClientPage /></ModuleRoute>} />
 
         <Route path="/c/:tenantSlug" element={<BookingSlugRedirect />} />
-        <Route path="/c/:tenantSlug/login" element={<BookingSlugRedirect />} />
-        <Route path="/c/:tenantSlug/app" element={<BookingSlugRedirect />} />
-        <Route path="/c/:tenantSlug/app/schedule" element={<BookingSlugRedirect />} />
+        <Route path="/c/:tenantSlug/login" element={<BookingSlugRedirect subPath="/minha-conta" />} />
+        <Route path="/c/:tenantSlug/app" element={<BookingSlugRedirect subPath="/minha-conta" />} />
+        <Route path="/c/:tenantSlug/app/schedule" element={<BookingSlugRedirect subPath="" />} />
 
-        {/* Public Booking & Feedback Routes (no auth required) */}
+        {/* Public Booking & Client Area Routes (no auth required; Client Area protected by OTP/JWT) */}
         <Route path="/agendar/:tenantSlug" element={<PublicBookingPage />} />
+        <Route path="/agendar/:tenantSlug/cortes" element={<PublicBookingPage initialTab="portfolio" />} />
+        <Route path="/agendar/:tenantSlug/minha-conta" element={<PublicBookingPage initialTab="minha_conta" />} />
         <Route path="/booking/:tenantSlug" element={<BookingSlugRedirect />} />
         <Route path="/feedback/:tenantSlug" element={<PublicFeedbackPage />} />
         <Route path="/feedback/:tenantSlug/:token" element={<PublicFeedbackPage />} />
@@ -321,6 +398,7 @@ const AppRoutes: React.FC = () => {
             <Route path="/checkout/:id?" element={<Checkout />} />
             <Route path="/comandas" element={<Comandas />} />
             <Route path="/schedule" element={<Schedule />} />
+            <Route path="/time-off" element={<TimeOffHub />} />
             <Route path="/operation-success" element={<OperationSuccess />} />
             <Route path="/offline-sync" element={<OfflineSync />} />
             <Route path="/support" element={<Support />} />
@@ -338,6 +416,10 @@ const AppRoutes: React.FC = () => {
             <Route path="/clients" element={<ManagerRoute><Clients /></ManagerRoute>} />
             <Route path="/bi" element={<ManagerRoute><FeatureRoute feature="bi"><BusinessIntelligence /></FeatureRoute></ManagerRoute>} />
             <Route path="/smart-return" element={<ManagerRoute><SmartReturn /></ManagerRoute>} />
+            <Route path="/whatsapp-inbox" element={<WhatsAppInboxRoute><FeatureRoute feature="whatsapp"><WhatsAppInbox /></FeatureRoute></WhatsAppInboxRoute>} />
+            <Route path="/whatsapp-inbox/config" element={<ManagerRoute><FeatureRoute feature="whatsapp"><WhatsAppAgentConfig /></FeatureRoute></ManagerRoute>} />
+            <Route path="/whatsapp-inbox/copilot" element={<ManagerRoute><WhatsAppCopilotConfig /></ManagerRoute>} />
+            <Route path="/whatsapp-inbox/history" element={<ManagerRoute><WhatsAppDispatchHistory /></ManagerRoute>} />
             <Route path="/chef-club-plans" element={<ModuleRoute moduleName="chef_club"><ManagerRoute><FeatureRoute feature="chef_club"><ChefClubPlans /></FeatureRoute></ManagerRoute></ModuleRoute>} />
             <Route path="/chef-club-receivables" element={<ModuleRoute moduleName="chef_club"><ManagerRoute><FeatureRoute feature="chef_club"><ChefClubReceivables /></FeatureRoute></ManagerRoute></ModuleRoute>} />
             <Route path="/chef-club-subscriptions" element={<ModuleRoute moduleName="chef_club"><ManagerRoute><FeatureRoute feature="chef_club"><ChefClubSubscriptions /></FeatureRoute></ManagerRoute></ModuleRoute>} />
@@ -376,7 +458,7 @@ const AppRoutes: React.FC = () => {
           </Route>
         </Route>
 
-        <Route path="*" element={<Navigate to="/" replace />} />
+        <Route path="*" element={<FallbackRouteRedirect />} />
       </Routes>
     </Suspense>
   );
@@ -406,6 +488,7 @@ const App: React.FC = () => {
           <AuthProvider>
             <AppDocumentTitle />
             <TenantProvider>
+              <HolidayOverlay />
               {isLocalDemoEnabled() && (
                 <div
                   role="status"

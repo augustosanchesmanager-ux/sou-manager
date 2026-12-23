@@ -91,6 +91,14 @@ const toTenantSettings = (row: Record<string, unknown>): TenantSettings => ({
     typeof row.booking_buffer_minutes === 'number' ? row.booking_buffer_minutes : 0,
   min_booking_notice_minutes:
     typeof row.min_booking_notice_minutes === 'number' ? row.min_booking_notice_minutes : 30,
+  public_cancel_window_minutes:
+    typeof row.public_cancel_window_minutes === 'number' ? row.public_cancel_window_minutes : 120,
+  public_reschedule_window_minutes:
+    typeof row.public_reschedule_window_minutes === 'number'
+      ? row.public_reschedule_window_minutes
+      : typeof row.public_cancel_window_minutes === 'number'
+      ? row.public_cancel_window_minutes
+      : 120,
   default_appointment_duration_minutes: (row.default_appointment_duration_minutes as number) ?? 60,
   booking_horizon_days: (row.booking_horizon_days as number) ?? 30,
   staff_owned_schedule: (row.staff_owned_schedule as boolean) ?? true,
@@ -274,6 +282,8 @@ class TenantSettingsRepositoryImpl extends SupabaseRepository {
       appointment_interval_minutes?: number | null;
       booking_buffer_minutes?: number | null;
       min_booking_notice_minutes?: number | null;
+      public_cancel_window_minutes?: number | null;
+      public_reschedule_window_minutes?: number | null;
       booking_horizon_days?: number | null;
     }
   ): Promise<TenantSettings> {
@@ -321,6 +331,20 @@ class TenantSettingsRepositoryImpl extends SupabaseRepository {
         hours.min_booking_notice_minutes >= 0
       ) {
         payload.min_booking_notice_minutes = hours.min_booking_notice_minutes;
+      }
+      if (
+        hours.public_cancel_window_minutes !== undefined &&
+        hours.public_cancel_window_minutes !== null &&
+        hours.public_cancel_window_minutes >= 0
+      ) {
+        payload.public_cancel_window_minutes = hours.public_cancel_window_minutes;
+      }
+      if (
+        hours.public_reschedule_window_minutes !== undefined &&
+        hours.public_reschedule_window_minutes !== null &&
+        hours.public_reschedule_window_minutes >= 0
+      ) {
+        payload.public_reschedule_window_minutes = hours.public_reschedule_window_minutes;
       }
       if (
         hours.booking_horizon_days !== undefined &&
@@ -449,6 +473,8 @@ class TenantSettingsRepositoryImpl extends SupabaseRepository {
       appointment_interval_minutes: input.appointment_interval_minutes,
       booking_buffer_minutes: input.booking_buffer_minutes,
       min_booking_notice_minutes: input.min_booking_notice_minutes,
+      public_cancel_window_minutes: input.public_cancel_window_minutes,
+      public_reschedule_window_minutes: input.public_reschedule_window_minutes,
       booking_horizon_days: input.booking_horizon_days,
     });
 
