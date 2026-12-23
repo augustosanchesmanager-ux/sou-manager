@@ -19,6 +19,7 @@ import { authorizationService } from './application/authorization';
 import { useObservability } from './src/lib/observability/useObservability';
 import { useEventInfrastructure } from './src/hooks/useEventInfrastructure';
 import FeatureGuard from './components/billing/FeatureGuard';
+import { isWhatsAppB2BCopilotEnabled } from './src/lib/whatsapp/b2bCopilotFlag';
 import { getSharedClient } from './src/lib/supabase/client';
 import type { AppModuleSlug } from './src/lib/supabase/schemas';
 import {
@@ -212,6 +213,13 @@ const WhatsAppInboxRoute: React.FC<{ children: React.ReactNode }> = ({ children 
   const { accessRole } = useAuth();
   if (!isWhatsAppInboxAccessRole(accessRole)) {
     return <Navigate to="/dashboard" replace />;
+  }
+  return <>{children}</>;
+};
+
+const WhatsAppB2BCopilotRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  if (!isWhatsAppB2BCopilotEnabled()) {
+    return <Navigate to="/whatsapp-inbox" replace />;
   }
   return <>{children}</>;
 };
@@ -418,8 +426,8 @@ const AppRoutes: React.FC = () => {
             <Route path="/smart-return" element={<ManagerRoute><SmartReturn /></ManagerRoute>} />
             <Route path="/whatsapp-inbox" element={<WhatsAppInboxRoute><FeatureRoute feature="whatsapp"><WhatsAppInbox /></FeatureRoute></WhatsAppInboxRoute>} />
             <Route path="/whatsapp-inbox/config" element={<ManagerRoute><FeatureRoute feature="whatsapp"><WhatsAppAgentConfig /></FeatureRoute></ManagerRoute>} />
-            <Route path="/whatsapp-inbox/copilot" element={<ManagerRoute><WhatsAppCopilotConfig /></ManagerRoute>} />
-            <Route path="/whatsapp-inbox/history" element={<ManagerRoute><WhatsAppDispatchHistory /></ManagerRoute>} />
+            <Route path="/whatsapp-inbox/copilot" element={<ManagerRoute><WhatsAppB2BCopilotRoute><WhatsAppCopilotConfig /></WhatsAppB2BCopilotRoute></ManagerRoute>} />
+            <Route path="/whatsapp-inbox/history" element={<ManagerRoute><WhatsAppB2BCopilotRoute><WhatsAppDispatchHistory /></WhatsAppB2BCopilotRoute></ManagerRoute>} />
             <Route path="/chef-club-plans" element={<ModuleRoute moduleName="chef_club"><ManagerRoute><FeatureRoute feature="chef_club"><ChefClubPlans /></FeatureRoute></ManagerRoute></ModuleRoute>} />
             <Route path="/chef-club-receivables" element={<ModuleRoute moduleName="chef_club"><ManagerRoute><FeatureRoute feature="chef_club"><ChefClubReceivables /></FeatureRoute></ManagerRoute></ModuleRoute>} />
             <Route path="/chef-club-subscriptions" element={<ModuleRoute moduleName="chef_club"><ManagerRoute><FeatureRoute feature="chef_club"><ChefClubSubscriptions /></FeatureRoute></ManagerRoute></ModuleRoute>} />

@@ -1,6 +1,7 @@
 import { supabase } from './supabaseClient';
 import { shouldAppearOnSchedule } from '../src/lib/staff/roles';
 import { businessDateInTimeZone } from '../shared/dates/timezone';
+import { isWhatsAppB2BCopilotEnabled } from '../src/lib/whatsapp/b2bCopilotFlag';
 import type {
   DailySummaryPayload,
   AutomationSettings,
@@ -483,11 +484,13 @@ export const dailySummaryService = {
    * G2: nunca falha em silêncio quando o banco retorna erro.
    */
   async getAutomationSettings(tenantId: string): Promise<AutomationSettings> {
+    const selectColumns = isWhatsAppB2BCopilotEnabled()
+      ? 'morning_enabled, morning_time, evening_enabled, evening_time, send_individual_barber, b2b_whatsapp_enabled, manager_whatsapp_phone, realtime_alerts_enabled, realtime_alert_events, high_discount_threshold_pct, high_discount_threshold_amount, skip_empty_evening_summary'
+      : 'morning_enabled, morning_time, evening_enabled, evening_time, send_individual_barber';
+
     const { data, error } = await supabase
       .from('daily_summary_settings')
-      .select(
-        'morning_enabled, morning_time, evening_enabled, evening_time, send_individual_barber, b2b_whatsapp_enabled, manager_whatsapp_phone, realtime_alerts_enabled, realtime_alert_events, high_discount_threshold_pct, high_discount_threshold_amount, skip_empty_evening_summary'
-      )
+      .select(selectColumns)
       .eq('tenant_id', tenantId)
       .maybeSingle();
 
@@ -501,7 +504,7 @@ export const dailySummaryService = {
       return { ...DEFAULT_AUTOMATION_SETTINGS, realtimeAlertEvents: [...ALL_B2B_ALERT_EVENTS] };
     }
 
-    const row = data as Record<string, unknown>;
+    const row = data as unknown as Record<string, unknown>;
     return {
       morningEnabled: typeof row.morning_enabled === 'boolean' ? row.morning_enabled : true,
       morningTime: row.morning_time ? String(row.morning_time).slice(0, 5) : '07:30',
