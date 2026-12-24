@@ -8,7 +8,7 @@
  * - Resolução de cliente e próximo agendamento para ações rápidas da conversa
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isWhatsAppInboxAccessRole, useAuth } from '../../context/AuthContext';
 import { useFeatureFlags } from './useFeatureFlags';
 import {
@@ -125,18 +125,24 @@ export function useScheduleWhatsAppCockpit(
     setIsCollapsed(!isCollapsed);
   }, [isCollapsed, setIsCollapsed]);
 
+  const clientsHintRef = useRef(clientsHint);
+  clientsHintRef.current = clientsHint;
+
   const resolveAppointmentsForList = useCallback(
     async (list: WhatsAppConversation[]) => {
       const cleanTenantId = tenantId?.trim();
       if (!cleanTenantId || list.length === 0) {
-        setAppointmentContextByConversationId({});
+        setAppointmentContextByConversationId((prev) =>
+          Object.keys(prev).length === 0 ? prev : {},
+        );
         return;
       }
 
       try {
+        const hint = clientsHintRef.current;
         const tenantClients =
-          clientsHint && clientsHint.length > 0
-            ? [...clientsHint]
+          hint && hint.length > 0
+            ? [...hint]
             : (await getCockpitClientsForTenant(cleanTenantId)).clients;
 
         const resolved = await resolveConversationsAppointments(
@@ -149,7 +155,7 @@ export function useScheduleWhatsAppCockpit(
         // Falha não-bloqueante: ações rápidas ainda permitem Agendar / Encaixe / Pausar IA
       }
     },
-    [tenantId, clientsHint],
+    [tenantId],
   );
 
   const refreshConversations = useCallback(async () => {

@@ -51,6 +51,18 @@ function formatDateTimePtBr(iso: string): { dayLabel: string; timeLabel: string 
   return { dayLabel, timeLabel };
 }
 
+function formatVisitDate(raw: string): string {
+  const date = new Date(raw);
+  if (Number.isNaN(date.getTime())) {
+    return raw;
+  }
+  return new Intl.DateTimeFormat('pt-BR', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  }).format(date);
+}
+
 export const ScheduleClientSearchModal: React.FC<ScheduleClientSearchModalProps> = ({
   isOpen,
   onClose,
@@ -305,7 +317,7 @@ export const ScheduleClientSearchModal: React.FC<ScheduleClientSearchModalProps>
                   key={client.id}
                   type="button"
                   onClick={() => setSelectedResultClient(client)}
-                  className="w-full rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/70 p-3 text-left transition hover:border-[#B88A44] focus:outline-none"
+                  className="w-full rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-3 text-left transition hover:border-[#B88A44] focus:outline-none"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
@@ -363,8 +375,8 @@ export const ScheduleClientSearchModal: React.FC<ScheduleClientSearchModalProps>
                     </p>
                   ) : client.last_visit ? (
                     <p className="mt-2 text-xs text-stone-400">
-                      Último atendimento: {client.last_visit}
-                      {client.last_service ? ` — ${client.last_service}` : ''}
+                      Último atendimento: {formatVisitDate(client.last_visit)}
+                      {client.last_service && client.last_service !== '-' ? ` — ${client.last_service}` : ''}
                     </p>
                   ) : null}
                 </button>

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Bot,
   CalendarPlus,
@@ -235,6 +236,56 @@ export const ScheduleWhatsAppPanel: React.FC<ScheduleWhatsAppPanelProps> = ({
     );
   };
 
+  const mobileContent = (
+    <div className="lg:hidden">
+      <button
+        type="button"
+        onClick={() => setIsMobileDrawerOpen(true)}
+        aria-label="Abrir conversas do WhatsApp"
+        className="fixed bottom-36 right-4 z-40 inline-flex items-center gap-2 rounded-full border border-emerald-500/40 bg-zinc-900/95 px-3.5 py-2.5 text-xs font-bold text-stone-100 shadow-lg backdrop-blur"
+      >
+        <MessageSquare className="h-4 w-4 text-emerald-400" />
+        <span>WhatsApp</span>
+        {totalUnreadCount > 0 && (
+          <span className="inline-flex min-w-[20px] items-center justify-center rounded-full bg-emerald-500 px-1.5 py-0.5 text-[10px] font-black text-zinc-950">
+            {totalUnreadCount}
+          </span>
+        )}
+      </button>
+
+      {isMobileDrawerOpen && (
+        <div
+          className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Conversas do WhatsApp"
+        >
+          <div className="flex h-full w-full max-w-sm flex-col bg-zinc-950 border-l border-zinc-800 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-zinc-800 px-4 py-3">
+              <div className="flex items-center gap-2">
+                <MessageSquare className="h-4 w-4 text-emerald-400" />
+                <span className="text-sm font-bold text-stone-100">
+                  WhatsApp ({totalUnreadCount} não lidas)
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsMobileDrawerOpen(false)}
+                aria-label="Fechar gaveta WhatsApp"
+                className="rounded-lg p-1.5 text-stone-400 hover:bg-zinc-900 hover:text-stone-100"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto">
+              {renderConversationList(true)}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+
   return (
     <>
       {/* Desktop: painel fixo recolhível à direita */}
@@ -293,54 +344,8 @@ export const ScheduleWhatsAppPanel: React.FC<ScheduleWhatsAppPanelProps> = ({
         )}
       </aside>
 
-      {/* Mobile: botão com contador de não lidas + gaveta */}
-      <div className="lg:hidden">
-        <button
-          type="button"
-          onClick={() => setIsMobileDrawerOpen(true)}
-          aria-label="Abrir conversas do WhatsApp"
-          className="fixed bottom-20 right-4 z-40 inline-flex items-center gap-2 rounded-full border border-emerald-500/40 bg-zinc-900/95 px-3.5 py-2.5 text-xs font-bold text-stone-100 shadow-lg backdrop-blur"
-        >
-          <MessageSquare className="h-4 w-4 text-emerald-400" />
-          <span>WhatsApp</span>
-          {totalUnreadCount > 0 && (
-            <span className="inline-flex min-w-[20px] items-center justify-center rounded-full bg-emerald-500 px-1.5 py-0.5 text-[10px] font-black text-zinc-950">
-              {totalUnreadCount}
-            </span>
-          )}
-        </button>
-
-        {isMobileDrawerOpen && (
-          <div
-            className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-xs"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Conversas do WhatsApp"
-          >
-            <div className="flex h-full w-full max-w-sm flex-col bg-zinc-950 border-l border-zinc-800 shadow-2xl">
-              <div className="flex items-center justify-between border-b border-zinc-800 px-4 py-3">
-                <div className="flex items-center gap-2">
-                  <MessageSquare className="h-4 w-4 text-emerald-400" />
-                  <span className="text-sm font-bold text-stone-100">
-                    WhatsApp ({totalUnreadCount} não lidas)
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setIsMobileDrawerOpen(false)}
-                  aria-label="Fechar gaveta WhatsApp"
-                  className="rounded-lg p-1.5 text-stone-400 hover:bg-zinc-900 hover:text-stone-100"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-              <div className="flex-1 overflow-y-auto">
-                {renderConversationList(true)}
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
+      {/* Mobile: botão com contador de não lidas + gaveta via portal no body */}
+      {typeof document !== 'undefined' ? createPortal(mobileContent, document.body) : mobileContent}
     </>
   );
 };

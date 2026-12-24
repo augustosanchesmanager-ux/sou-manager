@@ -5839,42 +5839,44 @@ Podemos confirmar? 😄`;
         onNavigateFullClient={(client) => navigate('/clients', { state: { openClientId: client.id } })}
       />
 
-      <ClientProfile360Drawer
-        isOpen={Boolean(cockpitProfileClient)}
-        onClose={() => setCockpitProfileClient(null)}
-        client={cockpitProfileClient}
-        onClientUpdated={(updated) => {
-          setCockpitProfileClient(updated);
-          setClientsList((prev) => prev.map((c) => (c.id === updated.id ? { ...c, name: updated.name, phone: updated.phone } : c)));
-        }}
-        chefClub={null}
-        openComandas={[]}
-        openComandasCount={0}
-        openComandasLoading={false}
-        upcomingAppointments={[]}
-        upcomingLoading={false}
-        preferredBarber={null}
-        visitsCount={0}
-        averageTicket={0}
-        staffOptions={staffList.map((s) => ({ id: s.id, name: s.name, avatar: s.avatar ?? null }))}
-        tenantId={tenantId ?? null}
-        currentUserId={user?.id ?? null}
-        orderLabel={orderLabel}
-        orderLabelLower={orderLabel.toLowerCase()}
-        orderPluralLower={`${orderLabel.toLowerCase()}s`}
-        serviceLabel={serviceLabel}
-        isEsteticaApp={isEsteticaApp}
-        onToast={(t) => setToast({ message: t.message, type: t.type === 'warning' ? 'info' : t.type })}
-        onOpenComanda={(comandaId) => navigate(`/checkout/${comandaId}`)}
-        onBookAppointment={(params) => {
-          setCockpitProfileClient(null);
-          handleScheduleNewFromCockpit({
-            client: cockpitProfileClient,
-            name: params?.clientName || cockpitProfileClient?.name || '',
-            phone: params?.clientPhone || cockpitProfileClient?.phone || '',
-          });
-        }}
-      />
+      {cockpitProfileClient && (
+        <ClientProfile360Drawer
+          isOpen={Boolean(cockpitProfileClient)}
+          onClose={() => setCockpitProfileClient(null)}
+          client={cockpitProfileClient}
+          onClientUpdated={(updated) => {
+            setCockpitProfileClient(updated);
+            setClientsList((prev) => prev.map((c) => (c.id === updated.id ? { ...c, name: updated.name, phone: updated.phone } : c)));
+          }}
+          chefClub={null}
+          openComandas={[]}
+          openComandasCount={0}
+          openComandasLoading={false}
+          upcomingAppointments={[]}
+          upcomingLoading={false}
+          preferredBarber={null}
+          visitsCount={0}
+          averageTicket={0}
+          staffOptions={staffList.map((s) => ({ id: s.id, name: s.name, avatar: s.avatar ?? null }))}
+          tenantId={tenantId ?? null}
+          currentUserId={user?.id ?? null}
+          orderLabel={orderLabel}
+          orderLabelLower={orderLabel.toLowerCase()}
+          orderPluralLower={`${orderLabel.toLowerCase()}s`}
+          serviceLabel={serviceLabel}
+          isEsteticaApp={isEsteticaApp}
+          onToast={(t) => setToast({ message: t.message, type: t.type === 'warning' ? 'info' : t.type })}
+          onOpenComanda={(comandaId) => navigate(`/checkout/${comandaId}`)}
+          onBookAppointment={(params) => {
+            setCockpitProfileClient(null);
+            handleScheduleNewFromCockpit({
+              client: cockpitProfileClient,
+              name: params?.clientName || cockpitProfileClient?.name || '',
+              phone: params?.clientPhone || cockpitProfileClient?.phone || '',
+            });
+          }}
+        />
+      )}
 
       {showOverbookModal && (
         <div className="fixed inset-0 z-[110] flex items-center justify-center p-4">
