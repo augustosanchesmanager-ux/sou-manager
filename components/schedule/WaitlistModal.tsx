@@ -260,10 +260,11 @@ export const WaitlistModal: React.FC<WaitlistModalProps> = ({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1 block">
+                <label htmlFor="waitlist-client-id" className="text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1 block">
                   Cliente *
                 </label>
                 <select
+                  id="waitlist-client-id"
                   required
                   value={newClientId}
                   onChange={(e) => setNewClientId(e.target.value)}
@@ -279,10 +280,11 @@ export const WaitlistModal: React.FC<WaitlistModalProps> = ({
               </div>
 
               <div>
-                <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1 block">
+                <label htmlFor="waitlist-desired-date" className="text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1 block">
                   Data desejada *
                 </label>
                 <input
+                  id="waitlist-desired-date"
                   type="date"
                   required
                   min={getTodayDateKey()}
@@ -293,10 +295,11 @@ export const WaitlistModal: React.FC<WaitlistModalProps> = ({
               </div>
 
               <div>
-                <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1 block">
+                <label htmlFor="waitlist-service-id" className="text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1 block">
                   Serviço de preferência
                 </label>
                 <select
+                  id="waitlist-service-id"
                   value={newServiceId}
                   onChange={(e) => setNewServiceId(e.target.value)}
                   className="w-full bg-white dark:bg-[#1A1A1A] border border-slate-200 dark:border-white/10 rounded-xl p-2.5 text-xs text-slate-900 dark:text-white"
@@ -311,10 +314,11 @@ export const WaitlistModal: React.FC<WaitlistModalProps> = ({
               </div>
 
               <div>
-                <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1 block">
+                <label htmlFor="waitlist-staff-id" className="text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1 block">
                   Profissional de preferência
                 </label>
                 <select
+                  id="waitlist-staff-id"
                   value={newStaffId}
                   onChange={(e) => setNewStaffId(e.target.value)}
                   className="w-full bg-white dark:bg-[#1A1A1A] border border-slate-200 dark:border-white/10 rounded-xl p-2.5 text-xs text-slate-900 dark:text-white"
@@ -329,10 +333,11 @@ export const WaitlistModal: React.FC<WaitlistModalProps> = ({
               </div>
 
               <div>
-                <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1 block">
+                <label htmlFor="waitlist-start-time" className="text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1 block">
                   Horário a partir de
                 </label>
                 <input
+                  id="waitlist-start-time"
                   type="time"
                   value={newStartTime}
                   onChange={(e) => setNewStartTime(e.target.value)}
@@ -341,10 +346,11 @@ export const WaitlistModal: React.FC<WaitlistModalProps> = ({
               </div>
 
               <div>
-                <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1 block">
+                <label htmlFor="waitlist-end-time" className="text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1 block">
                   Horário até
                 </label>
                 <input
+                  id="waitlist-end-time"
                   type="time"
                   value={newEndTime}
                   onChange={(e) => setNewEndTime(e.target.value)}
