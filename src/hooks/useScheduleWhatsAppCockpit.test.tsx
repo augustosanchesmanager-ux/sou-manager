@@ -2,7 +2,9 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  MAX_COCKPIT_CONVERSATIONS,
   getCockpitCollapsedStorageKey,
+  selectConversationsForAppointmentContext,
   readCockpitCollapsedPref,
   writeCockpitCollapsedPref,
 } from './useScheduleWhatsAppCockpit';
@@ -48,6 +50,22 @@ describe('useScheduleWhatsAppCockpit & ScheduleWhatsAppPanel', () => {
     expect(readCockpitCollapsedPref('u1', 't1')).toBe(true);
     expect(readCockpitCollapsedPref('u2', 't1')).toBe(false);
     expect(readCockpitCollapsedPref('u1', 't2')).toBe(false);
+  });
+
+  it('should_hydrate_appointment_context_for_every_displayed_conversation_when_inbox_exceeds_display_cap', () => {
+    const conversations = Array.from({ length: 35 }, (_, index) => ({
+      ...BASE_CONVERSATION,
+      id: `conv-${index + 1}`,
+      client_id: `c${index + 1}`,
+    }));
+
+    const selected = selectConversationsForAppointmentContext(conversations);
+
+    expect(MAX_COCKPIT_CONVERSATIONS).toBe(30);
+    expect(selected).toHaveLength(MAX_COCKPIT_CONVERSATIONS);
+    // Conversations 21-30 are displayed, so they must be hydrated too.
+    expect(selected[20].id).toBe('conv-21');
+    expect(selected[29].id).toBe('conv-30');
   });
 
   it('should_render_nothing_when_panel_is_hidden_by_rbac_or_feature_flag', () => {

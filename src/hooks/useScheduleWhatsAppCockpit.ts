@@ -28,6 +28,20 @@ import type {
 
 const STORAGE_PREFIX = 'smg.schedule.cockpit.collapsed';
 
+/**
+ * Single source of truth for how many conversations the cockpit displays.
+ * Appointment context must be hydrated for every displayed conversation:
+ * truncating the lookup below the display cap makes conversations past the
+ * cutoff look like they have no appointment and invites duplicate bookings.
+ */
+export const MAX_COCKPIT_CONVERSATIONS = 30;
+
+export function selectConversationsForAppointmentContext(
+  list: readonly WhatsAppConversation[],
+): WhatsAppConversation[] {
+  return list.slice(0, MAX_COCKPIT_CONVERSATIONS);
+}
+
 export function getCockpitCollapsedStorageKey(
   userId: string | null | undefined,
   tenantId: string | null | undefined,
@@ -147,7 +161,7 @@ export function useScheduleWhatsAppCockpit(
 
         const resolved = await resolveConversationsAppointments(
           cleanTenantId,
-          list.slice(0, 20),
+          selectConversationsForAppointmentContext(list),
           tenantClients,
         );
         setAppointmentContextByConversationId(resolved);
@@ -170,7 +184,7 @@ export function useScheduleWhatsAppCockpit(
     try {
       const res = await whatsappInboxService.listConversations(cleanTenantId, {
         status: 'open',
-        limit: 30,
+        limit: MAX_COCKPIT_CONVERSATIONS,
       });
       setSchemaUnavailable(res.schemaUnavailable);
       const sorted = sortConversationsByLastMessage(res.conversations);
@@ -202,7 +216,7 @@ export function useScheduleWhatsAppCockpit(
           const next = exists
             ? prev.map((item) => (item.id === incoming.id ? incoming : item))
             : [incoming, ...prev];
-          return sortConversationsByLastMessage(next).slice(0, 30);
+          return sortConversationsByLastMessage(next).slice(0, MAX_COCKPIT_CONVERSATIONS);
         });
       },
     });
@@ -214,7 +228,7 @@ export function useScheduleWhatsAppCockpit(
 
   // Re-resolve apenas quando a lista de conversas muda de tamanho/IDs ou clientsHint atualiza
   const conversationIdsSignature = useMemo(
-    () => conversations.slice(0, 20).map((c) => `${c.id}:${c.client_id ?? ''}`).join('|'),
+    () => selectConversationsForAppointmentContext(conversations).map((c) => `${c.id}:${c.client_id ?? ''}`).join('|'),
     [conversations],
   );
 
