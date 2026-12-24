@@ -25,6 +25,7 @@ export interface QuickWalkInModalProps {
   servicesList: Array<{ id: string; name: string; price: number; duration: number }>;
   clientsList: Array<SearchableFamilyClient>;
   defaultStaffId?: string;
+  prefillClient?: { clientId?: string | null; name: string; phone: string } | null;
   onSubmitWalkIn: (payload: QuickWalkInPayload) => Promise<void>;
   isSubmitting?: boolean;
 }
@@ -36,6 +37,7 @@ export const QuickWalkInModal: React.FC<QuickWalkInModalProps> = ({
   servicesList,
   clientsList,
   defaultStaffId,
+  prefillClient,
   onSubmitWalkIn,
   isSubmitting = false,
 }) => {
@@ -50,15 +52,15 @@ export const QuickWalkInModal: React.FC<QuickWalkInModalProps> = ({
   // Inicializar staffId padrão e resetar formulário ao abrir
   useEffect(() => {
     if (isOpen) {
-      setClientSearch('');
-      setSelectedClientId(null);
-      setClientPhone('');
+      setClientSearch(prefillClient?.name || '');
+      setSelectedClientId(prefillClient?.clientId ?? null);
+      setClientPhone(prefillClient?.phone || '');
       setSelectedServiceId(servicesList[0]?.id || '');
       setSelectedStaffId(defaultStaffId || staffList[0]?.id || '');
       setFormError(null);
       setShowSuggestions(false);
     }
-  }, [isOpen, defaultStaffId, staffList, servicesList]);
+  }, [isOpen, defaultStaffId, staffList, servicesList, prefillClient]);
 
   // Busca filtrada de clientes (Pai <-> Filhos/Dependentes)
   const filteredClients = useMemo(() => {
