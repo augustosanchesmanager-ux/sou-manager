@@ -242,7 +242,7 @@ export const ScheduleWhatsAppPanel: React.FC<ScheduleWhatsAppPanelProps> = ({
         type="button"
         onClick={() => setIsMobileDrawerOpen(true)}
         aria-label="Abrir conversas do WhatsApp"
-        className="fixed bottom-36 right-4 z-40 inline-flex items-center gap-2 rounded-full border border-emerald-500/40 bg-zinc-900/95 px-3.5 py-2.5 text-xs font-bold text-stone-100 shadow-lg backdrop-blur"
+        className="fixed bottom-44 right-4 z-40 inline-flex items-center gap-2 rounded-full border border-emerald-500/40 bg-zinc-900/95 px-3.5 py-2.5 text-xs font-bold text-stone-100 shadow-lg backdrop-blur"
       >
         <MessageSquare className="h-4 w-4 text-emerald-400" />
         <span>WhatsApp</span>
