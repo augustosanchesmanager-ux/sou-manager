@@ -25,6 +25,7 @@ export interface RecurringConfirmModalProps {
   shopName?: string;
   onConfirmAppointment: (appointmentId: string) => Promise<void> | void;
   onReleaseAppointment: (appointmentId: string) => Promise<void> | void;
+  onRescheduleAppointment?: (appointment: RecurringAppointmentInfo) => void;
 }
 
 export const RecurringConfirmModal: React.FC<RecurringConfirmModalProps> = ({
@@ -34,6 +35,7 @@ export const RecurringConfirmModal: React.FC<RecurringConfirmModalProps> = ({
   shopName = '',
   onConfirmAppointment,
   onReleaseAppointment,
+  onRescheduleAppointment,
 }) => {
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
@@ -95,16 +97,34 @@ export const RecurringConfirmModal: React.FC<RecurringConfirmModalProps> = ({
       maxWidth="lg"
       footer={
         <div className="flex flex-col sm:flex-row items-center justify-between gap-3 w-full">
-          <button
-            type="button"
-            onClick={handleRelease}
-            disabled={busy}
-            className="w-full sm:w-auto px-4 py-2.5 rounded-xl border border-rose-200 dark:border-rose-500/20 text-xs font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-900/10 transition-all flex items-center justify-center gap-1.5"
-            title="Libera o horário deste dia mantendo as demais semanas da série"
-          >
-            <span className="material-symbols-outlined text-sm">event_busy</span>
-            Liberar Apenas Esta Semana
-          </button>
+          <div className="flex items-center gap-2 w-full sm:w-auto">
+            <button
+              type="button"
+              onClick={handleRelease}
+              disabled={busy}
+              className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl border border-rose-200 dark:border-rose-500/20 text-xs font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-900/10 transition-all flex items-center justify-center gap-1.5"
+              title="Pula apenas esta semana mantendo as demais semanas da série"
+            >
+              <span className="material-symbols-outlined text-sm">event_busy</span>
+              Pular Esta Semana
+            </button>
+
+            {onRescheduleAppointment && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onRescheduleAppointment(appointment);
+                }}
+                disabled={busy}
+                className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl border border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 text-xs font-bold hover:bg-amber-500/20 transition-all flex items-center justify-center gap-1.5"
+                title="Abre o agendamento para escolher outro horário e libera o fixo após salvar"
+              >
+                <span className="material-symbols-outlined text-sm">edit_calendar</span>
+                Remarcar
+              </button>
+            )}
+          </div>
 
           <div className="flex items-center gap-2 w-full sm:w-auto">
             <button

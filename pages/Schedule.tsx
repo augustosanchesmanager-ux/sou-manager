@@ -16,8 +16,18 @@ import {
   Ban,
   Download,
   QrCode,
-  CalendarOff
+  CalendarOff,
+  Search
 } from 'lucide-react';
+import { ScheduleClientSearchModal } from '../components/schedule/cockpit/ScheduleClientSearchModal';
+import { ScheduleWhatsAppPanel } from '../components/schedule/cockpit/ScheduleWhatsAppPanel';
+import { useScheduleWhatsAppCockpit } from '../src/hooks/useScheduleWhatsAppCockpit';
+import type {
+  CockpitAppointmentSummary,
+  CockpitSearchableClient,
+} from '../src/utils/scheduleCockpitSearch';
+import type { Client as DomainClient } from '../domain/client/types';
+import ClientProfile360Drawer from '../components/customers/ClientProfile360Drawer';
 import { BookingQrCodePanel } from '../src/components/qrcode/BookingQrCodePanel';
 import { supabase, getScopedClient, ensureAppSupportsModule } from '../services/supabaseClient';
 import { generateIdempotencyKey } from '@/src/utils/idempotency';
@@ -111,6 +121,7 @@ import { scheduleDurationService } from '../services/scheduleDurationService';
 import { WaitlistModal } from '../components/schedule/WaitlistModal';
 import { waitlistService } from '../services/waitlistService';
 import { RecurringConfirmModal, type RecurringAppointmentInfo } from '../components/schedule/RecurringConfirmModal';
+import { FixedSchedulesDrawer } from '../components/schedule/FixedSchedulesDrawer';
 import { recurringScheduleService } from '../src/modules/schedule/recurringScheduleService';
 import {
   calculateProjectedDates,
@@ -238,6 +249,13 @@ const Schedule: React.FC = () => {
   const [pendingBlockConflictCount, setPendingBlockConflictCount] = useState(0);
   const [isWaitlistModalOpen, setIsWaitlistModalOpen] = useState(false);
   const [waitlistWaitingCount, setWaitlistWaitingCount] = useState(0);
+  const [isClientSearchOpen, setIsClientSearchOpen] = useState(false);
+  const [cockpitProfileClient, setCockpitProfileClient] = useState<DomainClient | null>(null);
+  const [cockpitWalkInPrefill, setCockpitWalkInPrefill] = useState<{
+    clientId?: string | null;
+    name: string;
+    phone: string;
+  } | null>(null);
 
   const refreshWaitlistCount = useCallback(async () => {
     if (!tenantId) return;
@@ -411,6 +429,12 @@ const Schedule: React.FC = () => {
   });
   const [cativaConfirmAppointment, setCativaConfirmAppointment] = useState<RecurringAppointmentInfo | null>(null);
   const [isCativaConfirmModalOpen, setIsCativaConfirmModalOpen] = useState(false);
+  const [isFixedSchedulesDrawerOpen, setIsFixedSchedulesDrawerOpen] = useState(
+    () => typeof window !== 'undefined' && window.location.hash.includes('openFixed=1')
+  );
+  const [reschedulingPendingFixedId, setReschedulingPendingFixedId] = useState<string | null>(null);
+  const [pendingFixedIdsToReleaseOnSave, setPendingFixedIdsToReleaseOnSave] = useState<string[]>([]);
+  const [pendingFixedOverrideCandidates, setPendingFixedOverrideCandidates] = useState<Array<{ id: string; client: string }> | null>(null);
   const [serviceSearchTerm, setServiceSearchTerm] = useState('');
 
   const selectedServices = React.useMemo(
@@ -1800,20 +1824,35 @@ const Schedule: React.FC = () => {
       );
 
       if (overlapCheck.hasOverlap) {
-        setOverbookConflicts(
-          overlapCheck.conflictingAppointments.map((c) => ({
-            id: c.id,
-            staffId: c.staffId,
-            client: c.client || 'Cliente',
-            service: c.service || 'Serviço',
-            start: c.startDecimal,
-            duration: c.durationDecimal,
-          })) as any,
-        );
-        setShowOverbookModal(true);
-        scheduleCreateLockRef.current = false;
-        scheduleIdempotencyKeyRef.current = null;
-        return;
+        const overlappingIds = new Set(overlapCheck.conflictingAppointments.map((c) => c.id));
+        const overlappingApts = appointmentsForModalDate.filter((a) => overlappingIds.has(a.id));
+        const onlyPendingFixed =
+          overlappingApts.length > 0 &&
+          overlappingApts.every((a) => a.isRecurring && a.status === 'pending');
+
+        if (onlyPendingFixed && !editingAppointmentId) {
+          setPendingFixedOverrideCandidates(
+            overlappingApts.map((a) => ({ id: a.id, client: a.client || 'Cliente' }))
+          );
+          scheduleCreateLockRef.current = false;
+          scheduleIdempotencyKeyRef.current = null;
+          return;
+        } else {
+          setOverbookConflicts(
+            overlapCheck.conflictingAppointments.map((c) => ({
+              id: c.id,
+              staffId: c.staffId,
+              client: c.client || 'Cliente',
+              service: c.service || 'Serviço',
+              start: c.startDecimal,
+              duration: c.durationDecimal,
+            })) as any,
+          );
+          setShowOverbookModal(true);
+          scheduleCreateLockRef.current = false;
+          scheduleIdempotencyKeyRef.current = null;
+          return;
+        }
       }
     }
 
@@ -2053,6 +2092,30 @@ const Schedule: React.FC = () => {
             total: createdTotalPrice,
           },
         }));
+      }
+
+      if (reschedulingPendingFixedId) {
+        await recurringScheduleService.releaseCativaAppointment(
+          tenantId,
+          reschedulingPendingFixedId,
+          'Remarcado para outro horário',
+          appSlug as any
+        );
+        setReschedulingPendingFixedId(null);
+      }
+
+      if (pendingFixedIdsToReleaseOnSave.length > 0) {
+        await Promise.all(
+          pendingFixedIdsToReleaseOnSave.map((pendingId) =>
+            recurringScheduleService.releaseCativaAppointment(
+              tenantId,
+              pendingId,
+              'Liberado por venda definitiva no mesmo horário',
+              appSlug as any
+            )
+          )
+        );
+        setPendingFixedIdsToReleaseOnSave([]);
       }
 
       setToast({ message: 'Agendamento criado com sucesso!', type: 'success' });
@@ -2569,6 +2632,88 @@ const Schedule: React.FC = () => {
     }
   };
 
+  const toCalendarAppointmentFromSummary = useCallback((summary: CockpitAppointmentSummary): CalendarAppointment => {
+    const startDate = new Date(summary.start_time);
+    const startDecimal = Number.isNaN(startDate.getTime())
+      ? 9
+      : startDate.getHours() + startDate.getMinutes() / 60;
+    const durationHours = Math.max(0.25, (summary.duration || 30) / 60);
+    return {
+      id: summary.id,
+      clientId: summary.client_id || undefined,
+      client: summary.client_name || 'Cliente',
+      clientPhone: summary.client_phone || '',
+      service: summary.service_name || '',
+      serviceId: summary.service_id || undefined,
+      staffId: summary.staff_id || (staffList[0]?.id ?? ''),
+      staffName: summary.staff_name || '',
+      date: toLocalDateKey(summary.start_time),
+      start: startDecimal,
+      startTime: summary.start_time,
+      duration: durationHours,
+      status: summary.status || 'scheduled',
+      price: 0,
+      notes: '',
+      source: 'manual',
+      color: '#B88A44',
+    };
+  }, [staffList]);
+
+  const whatsAppCockpit = useScheduleWhatsAppCockpit(tenantId ?? null, clientsList);
+
+  const handleConfirmPresenceFromCockpit = useCallback(async (summary: CockpitAppointmentSummary) => {
+    if (!tenantId) return;
+    try {
+      await appointmentRepository.updateStatus(summary.id, 'confirmed', tenantId, appSlug);
+      setToast({ message: 'Presença confirmada!', type: 'success' });
+      void fetchAppointments();
+      void whatsAppCockpit.refreshConversations();
+    } catch (err) {
+      setToast({
+        message: err instanceof Error ? err.message : 'Não foi possível confirmar presença.',
+        type: 'error',
+      });
+    }
+  }, [tenantId, appSlug, fetchAppointments, whatsAppCockpit]);
+
+  const handleOpenAppointmentFromCockpit = useCallback((summary: CockpitAppointmentSummary) => {
+    handleEditAppointment(toCalendarAppointmentFromSummary(summary));
+  }, [toCalendarAppointmentFromSummary]);
+
+  const handleScheduleNewFromCockpit = useCallback((payload: {
+    client: CockpitSearchableClient | null;
+    name: string;
+    phone: string;
+  }) => {
+    setEditingAppointmentId(null);
+    setEditingComandaStatus(null);
+    setSelectedClientId(payload.client?.id || null);
+    setFormData((prev) => ({
+      ...prev,
+      client: payload.client?.name || payload.name,
+      clientPhone: payload.client?.phone || payload.phone,
+      service: '',
+      serviceIds: [],
+      duration: 0,
+      notes: '',
+    }));
+    setChefClubInfo(null);
+    setIsModalOpen(true);
+  }, []);
+
+  const handleWalkInFromCockpit = useCallback((payload: {
+    client: CockpitSearchableClient | null;
+    name: string;
+    phone: string;
+  }) => {
+    setCockpitWalkInPrefill({
+      clientId: payload.client?.id ?? null,
+      name: payload.client?.name || payload.name,
+      phone: payload.client?.phone || payload.phone,
+    });
+    setShowQuickWalkInModal(true);
+  }, []);
+
   const handleOpenClient = (appointment: CalendarAppointment) => {
     if (appointment.clientId) {
       navigate('/clients', { state: { openClientId: appointment.clientId } });
@@ -2944,6 +3089,18 @@ Podemos confirmar? 😄`;
               <ChevronDown size={12} className="text-stone-500 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
             </div>
 
+            {/* Ação: Buscar Cliente (Cockpit Etapa 1) */}
+            <button
+              type="button"
+              onClick={() => setIsClientSearchOpen(true)}
+              className="px-2.5 py-1.5 text-xs font-semibold bg-zinc-900 border border-zinc-800 text-stone-200 rounded-lg hover:border-[#B88A44] hover:text-[#B88A44] transition-all cursor-pointer flex items-center gap-1.5"
+              title="Buscar cliente e conferir agendamento"
+              aria-label="Buscar cliente"
+            >
+              <Search size={14} className="text-[#B88A44]" />
+              <span>Buscar</span>
+            </button>
+
             {/* Ação: Lançar + Baixar (PDV Rápido Simultâneo) */}
             <button
               type="button"
@@ -2997,6 +3154,17 @@ Podemos confirmar? 😄`;
                   {waitlistWaitingCount}
                 </span>
               )}
+            </button>
+
+            {/* Ação: Horários Fixos (Cadeira Cativa Etapa 1) */}
+            <button
+              type="button"
+              onClick={() => setIsFixedSchedulesDrawerOpen(true)}
+              className="px-2.5 py-1.5 text-xs font-semibold bg-zinc-900 border border-amber-500/40 text-amber-400 rounded-lg hover:bg-amber-500/10 transition-all cursor-pointer flex items-center gap-1.5"
+              title="Gerenciar Horários Fixos / Cadeira Cativa"
+            >
+              <span className="material-symbols-outlined text-[14px]">event_repeat</span>
+              <span className="hidden sm:inline">Fixos</span>
             </button>
 
             {/* Ação: QR Code Agendamento Online */}
@@ -3151,6 +3319,8 @@ Podemos confirmar? 😄`;
         orderLabel={orderLabel}
       />
 
+      <div className="flex items-start gap-4">
+        <div className="min-w-0 flex-1">
       {displayMode === 'chair' ? (
         <BarberChairQueue
           appointments={appointments}
@@ -3672,7 +3842,11 @@ Podemos confirmar? 😄`;
                                   draggable
                                   onDragStart={(e) => { e.dataTransfer.setData('aptId', apt.id); }}
                                   onClick={() => handleOpenAppointmentDetails(apt)}
-                                  className={`absolute left-1 right-1 rounded-xl px-2.5 py-1.5 ${atelier.card} hover:brightness-110 cursor-pointer transition-all shadow-md hover:shadow-lg flex flex-col justify-start z-20 overflow-hidden active:scale-[0.98] ${apt.isOverbooked ? 'ring-2 ring-amber-400 ring-offset-1' : ''}`}
+                                  className={`absolute left-1 right-1 rounded-xl px-2.5 py-1.5 ${
+                                    apt.isRecurring && apt.status === 'pending'
+                                      ? 'border-2 border-dashed border-amber-400/80 bg-amber-500/10 text-amber-100 opacity-85'
+                                      : atelier.card
+                                  } hover:brightness-110 cursor-pointer transition-all shadow-md hover:shadow-lg flex flex-col justify-start z-20 overflow-hidden active:scale-[0.98] ${apt.isOverbooked ? 'ring-2 ring-amber-400 ring-offset-1' : ''}`}
                                   style={{ top: `${startOffset}%`, height: `${height}%` }}
                                   title={`${getDecimalTimeLabel(apt.start)} - ${getDecimalTimeLabel(apt.start + apt.duration)} | ${apt.client} — ${apt.service} | ${apt.staffName}${apt.isOverbooked ? ' (ENCAIXE)' : ''}${isAwaitingCheckout ? ' (AGUARDANDO CAIXA)' : ''}`}
                                 >
@@ -4130,6 +4304,25 @@ Podemos confirmar? 😄`;
           </div>
         </div>
       )}
+        </div>
+
+        <ScheduleWhatsAppPanel
+          isVisible={whatsAppCockpit.isPanelVisible}
+          isCollapsed={whatsAppCockpit.isCollapsed}
+          onToggleCollapse={whatsAppCockpit.toggleCollapsed}
+          conversations={whatsAppCockpit.conversations}
+          appointmentContextByConversationId={whatsAppCockpit.appointmentContextByConversationId}
+          totalUnreadCount={whatsAppCockpit.totalUnreadCount}
+          loading={whatsAppCockpit.loading}
+          schemaUnavailable={whatsAppCockpit.schemaUnavailable}
+          togglingAiId={whatsAppCockpit.togglingAiId}
+          onToggleAiPause={whatsAppCockpit.toggleAiPause}
+          onConfirmPresence={(apt) => { void handleConfirmPresenceFromCockpit(apt); }}
+          onReschedule={handleOpenAppointmentFromCockpit}
+          onScheduleNew={handleScheduleNewFromCockpit}
+          onWalkIn={handleWalkInFromCockpit}
+        />
+      </div>
 
       <Modal
         isOpen={isModalOpen}
@@ -4143,6 +4336,8 @@ Podemos confirmar? 😄`;
           setChefClubInfo(null);
           setServiceSearchTerm('');
           setForceOverbook(false);
+          setReschedulingPendingFixedId(null);
+          setPendingFixedIdsToReleaseOnSave([]);
           setError(null);
         }}
         title={editingAppointmentId ? (isEsteticaApp ? 'Editar atendimento' : 'Editar Agendamento') : (isEsteticaApp ? 'Novo atendimento' : 'Novo Agendamento')}
@@ -4179,6 +4374,8 @@ Podemos confirmar? 😄`;
                   setChefClubInfo(null);
                   setServiceSearchTerm('');
                   setForceOverbook(false);
+                  setReschedulingPendingFixedId(null);
+                  setPendingFixedIdsToReleaseOnSave([]);
                   setError(null);
                 }}
                 className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-zinc-300 hover:bg-slate-200 dark:hover:bg-white/10 transition-colors"
@@ -5685,14 +5882,66 @@ Podemos confirmar? 😄`;
 
       <QuickWalkInModal
         isOpen={showQuickWalkInModal}
-        onClose={() => setShowQuickWalkInModal(false)}
+        onClose={() => {
+          setShowQuickWalkInModal(false);
+          setCockpitWalkInPrefill(null);
+        }}
         staffList={staffList}
         servicesList={servicesList.map((s) => ({ ...s, price: s.price ?? 0 }))}
         clientsList={clientsList}
         defaultStaffId={selectedQueueStaffId !== 'all' ? selectedQueueStaffId : currentUserStaff?.id || staffList[0]?.id}
+        prefillClient={cockpitWalkInPrefill}
         onSubmitWalkIn={handleQuickWalkIn}
         isSubmitting={isWalkInSubmitting}
       />
+
+      <ScheduleClientSearchModal
+        isOpen={isClientSearchOpen}
+        onClose={() => setIsClientSearchOpen(false)}
+        tenantId={tenantId ?? null}
+        onOpenClientProfile={(client) => setCockpitProfileClient(client)}
+        onOpenAppointment={handleOpenAppointmentFromCockpit}
+        onNavigateFullClient={(client) => navigate('/clients', { state: { openClientId: client.id } })}
+      />
+
+      {cockpitProfileClient && (
+        <ClientProfile360Drawer
+          isOpen={Boolean(cockpitProfileClient)}
+          onClose={() => setCockpitProfileClient(null)}
+          client={cockpitProfileClient}
+          onClientUpdated={(updated) => {
+            setCockpitProfileClient(updated);
+            setClientsList((prev) => prev.map((c) => (c.id === updated.id ? { ...c, name: updated.name, phone: updated.phone } : c)));
+          }}
+          chefClub={null}
+          openComandas={[]}
+          openComandasCount={0}
+          openComandasLoading={false}
+          upcomingAppointments={[]}
+          upcomingLoading={false}
+          preferredBarber={null}
+          visitsCount={0}
+          averageTicket={0}
+          staffOptions={staffList.map((s) => ({ id: s.id, name: s.name, avatar: s.avatar ?? null }))}
+          tenantId={tenantId ?? null}
+          currentUserId={user?.id ?? null}
+          orderLabel={orderLabel}
+          orderLabelLower={orderLabel.toLowerCase()}
+          orderPluralLower={`${orderLabel.toLowerCase()}s`}
+          serviceLabel={serviceLabel}
+          isEsteticaApp={isEsteticaApp}
+          onToast={(t) => setToast({ message: t.message, type: t.type === 'warning' ? 'info' : t.type })}
+          onOpenComanda={(comandaId) => navigate(`/checkout/${comandaId}`)}
+          onBookAppointment={(params) => {
+            setCockpitProfileClient(null);
+            handleScheduleNewFromCockpit({
+              client: cockpitProfileClient,
+              name: params?.clientName || cockpitProfileClient?.name || '',
+              phone: params?.clientPhone || cockpitProfileClient?.phone || '',
+            });
+          }}
+        />
+      )}
 
       {showOverbookModal && (
         <div className="fixed inset-0 z-[110] flex items-center justify-center p-4">
@@ -5741,6 +5990,52 @@ Podemos confirmar? 😄`;
             </div>
           </div>
         </div>
+      )}
+
+      {pendingFixedOverrideCandidates && pendingFixedOverrideCandidates.length > 0 && (
+        <Modal
+          isOpen={true}
+          onClose={() => {
+            setPendingFixedOverrideCandidates(null);
+            setPendingFixedIdsToReleaseOnSave([]);
+          }}
+          title="Liberar Horário Fixo Pendente?"
+          maxWidth="md"
+          footer={
+            <div className="flex items-center justify-end gap-2 w-full">
+              <button
+                type="button"
+                onClick={() => {
+                  setPendingFixedOverrideCandidates(null);
+                  setPendingFixedIdsToReleaseOnSave([]);
+                }}
+                className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/5"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const ids = pendingFixedOverrideCandidates.map((c) => c.id);
+                  setPendingFixedIdsToReleaseOnSave(ids);
+                  setPendingFixedOverrideCandidates(null);
+                  handleSave({ preventLock: true, forceOverbookOverride: true });
+                }}
+                className="px-4 py-2 rounded-xl bg-amber-500 text-slate-950 text-xs font-black hover:bg-amber-400"
+              >
+                Confirmar venda e liberar fixo
+              </button>
+            </div>
+          }
+        >
+          <p className="text-sm text-slate-700 dark:text-slate-200">
+            Existe horário fixo ainda pendente de confirmação para{' '}
+            <strong>{pendingFixedOverrideCandidates.map((c) => c.client).join(', ')}</strong> neste horário.
+          </p>
+          <p className="text-xs text-slate-500 mt-2">
+            Ao confirmar a venda definitiva, o fixo pendente desta semana será liberado automaticamente, mantendo a recorrência das próximas semanas.
+          </p>
+        </Modal>
       )}
 
       <WaitlistModal
@@ -5796,7 +6091,7 @@ Podemos confirmar? 😄`;
           }
         }}
         onReleaseAppointment={async (appointmentId) => {
-          const success = await recurringScheduleService.releaseCativaAppointment(tenantId || '', appointmentId, appSlug as any);
+          const success = await recurringScheduleService.releaseCativaAppointment(tenantId || '', appointmentId, 'Pulado pelo cliente nesta semana', appSlug as any);
           if (success) {
             setAppointments((prev) =>
               prev.map((a) => (a.id === appointmentId ? { ...a, status: 'cancelled', color: statusColors['cancelled'] || a.color } : a))
@@ -5810,6 +6105,71 @@ Podemos confirmar? 😄`;
             setToast({ message: 'Erro ao liberar horário.', type: 'error' });
           }
         }}
+        onRescheduleAppointment={(info) => {
+          const sourceApt = appointments.find((a) => a.id === info.id);
+          const matchedService = servicesList.find(
+            (s) => s.id === sourceApt?.serviceId || s.name === info.service
+          );
+          setReschedulingPendingFixedId(info.id);
+          setEditingAppointmentId(null);
+          setEditingComandaStatus(null);
+          setFormData((prev) => ({
+            ...prev,
+            client: info.client,
+            clientPhone: info.clientPhone || '',
+            staffId: sourceApt?.staffId || prev.staffId,
+            service: matchedService?.name || info.service || '',
+            serviceIds: matchedService ? [matchedService.id] : [],
+            duration: matchedService ? Number(matchedService.duration) / 60 : prev.duration,
+            isRecurring: false,
+            notes: 'Remarcado de horário fixo',
+          }));
+          setIsModalOpen(true);
+        }}
+      />
+
+      <FixedSchedulesDrawer
+        isOpen={isFixedSchedulesDrawerOpen}
+        onClose={() => setIsFixedSchedulesDrawerOpen(false)}
+        tenantId={tenantId}
+        userRole={accessRole}
+        currentUserStaffId={currentUserStaff?.id || null}
+        clients={clientsList}
+        staffList={staffList.map((s) => ({ id: s.id, name: s.name }))}
+        servicesList={servicesList.map((s) => ({
+          id: s.id,
+          name: s.name,
+          price: Number(s.price ?? 0),
+          duration: s.duration,
+        }))}
+        appointments={appointments.map((a) => ({
+          id: a.id,
+          client_id: a.clientId || null,
+          staff_id: a.staffId || null,
+          start_time: a.startTime || a.date,
+          duration: a.duration_minutes || Math.round(a.duration * 60),
+          status: a.status,
+          is_recurring: a.isRecurring,
+        }))}
+        scheduleBlocks={scheduleBlocks.map((b) => ({
+          id: b.id,
+          professional_id: b.professional_id || null,
+          start_date: b.start_date,
+          end_date: b.end_date,
+          block_type: b.block_type,
+          start_time: b.start_time || null,
+          end_time: b.end_time || null,
+          category: b.category || null,
+          reason: b.reason || null,
+          status: b.status,
+        }))}
+        onClientsChanged={(updatedClient) => {
+          setClientsList((prev) =>
+            prev.map((c) => (c.id === updatedClient.id ? { ...c, ...updatedClient } : c))
+          );
+        }}
+        onAppointmentsChanged={fetchAppointments}
+        onToast={(t) => setToast(t)}
       />
 
       {/* Modal A (ADR-059): Express 1-Toque direto da Agenda */}

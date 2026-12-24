@@ -2,6 +2,12 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import type { Client, PreferredFrequency } from '../../domain/client/types';
 import { clientRepository } from '../../domain/client';
+import { useAuth } from '../../context/AuthContext';
+import {
+  canManageFixedSchedules,
+  recurringScheduleService,
+} from '../../src/modules/schedule/recurringScheduleService';
+import { parseFixedScheduleMeta } from '../../src/utils/fixedScheduleEngine';
 import CustomerVouchersSection from './CustomerVouchersSection';
 import { formatCurrency } from '../../shared/format/currency';
 import {
@@ -77,6 +83,7 @@ interface ClientProfile360DrawerProps {
   allClients?: Client[];
   onClientsChanged?: () => Promise<void> | void;
   onSelectClient?: (targetClient: Client) => void;
+  userRole?: string | null;
 }
 
 const getDisplayId = (id: string) => {
@@ -129,7 +136,23 @@ export const ClientProfile360Drawer: React.FC<ClientProfile360DrawerProps> = ({
   allClients = [],
   onClientsChanged,
   onSelectClient,
+  userRole,
 }) => {
+  const { accessRole } = useAuth();
+  const effectiveRole = userRole ?? accessRole;
+  const canEditProfile = canManageFixedSchedules(effectiveRole);
+
+  // Full profile edit state
+  const [isEditingProfile, setIsEditingProfile] = useState(false);
+  const [profileName, setProfileName] = useState('');
+  const [profilePhone, setProfilePhone] = useState('');
+  const [profileNotes, setProfileNotes] = useState('');
+  const [profileFixedFreq, setProfileFixedFreq] = useState<PreferredFrequency | ''>('');
+  const [profileFixedWeekday, setProfileFixedWeekday] = useState<number | ''>('');
+  const [profileFixedTime, setProfileFixedTime] = useState('');
+  const [profileFixedStaffId, setProfileFixedStaffId] = useState('');
+  const [profileFixedActive, setProfileFixedActive] = useState(true);
+  const [isSavingProfile, setIsSavingProfile] = useState(false);
   // Notes state
   const [notes, setNotes] = useState('');
   const [isSavingNotes, setIsSavingNotes] = useState(false);
@@ -428,6 +451,76 @@ export const ClientProfile360Drawer: React.FC<ClientProfile360DrawerProps> = ({
     onToast,
   ]);
 
+  const openProfileEditor = useCallback(() => {
+    if (!client) return;
+    const meta = parseFixedScheduleMeta(client.booking_preferences);
+    setProfileName(client.name || '');
+    setProfilePhone(client.phone || '');
+    setProfileNotes(client.notes || '');
+    setProfileFixedFreq(client.preferred_frequency || '');
+    setProfileFixedWeekday(client.preferred_weekday ?? '');
+    setProfileFixedTime(client.preferred_time || '');
+    setProfileFixedStaffId(client.preferred_staff_id || '');
+    setProfileFixedActive(meta.isActive !== false);
+    setIsEditingProfile(true);
+  }, [client]);
+
+  const handleSaveProfile = useCallback(async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!client || !tenantId) return;
+    setIsSavingProfile(true);
+    try {
+      const existingMeta = parseFixedScheduleMeta(client.booking_preferences);
+      const updated = await recurringScheduleService.updateClientProfileSafe(
+        tenantId,
+        client,
+        {
+          name: profileName,
+          phone: profilePhone,
+          notes: profileNotes,
+          fixedSchedule: {
+            frequency: profileFixedFreq ? (profileFixedFreq as PreferredFrequency) : null,
+            weekday: profileFixedWeekday !== '' ? Number(profileFixedWeekday) : null,
+            time: profileFixedTime || null,
+            staffId: profileFixedStaffId || null,
+            serviceId: existingMeta.serviceId ?? null,
+            isActive: profileFixedActive,
+            anchorDate: existingMeta.anchorDate ?? null,
+          },
+        },
+        allClients,
+        effectiveRole
+      );
+      onClientUpdated?.(updated);
+      await onClientsChanged?.();
+      setIsEditingProfile(false);
+      onToast({ message: 'Perfil do cliente atualizado com sucesso.', type: 'success' });
+    } catch (err) {
+      onToast({
+        message: err instanceof Error ? err.message : 'Erro ao atualizar perfil do cliente.',
+        type: 'error',
+      });
+    } finally {
+      setIsSavingProfile(false);
+    }
+  }, [
+    client,
+    tenantId,
+    profileName,
+    profilePhone,
+    profileNotes,
+    profileFixedFreq,
+    profileFixedWeekday,
+    profileFixedTime,
+    profileFixedStaffId,
+    profileFixedActive,
+    allClients,
+    effectiveRole,
+    onClientUpdated,
+    onClientsChanged,
+    onToast,
+  ]);
+
   if (!isOpen || !client) return null;
 
   return createPortal(
@@ -559,6 +652,17 @@ export const ClientProfile360Drawer: React.FC<ClientProfile360DrawerProps> = ({
                 Novo Agendamento
               </button>
 
+              {canEditProfile && (
+                <button
+                  type="button"
+                  onClick={() => (isEditingProfile ? setIsEditingProfile(false) : openProfileEditor())}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 border border-primary/50 bg-primary/10 text-ink rounded-lg text-xs font-bold hover:bg-primary/20 transition-all"
+                >
+                  <span className="material-symbols-outlined text-[16px]">edit</span>
+                  {isEditingProfile ? 'Cancelar edição' : 'Editar perfil'}
+                </button>
+              )}
+
               {whatsappUrl && (
                 <a
                   href={whatsappUrl}
@@ -623,6 +727,140 @@ export const ClientProfile360Drawer: React.FC<ClientProfile360DrawerProps> = ({
 
           {/* Drawer Scrollable Content */}
           <div className="flex-1 overflow-y-auto p-6 space-y-6">
+            {isEditingProfile && canEditProfile && (
+              <form
+                onSubmit={handleSaveProfile}
+                className="rounded-xl border border-primary/40 bg-card p-4.5 space-y-4 shadow-sm"
+              >
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-black text-ink">Editar perfil do cliente</h3>
+                  <button
+                    type="button"
+                    onClick={() => setIsEditingProfile(false)}
+                    className="text-xs font-bold text-ink-soft hover:text-ink"
+                  >
+                    Cancelar
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-ink-soft mb-1">
+                      Nome completo
+                    </label>
+                    <input
+                      type="text"
+                      value={profileName}
+                      onChange={(e) => setProfileName(e.target.value)}
+                      required
+                      className="w-full px-3 py-2 text-xs bg-cream border border-line rounded-lg text-ink"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-ink-soft mb-1">
+                      Telefone / WhatsApp
+                    </label>
+                    <input
+                      type="tel"
+                      value={profilePhone}
+                      onChange={(e) => setProfilePhone(e.target.value)}
+                      required
+                      placeholder="(11) 99999-9999"
+                      className="w-full px-3 py-2 text-xs bg-cream border border-line rounded-lg text-ink"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-ink-soft mb-1">
+                    Observações
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={profileNotes}
+                    onChange={(e) => setProfileNotes(e.target.value)}
+                    className="w-full px-3 py-2 text-xs bg-cream border border-line rounded-lg text-ink"
+                  />
+                </div>
+
+                <div className="pt-2 border-t border-line space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-black uppercase text-ink-soft">
+                      Horário fixo (Cadeira Cativa)
+                    </span>
+                    <label className="inline-flex items-center gap-1.5 text-xs font-bold text-ink cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={profileFixedActive}
+                        onChange={(e) => setProfileFixedActive(e.target.checked)}
+                      />
+                      Ativo
+                    </label>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    <select
+                      value={profileFixedFreq}
+                      onChange={(e) => setProfileFixedFreq(e.target.value as PreferredFrequency | '')}
+                      className="px-2.5 py-2 text-xs bg-cream border border-line rounded-lg text-ink"
+                    >
+                      <option value="">Sem fixo</option>
+                      <option value="weekly">Semanal</option>
+                      <option value="biweekly">Quinzenal</option>
+                      <option value="monthly">Mensal</option>
+                    </select>
+                    <select
+                      value={profileFixedWeekday}
+                      onChange={(e) =>
+                        setProfileFixedWeekday(e.target.value === '' ? '' : Number(e.target.value))
+                      }
+                      className="px-2.5 py-2 text-xs bg-cream border border-line rounded-lg text-ink"
+                    >
+                      <option value="">Dia</option>
+                      {Object.entries(WEEKDAY_LABELS).map(([num, label]) => (
+                        <option key={num} value={num}>
+                          {label.short}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      type="time"
+                      value={profileFixedTime}
+                      onChange={(e) => setProfileFixedTime(e.target.value)}
+                      className="px-2.5 py-2 text-xs bg-cream border border-line rounded-lg text-ink"
+                    />
+                    <select
+                      value={profileFixedStaffId}
+                      onChange={(e) => setProfileFixedStaffId(e.target.value)}
+                      className="px-2.5 py-2 text-xs bg-cream border border-line rounded-lg text-ink"
+                    >
+                      <option value="">Qualquer barbeiro</option>
+                      {staffOptions.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsEditingProfile(false)}
+                    className="px-3 py-1.5 text-xs font-bold text-ink-soft"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isSavingProfile}
+                    className="px-4 py-2 rounded-lg bg-primary text-night text-xs font-black hover:bg-primary/90 disabled:opacity-50"
+                  >
+                    {isSavingProfile ? 'Salvando...' : 'Salvar alterações'}
+                  </button>
+                </div>
+              </form>
+            )}
             {activeTab === 'overview' ? (
               <>
                 {/* Alerta Tático no Check-in (CRM VIP + Atrito Anterior) */}

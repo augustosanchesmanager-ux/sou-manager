@@ -859,6 +859,30 @@ const Settings: React.FC = () => {
                 </form>
             </section>
 
+            {/* Atalho espelhado: Horários Fixos / Cadeira Cativa */}
+            {isManagement && (
+                <section className="bg-white dark:bg-card-dark p-6 rounded-2xl border border-slate-200 dark:border-border-dark shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div>
+                        <div className="flex items-center gap-2">
+                            <span className="material-symbols-outlined text-amber-500">event_repeat</span>
+                            <h3 className="font-bold text-slate-900 dark:text-white text-lg">Horários Fixos / Cadeira Cativa</h3>
+                        </div>
+                        <p className="text-xs text-slate-500 mt-1">
+                            Gerencie clientes fixos da semana, prazo de expiração de pendentes e geração em lote direto na Agenda.
+                        </p>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={() => {
+                            window.location.hash = '#/schedule?openFixed=1';
+                        }}
+                        className="px-4 py-2.5 rounded-xl bg-primary text-night font-bold text-xs hover:bg-primary/90 transition-all shrink-0"
+                    >
+                        Abrir Horários Fixos na Agenda
+                    </button>
+                </section>
+            )}
+
             {/* ADR-059 D-5: Central de Regras de Negócio por Tenant */}
             {isManagement && <BusinessRulesSection tenantId={tenantId} />}
 

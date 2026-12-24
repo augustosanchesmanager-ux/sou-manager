@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Sunrise, Moon, AlertTriangle, Check } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { DEFAULT_AUTOMATION_SETTINGS, dailySummaryService } from '../services/dailySummaryService';
+import { isWhatsAppB2BCopilotEnabled } from '../src/lib/whatsapp/b2bCopilotFlag';
 import { businessDateInTimeZone } from '../shared/dates/timezone';
 import type {
   DailySummaryPayload,
@@ -277,11 +278,13 @@ export const DailySummary: React.FC = () => {
               onDispatch={handleSimulateDispatch}
             />
 
-            <AutomationSettingsCard
-              cardRef={automationCardRef}
-              settings={settings}
-              onConfigureInWhatsApp={() => navigate('/whatsapp-inbox/copilot')}
-            />
+            {isWhatsAppB2BCopilotEnabled() && (
+              <AutomationSettingsCard
+                cardRef={automationCardRef}
+                settings={settings}
+                onConfigureInWhatsApp={() => navigate('/whatsapp-inbox/copilot')}
+              />
+            )}
           </div>
         </div>
       </main>

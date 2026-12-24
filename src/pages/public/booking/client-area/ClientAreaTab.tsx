@@ -16,6 +16,7 @@ import { ClientAppointmentsPanel } from './ClientAppointmentsPanel';
 import { ClientSpendingPanel } from './ClientSpendingPanel';
 import { ClientReviewModal } from './ClientReviewModal';
 import { ClientRescheduleModal } from './ClientRescheduleModal';
+import { stripFixedScheduleMeta } from '../../../../utils/fixedScheduleEngine';
 
 interface ClientAreaTabProps {
   tenantId: string | null;
@@ -70,7 +71,7 @@ export const ClientAreaTab: React.FC<ClientAreaTabProps> = ({
 
   useEffect(() => {
     if (overview?.client) {
-      setPrefsDraft(overview.client.booking_preferences || '');
+      setPrefsDraft(stripFixedScheduleMeta(overview.client.booking_preferences));
       if (onSyncClientLead && overview.client.name && overview.client.phone) {
         onSyncClientLead(overview.client.name, overview.client.phone);
       }

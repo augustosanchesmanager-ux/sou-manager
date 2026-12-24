@@ -95,6 +95,33 @@ export function isConversationAiPaused(
   return !Number.isNaN(pausedUntilMs) && pausedUntilMs > nowMs;
 }
 
+export function getNextAiPauseExpirationMs(
+  conversations: ReadonlyArray<Pick<WhatsAppConversation, 'ai_paused_until'>>,
+  nowMs: number = Date.now(),
+): number | null {
+  let earliest: number | null = null;
+  for (const conv of conversations) {
+    if (!conv.ai_paused_until) continue;
+    const pausedUntilMs = Date.parse(conv.ai_paused_until);
+    if (Number.isNaN(pausedUntilMs) || pausedUntilMs <= nowMs) continue;
+    if (earliest === null || pausedUntilMs < earliest) {
+      earliest = pausedUntilMs;
+    }
+  }
+  return earliest;
+}
+
+export function getAiPauseExpiryDelayMs(
+  conversations: ReadonlyArray<Pick<WhatsAppConversation, 'ai_paused_until'>>,
+  nowMs: number = Date.now(),
+): number | null {
+  const nextExpirationMs = getNextAiPauseExpirationMs(conversations, nowMs);
+  if (nextExpirationMs === null) return null;
+
+  const MAX_TIMEOUT_MS = 2_147_483_647;
+  return Math.min(Math.max(50, nextExpirationMs - nowMs + 250), MAX_TIMEOUT_MS);
+}
+
 export function filterInboxConversations(
   conversations: WhatsAppConversation[],
   params: {

@@ -33,6 +33,7 @@ import {
   filterInboxConversations,
   formatAiPauseReasonLabel,
   formatWhatsAppPhone,
+  getAiPauseExpiryDelayMs,
   isConversationAiPaused,
   sortConversationsByLastMessage,
   whatsappInboxService,
@@ -156,6 +157,7 @@ const WhatsAppInbox: React.FC = () => {
   const [filterTab, setFilterTab] = useState<FilterTab>('open');
   const [aiFilter, setAiFilter] = useState<WhatsAppInboxAiFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [aiClockNowMs, setAiClockNowMs] = useState<number>(() => Date.now());
   const [selectedConversationId, setSelectedConversationId] = useState<string | null>(null);
 
   const [messages, setMessages] = useState<WhatsAppMessage[]>([]);
@@ -301,9 +303,30 @@ const WhatsAppInbox: React.FC = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages.length, selectedConversationId]);
 
+  useEffect(() => {
+    // Use the current wall clock, not aiClockNowMs: the displayed clock stops
+    // advancing while no pause is pending, so basing the delay on it would
+    // include the whole idle period if a pause arrives later via Realtime.
+    const nowMs = Date.now();
+    setAiClockNowMs((previousMs) =>
+      Math.abs(nowMs - previousMs) >= 1000 ? nowMs : previousMs,
+    );
+
+    const delayMs = getAiPauseExpiryDelayMs(conversations, nowMs);
+    if (delayMs === null) return undefined;
+
+    const timer = window.setTimeout(() => {
+      setAiClockNowMs(Date.now());
+    }, delayMs);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [conversations, aiClockNowMs]);
+
   const aiStateCounts = useMemo(
-    () => countInboxAiStates(conversations, filterTab),
-    [conversations, filterTab],
+    () => countInboxAiStates(conversations, filterTab, aiClockNowMs),
+    [conversations, filterTab, aiClockNowMs],
   );
 
   const filteredConversations = useMemo(
@@ -312,8 +335,9 @@ const WhatsAppInbox: React.FC = () => {
         statusTab: filterTab,
         aiFilter,
         searchQuery,
+        nowMs: aiClockNowMs,
       }),
-    [conversations, filterTab, aiFilter, searchQuery],
+    [conversations, filterTab, aiFilter, searchQuery, aiClockNowMs],
   );
 
   const totalUnread = useMemo(

@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 
 const mockUseAuth = vi.fn();
 const mockUseFeatureFlags = vi.fn();
+const mockB2BCopilotEnabled = vi.fn(() => true);
 const supabaseState = vi.hoisted(() => ({
   settingsError: null as { message: string } | null,
   upsertError: null as { message: string } | null,
@@ -24,6 +25,10 @@ vi.mock('../../context/AuthContext', () => ({
 
 vi.mock('../../src/hooks/useFeatureFlags', () => ({
   useFeatureFlags: () => mockUseFeatureFlags(),
+}));
+
+vi.mock('../../src/lib/whatsapp/b2bCopilotFlag', () => ({
+  isWhatsAppB2BCopilotEnabled: () => mockB2BCopilotEnabled(),
 }));
 
 vi.mock('../../services/supabaseClient', () => {
@@ -92,6 +97,7 @@ describe('Central WhatsApp — Opção A Enxuta (RBAC, Copiloto B2B, Histórico 
     supabaseState.summaryLogsError = null;
     supabaseState.alertLogsError = null;
     mockUseFeatureFlags.mockReturnValue({ can: () => true });
+    mockB2BCopilotEnabled.mockReturnValue(true);
   });
 
   it('should_render_all_4_tabs_and_mobile_selector_when_user_is_manager_with_whatsapp_feature', () => {

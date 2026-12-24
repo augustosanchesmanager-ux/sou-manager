@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { isManagerAccessRole, useAuth } from '../../context/AuthContext';
 import { useFeatureFlags } from '../../src/hooks/useFeatureFlags';
+import { isWhatsAppB2BCopilotEnabled } from '../../src/lib/whatsapp/b2bCopilotFlag';
 
 export type WhatsAppHubTabKey = 'inbox' | 'config' | 'copilot' | 'history';
 
@@ -31,6 +32,7 @@ export const WhatsAppHubTabs: React.FC<WhatsAppHubTabsProps> = ({ activeTab }) =
 
   const isManager = isManagerAccessRole(accessRole);
   const hasB2CWhatsApp = can('whatsapp');
+  const b2bCopilotEnabled = isWhatsAppB2BCopilotEnabled();
 
   const tabs: HubTabItem[] = [];
 
@@ -54,7 +56,7 @@ export const WhatsAppHubTabs: React.FC<WhatsAppHubTabsProps> = ({ activeTab }) =
     });
   }
 
-  if (isManager) {
+  if (isManager && b2bCopilotEnabled) {
     tabs.push(
       {
         key: 'copilot',
