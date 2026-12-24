@@ -16,8 +16,18 @@ import {
   Ban,
   Download,
   QrCode,
-  CalendarOff
+  CalendarOff,
+  Search
 } from 'lucide-react';
+import { ScheduleClientSearchModal } from '../components/schedule/cockpit/ScheduleClientSearchModal';
+import { ScheduleWhatsAppPanel } from '../components/schedule/cockpit/ScheduleWhatsAppPanel';
+import { useScheduleWhatsAppCockpit } from '../src/hooks/useScheduleWhatsAppCockpit';
+import type {
+  CockpitAppointmentSummary,
+  CockpitSearchableClient,
+} from '../src/utils/scheduleCockpitSearch';
+import type { Client as DomainClient } from '../domain/client/types';
+import ClientProfile360Drawer from '../components/customers/ClientProfile360Drawer';
 import { BookingQrCodePanel } from '../src/components/qrcode/BookingQrCodePanel';
 import { supabase, getScopedClient, ensureAppSupportsModule } from '../services/supabaseClient';
 import { generateIdempotencyKey } from '@/src/utils/idempotency';
@@ -239,6 +249,13 @@ const Schedule: React.FC = () => {
   const [pendingBlockConflictCount, setPendingBlockConflictCount] = useState(0);
   const [isWaitlistModalOpen, setIsWaitlistModalOpen] = useState(false);
   const [waitlistWaitingCount, setWaitlistWaitingCount] = useState(0);
+  const [isClientSearchOpen, setIsClientSearchOpen] = useState(false);
+  const [cockpitProfileClient, setCockpitProfileClient] = useState<DomainClient | null>(null);
+  const [cockpitWalkInPrefill, setCockpitWalkInPrefill] = useState<{
+    clientId?: string | null;
+    name: string;
+    phone: string;
+  } | null>(null);
 
   const refreshWaitlistCount = useCallback(async () => {
     if (!tenantId) return;
@@ -2615,6 +2632,88 @@ const Schedule: React.FC = () => {
     }
   };
 
+  const toCalendarAppointmentFromSummary = useCallback((summary: CockpitAppointmentSummary): CalendarAppointment => {
+    const startDate = new Date(summary.start_time);
+    const startDecimal = Number.isNaN(startDate.getTime())
+      ? 9
+      : startDate.getHours() + startDate.getMinutes() / 60;
+    const durationHours = Math.max(0.25, (summary.duration || 30) / 60);
+    return {
+      id: summary.id,
+      clientId: summary.client_id || undefined,
+      client: summary.client_name || 'Cliente',
+      clientPhone: summary.client_phone || '',
+      service: summary.service_name || '',
+      serviceId: summary.service_id || undefined,
+      staffId: summary.staff_id || (staffList[0]?.id ?? ''),
+      staffName: summary.staff_name || '',
+      date: toLocalDateKey(summary.start_time),
+      start: startDecimal,
+      startTime: summary.start_time,
+      duration: durationHours,
+      status: summary.status || 'scheduled',
+      price: 0,
+      notes: '',
+      source: 'manual',
+      color: '#B88A44',
+    };
+  }, [staffList]);
+
+  const whatsAppCockpit = useScheduleWhatsAppCockpit(tenantId ?? null, clientsList);
+
+  const handleConfirmPresenceFromCockpit = useCallback(async (summary: CockpitAppointmentSummary) => {
+    if (!tenantId) return;
+    try {
+      await appointmentRepository.updateStatus(summary.id, 'confirmed', tenantId, appSlug);
+      setToast({ message: 'Presença confirmada!', type: 'success' });
+      void fetchAppointments();
+      void whatsAppCockpit.refreshConversations();
+    } catch (err) {
+      setToast({
+        message: err instanceof Error ? err.message : 'Não foi possível confirmar presença.',
+        type: 'error',
+      });
+    }
+  }, [tenantId, appSlug, fetchAppointments, whatsAppCockpit]);
+
+  const handleOpenAppointmentFromCockpit = useCallback((summary: CockpitAppointmentSummary) => {
+    handleEditAppointment(toCalendarAppointmentFromSummary(summary));
+  }, [toCalendarAppointmentFromSummary]);
+
+  const handleScheduleNewFromCockpit = useCallback((payload: {
+    client: CockpitSearchableClient | null;
+    name: string;
+    phone: string;
+  }) => {
+    setEditingAppointmentId(null);
+    setEditingComandaStatus(null);
+    setSelectedClientId(payload.client?.id || null);
+    setFormData((prev) => ({
+      ...prev,
+      client: payload.client?.name || payload.name,
+      clientPhone: payload.client?.phone || payload.phone,
+      service: '',
+      serviceIds: [],
+      duration: 0,
+      notes: '',
+    }));
+    setChefClubInfo(null);
+    setIsModalOpen(true);
+  }, []);
+
+  const handleWalkInFromCockpit = useCallback((payload: {
+    client: CockpitSearchableClient | null;
+    name: string;
+    phone: string;
+  }) => {
+    setCockpitWalkInPrefill({
+      clientId: payload.client?.id ?? null,
+      name: payload.client?.name || payload.name,
+      phone: payload.client?.phone || payload.phone,
+    });
+    setShowQuickWalkInModal(true);
+  }, []);
+
   const handleOpenClient = (appointment: CalendarAppointment) => {
     if (appointment.clientId) {
       navigate('/clients', { state: { openClientId: appointment.clientId } });
@@ -2990,6 +3089,18 @@ Podemos confirmar? 😄`;
               <ChevronDown size={12} className="text-stone-500 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
             </div>
 
+            {/* Ação: Buscar Cliente (Cockpit Etapa 1) */}
+            <button
+              type="button"
+              onClick={() => setIsClientSearchOpen(true)}
+              className="px-2.5 py-1.5 text-xs font-semibold bg-zinc-900 border border-zinc-800 text-stone-200 rounded-lg hover:border-[#B88A44] hover:text-[#B88A44] transition-all cursor-pointer flex items-center gap-1.5"
+              title="Buscar cliente e conferir agendamento"
+              aria-label="Buscar cliente"
+            >
+              <Search size={14} className="text-[#B88A44]" />
+              <span>Buscar</span>
+            </button>
+
             {/* Ação: Lançar + Baixar (PDV Rápido Simultâneo) */}
             <button
               type="button"
@@ -3208,6 +3319,8 @@ Podemos confirmar? 😄`;
         orderLabel={orderLabel}
       />
 
+      <div className="flex items-start gap-4">
+        <div className="min-w-0 flex-1">
       {displayMode === 'chair' ? (
         <BarberChairQueue
           appointments={appointments}
@@ -4191,6 +4304,25 @@ Podemos confirmar? 😄`;
           </div>
         </div>
       )}
+        </div>
+
+        <ScheduleWhatsAppPanel
+          isVisible={whatsAppCockpit.isPanelVisible}
+          isCollapsed={whatsAppCockpit.isCollapsed}
+          onToggleCollapse={whatsAppCockpit.toggleCollapsed}
+          conversations={whatsAppCockpit.conversations}
+          appointmentContextByConversationId={whatsAppCockpit.appointmentContextByConversationId}
+          totalUnreadCount={whatsAppCockpit.totalUnreadCount}
+          loading={whatsAppCockpit.loading}
+          schemaUnavailable={whatsAppCockpit.schemaUnavailable}
+          togglingAiId={whatsAppCockpit.togglingAiId}
+          onToggleAiPause={whatsAppCockpit.toggleAiPause}
+          onConfirmPresence={(apt) => { void handleConfirmPresenceFromCockpit(apt); }}
+          onReschedule={handleOpenAppointmentFromCockpit}
+          onScheduleNew={handleScheduleNewFromCockpit}
+          onWalkIn={handleWalkInFromCockpit}
+        />
+      </div>
 
       <Modal
         isOpen={isModalOpen}
@@ -5750,14 +5882,66 @@ Podemos confirmar? 😄`;
 
       <QuickWalkInModal
         isOpen={showQuickWalkInModal}
-        onClose={() => setShowQuickWalkInModal(false)}
+        onClose={() => {
+          setShowQuickWalkInModal(false);
+          setCockpitWalkInPrefill(null);
+        }}
         staffList={staffList}
         servicesList={servicesList.map((s) => ({ ...s, price: s.price ?? 0 }))}
         clientsList={clientsList}
         defaultStaffId={selectedQueueStaffId !== 'all' ? selectedQueueStaffId : currentUserStaff?.id || staffList[0]?.id}
+        prefillClient={cockpitWalkInPrefill}
         onSubmitWalkIn={handleQuickWalkIn}
         isSubmitting={isWalkInSubmitting}
       />
+
+      <ScheduleClientSearchModal
+        isOpen={isClientSearchOpen}
+        onClose={() => setIsClientSearchOpen(false)}
+        tenantId={tenantId ?? null}
+        onOpenClientProfile={(client) => setCockpitProfileClient(client)}
+        onOpenAppointment={handleOpenAppointmentFromCockpit}
+        onNavigateFullClient={(client) => navigate('/clients', { state: { openClientId: client.id } })}
+      />
+
+      {cockpitProfileClient && (
+        <ClientProfile360Drawer
+          isOpen={Boolean(cockpitProfileClient)}
+          onClose={() => setCockpitProfileClient(null)}
+          client={cockpitProfileClient}
+          onClientUpdated={(updated) => {
+            setCockpitProfileClient(updated);
+            setClientsList((prev) => prev.map((c) => (c.id === updated.id ? { ...c, name: updated.name, phone: updated.phone } : c)));
+          }}
+          chefClub={null}
+          openComandas={[]}
+          openComandasCount={0}
+          openComandasLoading={false}
+          upcomingAppointments={[]}
+          upcomingLoading={false}
+          preferredBarber={null}
+          visitsCount={0}
+          averageTicket={0}
+          staffOptions={staffList.map((s) => ({ id: s.id, name: s.name, avatar: s.avatar ?? null }))}
+          tenantId={tenantId ?? null}
+          currentUserId={user?.id ?? null}
+          orderLabel={orderLabel}
+          orderLabelLower={orderLabel.toLowerCase()}
+          orderPluralLower={`${orderLabel.toLowerCase()}s`}
+          serviceLabel={serviceLabel}
+          isEsteticaApp={isEsteticaApp}
+          onToast={(t) => setToast({ message: t.message, type: t.type === 'warning' ? 'info' : t.type })}
+          onOpenComanda={(comandaId) => navigate(`/checkout/${comandaId}`)}
+          onBookAppointment={(params) => {
+            setCockpitProfileClient(null);
+            handleScheduleNewFromCockpit({
+              client: cockpitProfileClient,
+              name: params?.clientName || cockpitProfileClient?.name || '',
+              phone: params?.clientPhone || cockpitProfileClient?.phone || '',
+            });
+          }}
+        />
+      )}
 
       {showOverbookModal && (
         <div className="fixed inset-0 z-[110] flex items-center justify-center p-4">
