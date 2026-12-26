@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   ChevronLeft,
@@ -17,7 +18,9 @@ import {
   Download,
   QrCode,
   CalendarOff,
-  Search
+  Search,
+  Scissors,
+  CheckCircle2
 } from 'lucide-react';
 import { ScheduleClientSearchModal } from '../components/schedule/cockpit/ScheduleClientSearchModal';
 import { ScheduleWhatsAppPanel } from '../components/schedule/cockpit/ScheduleWhatsAppPanel';
@@ -759,7 +762,7 @@ const Schedule: React.FC = () => {
   }, [accessRole, appSlug, serviceLabel, tenantId, user?.id]);
 
   // Fetch appointments for the selected date (or week)
-  const fetchAppointments = useCallback(async () => {
+  const fetchAppointments = useCallback(async (options?: { silent?: boolean }) => {
     if (!tenantId) {
       setAppointments([]);
       setComandasByAppointment({});
@@ -767,7 +770,9 @@ const Schedule: React.FC = () => {
       return;
     }
 
-    setLoading(true);
+    if (!options?.silent) {
+      setLoading(true);
+    }
     try {
       let rangeStart: string;
       let rangeEnd: string;
@@ -1287,9 +1292,11 @@ const Schedule: React.FC = () => {
     const columnRect = e.currentTarget.getBoundingClientRect();
     const yPosition = e.clientY - columnRect.top;
 
-    // Calcula o novo horário dinamicamente
+    // Calcula o novo horário dinamicamente (respeita escala compacta no modo Dia)
     const percentage = yPosition / columnRect.height;
-    const exactHour = SCHEDULE_START_HOUR + (percentage * SCHEDULE_TOTAL_HOURS);
+    const dropRangeStart = viewMode === 'day' ? dayTimelineRange.startHour : SCHEDULE_START_HOUR;
+    const dropRangeTotal = viewMode === 'day' ? dayTimelineRange.totalHours : SCHEDULE_TOTAL_HOURS;
+    const exactHour = dropRangeStart + (percentage * dropRangeTotal);
 
     // Arredonda para blocos de 5 minutos mais próximos
     const roundedHour = Math.round(exactHour * 12) / 12;
@@ -1453,8 +1460,9 @@ const Schedule: React.FC = () => {
       });
 
       setToast({ message: 'Agendamento cancelado com sucesso.', type: 'info' });
+      setAppointments((prev) => prev.filter((apt) => apt.id !== appointmentId));
       closeDetailDrawer();
-      fetchAppointments();
+      void fetchAppointments({ silent: true });
     } catch (err) {
       console.error('Error cancelling appointment:', err);
       if (err instanceof AppointmentError && err.code === 'PAYMENT_DECISION_REQUIRED') {
@@ -1511,8 +1519,9 @@ const Schedule: React.FC = () => {
             message: 'Agendamento cancelado. Comanda mantida no balcão com os produtos avulsos.',
             type: 'info',
           });
+          setAppointments((prev) => prev.filter((apt) => apt.id !== targetAppointment.id));
           closeDetailDrawer();
-          fetchAppointments();
+          void fetchAppointments({ silent: true });
           setAppointmentToCancel(null);
           return;
         }
@@ -2185,14 +2194,30 @@ const Schedule: React.FC = () => {
     return date.toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' });
   };
 
+  const visibleStaffList = React.useMemo(() => {
+    if (listFilters.professional === 'all') return staffList;
+    return staffList.filter((s) => s.id === listFilters.professional);
+  }, [staffList, listFilters.professional]);
+
   const visibleAppointments = React.useMemo(() => {
+    const matchesProfessional = (appointment: CalendarAppointment) =>
+      listFilters.professional === 'all' || appointment.staffId === listFilters.professional;
+
     if (viewMode === 'week') {
       const weekKeys = new Set(weekDays.map((day) => toDateKey(day)));
-      return appointments.filter((appointment) => weekKeys.has(toDateKey(appointment.date || appointment.startTime)));
+      return appointments.filter(
+        (appointment) =>
+          weekKeys.has(toDateKey(appointment.date || appointment.startTime)) &&
+          matchesProfessional(appointment),
+      );
     }
 
-    return appointments.filter((appointment) => toDateKey(appointment.date || appointment.startTime) === selectedDateKey);
-  }, [appointments, selectedDateKey, viewMode, weekDays]);
+    return appointments.filter(
+      (appointment) =>
+        toDateKey(appointment.date || appointment.startTime) === selectedDateKey &&
+        matchesProfessional(appointment),
+    );
+  }, [appointments, selectedDateKey, viewMode, weekDays, listFilters.professional]);
 
   const reconciliationAppointments = React.useMemo(() => {
     return appointments.filter((appointment) => {
@@ -2251,11 +2276,40 @@ const Schedule: React.FC = () => {
   const visibleBlockCount = React.useMemo(() => viewMode === 'week'
     ? scheduleBlocks.filter((block) => weekDays.some((day) => blockAppliesToDate(block, toDateKey(day)))).length
     : scheduleBlocks.filter((block) => blockAppliesToDate(block, selectedDateKey)).length, [viewMode, scheduleBlocks, weekDays, selectedDateKey]);
-  // Largura mínima da Grade: garante rolagem horizontal no mobile em vez de colunas espremidas.
-  const scheduleGridTimeGutterWidth = 80;
-  const dayGridMinWidth = scheduleGridTimeGutterWidth + staffList.length * 128;
+  // Escala compacta de 30 minutos para a Grade do Dia (alinhada ao visual de referência: 08:00–19:30+ sem rolagem excessiva)
+  const dayTimelineRange = React.useMemo(() => {
+    const activeApts = appointments.filter((apt) => normalizeAppointmentStatus(apt.status) !== 'cancelled');
+    let minStart = 8;
+    let maxEnd = 19.5;
+    for (const apt of activeApts) {
+      if (apt.start < minStart) {
+        minStart = Math.max(SCHEDULE_START_HOUR, Math.floor(apt.start));
+      }
+      const aptEnd = apt.start + Math.max(apt.duration || 0.5, 0.5);
+      if (aptEnd > maxEnd) {
+        maxEnd = Math.min(SCHEDULE_END_HOUR, Math.ceil(aptEnd * 2) / 2);
+      }
+    }
+    const slots = buildSelectableTimeSlots(minStart, maxEnd, 30);
+    const totalHours = Math.max(1, maxEnd - minStart);
+    const gridHeightPx = Math.max(760, Math.round(slots.length * 46));
+    return { startHour: minStart, endHour: maxEnd, totalHours, slots, gridHeightPx };
+  }, [appointments]);
+
+  const getDayTimelinePercent = useCallback(
+    (value: number) => {
+      const clamped = Math.max(dayTimelineRange.startHour, Math.min(dayTimelineRange.endHour, value));
+      return ((clamped - dayTimelineRange.startHour) / dayTimelineRange.totalHours) * 100;
+    },
+    [dayTimelineRange.endHour, dayTimelineRange.startHour, dayTimelineRange.totalHours],
+  );
+
+  // Largura mínima da Grade: sem forçar rolagem horizontal no desktop compacto (<= 4 barbeiros cabem sem scroll)
+  const scheduleGridTimeGutterWidth = 56;
+  const dayGridMinWidth = visibleStaffList.length > 4 ? scheduleGridTimeGutterWidth + visibleStaffList.length * 200 : undefined;
   const weekGridMinWidth = scheduleGridTimeGutterWidth + weekDays.length * 96;
-  const formatScheduleCurrency = (value: number) => `R$ ${Number(value || 0).toFixed(2).replace('.', ',')}`;
+  const formatScheduleCurrency = (value: number) =>
+    `R$ ${Number(value || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
   const escapeCSV = (value: string | number | null | undefined) => {
     const normalized = value == null ? '' : String(value);
@@ -3070,9 +3124,9 @@ Podemos confirmar? 😄`;
           </div>
 
           {/* Direita: Filtro de Profissional, Ações Rápidas & Toggle de Modo Foco */}
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
             {/* Select de Profissional */}
-            <div className="relative hidden xl:block">
+            <div className="relative hidden md:block">
               <select
                 value={listFilters.professional}
                 onChange={(e) => setListFilters((prev) => ({ ...prev, professional: e.target.value }))}
@@ -3208,9 +3262,9 @@ Podemos confirmar? 😄`;
 
         {/* LINHA 2: Régua Slim dos Dias da Semana & Métricas em Linha Única */}
         {isHeaderExpanded && (
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between px-4 sm:px-6 py-2 gap-2.5 bg-zinc-950/60 animate-in fade-in duration-150">
+          <div className="flex flex-wrap items-center justify-between px-4 sm:px-6 py-2.5 gap-x-4 gap-y-2 bg-zinc-950/70 animate-in fade-in duration-150">
             {/* Dias da Semana (Chips Compactos) */}
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden py-0.5 shrink-0">
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden py-0.5 min-w-0">
               {weekDays.map((day) => {
                 const dayKey = toDateKey(day);
                 const isActive = dayKey === selectedDateKey;
@@ -3225,7 +3279,7 @@ Podemos confirmar? 😄`;
                     onClick={() => setSelectedDate(day)}
                     className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs transition-all cursor-pointer whitespace-nowrap ${
                       isActive
-                        ? 'bg-[#B88A44] border-[#B88A44] text-zinc-950 font-black shadow-sm scale-102'
+                        ? 'bg-[#B88A44] border-[#B88A44] text-zinc-950 font-black shadow-sm'
                         : 'bg-zinc-900 border-zinc-800 text-stone-400 hover:text-stone-200 hover:border-zinc-700'
                     }`}
                   >
@@ -3236,78 +3290,27 @@ Podemos confirmar? 😄`;
               })}
             </div>
 
-            {/* Indicadores Minimalistas em Linha & Mini Ocupação */}
-            <div className="flex items-center gap-3 sm:gap-4 text-xs text-stone-400 overflow-x-auto no-scrollbar [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden py-0.5 justify-between lg:justify-end">
+            {/* Indicadores Minimalistas em Linha Única */}
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-stone-400 tabular-nums py-0.5 min-w-0">
               <span className="whitespace-nowrap">
-                <strong className="text-stone-200 font-bold">{loading ? '...' : String(visibleAppointments.length).padStart(2, '0')}</strong> atendi.
+                <strong className="text-stone-100 font-bold">{loading ? '...' : String(visibleAppointments.length).padStart(2, '0')}</strong> atendi.
               </span>
               <span className="text-zinc-700">•</span>
               <span className="whitespace-nowrap">
-                <strong className="text-stone-200 font-bold">{loading ? '...' : String(visiblePendingCount).padStart(2, '0')}</strong> pend.
+                <strong className="text-stone-100 font-bold">{loading ? '...' : String(visiblePendingCount).padStart(2, '0')}</strong> pend.
               </span>
               <span className="text-zinc-700">•</span>
               <span className="whitespace-nowrap">
-                <strong className="text-stone-200 font-bold">{loading ? '...' : String(visibleOpenComandasCount).padStart(2, '0')}</strong> {orderPluralLabel}
+                <strong className="text-stone-100 font-bold">{loading ? '...' : String(visibleOpenComandasCount).padStart(2, '0')}</strong> {orderPluralLabel}
               </span>
               <span className="text-zinc-700">•</span>
-              <span className="whitespace-nowrap text-[#B88A44]">
+              <span className="whitespace-nowrap">
                 <strong className="text-stone-100 font-extrabold">{loading ? '...' : formatScheduleCurrency(visibleExpectedRevenue)}</strong>
               </span>
-
-              {/* Mini Badges de Ocupação dos Barbeiros */}
-              {barberOccupancies.length > 0 && (
-                <>
-                  <span className="text-zinc-700 hidden sm:inline">•</span>
-                  <div className="hidden sm:flex items-center gap-1.5">
-                    {barberOccupancies.map((b) => (
-                      <span
-                        key={b.id}
-                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-[10px] text-stone-300 font-mono"
-                        title={`${b.fullName}: ${b.count} agendamento(s) · ${b.availableSlots} vaga(s) livre(s) · ${b.occupancy}% de ocupação`}
-                      >
-                        <span className="font-bold text-[#B88A44]">{b.initials}:</span>
-                        <span>{b.count}/{b.availableSlots}/{b.occupancy}%</span>
-                      </span>
-                    ))}
-                  </div>
-                </>
-              )}
             </div>
           </div>
         )}
       </header>
-
-      {(pendingBlockRequestCount > 0 || pendingBlockConflictCount > 0) && !isBarberRole && (
-        <div className="mb-3 rounded-xl border border-amber-300/80 dark:border-amber-500/30 bg-amber-50/80 dark:bg-amber-950/20 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div className="flex flex-wrap items-center gap-3 text-amber-900 dark:text-amber-200 font-semibold">
-            {pendingBlockRequestCount > 0 && (
-              <button
-                type="button"
-                onClick={() => navigate('/time-off?tab=requests')}
-                className="hover:underline cursor-pointer"
-              >
-                • {pendingBlockRequestCount} pedido(s) de folga aguardando aprovação
-              </button>
-            )}
-            {pendingBlockConflictCount > 0 && (
-              <button
-                type="button"
-                onClick={() => navigate('/time-off?tab=conflicts')}
-                className="hover:underline cursor-pointer text-rose-700 dark:text-rose-300"
-              >
-                • {pendingBlockConflictCount} cliente(s) aguardando remarcação por folga/fechamento
-              </button>
-            )}
-          </div>
-          <button
-            type="button"
-            onClick={() => navigate('/time-off')}
-            className="px-3 py-1 rounded-lg bg-amber-500 text-night font-black text-[11px] hover:bg-amber-400 cursor-pointer"
-          >
-            Gerenciar agora
-          </button>
-        </div>
-      )}
 
       <DailyReconciliationBar
         appointments={reconciliationAppointments}
@@ -3354,7 +3357,13 @@ Podemos confirmar? 😄`;
         {/* DASHBOARD INDICATORS - Ocultos para simplificar */}
         <div className="hidden" />
 
-        <div className="flex-1 bg-white dark:bg-surface-dark rounded-2xl border border-slate-200 dark:border-border-dark overflow-hidden flex flex-col shadow-sm min-w-0">
+        <div
+          className={`flex-1 flex flex-col min-w-0 ${
+            viewMode === 'week'
+              ? 'bg-white dark:bg-surface-dark rounded-2xl border border-slate-200 dark:border-border-dark overflow-hidden shadow-sm'
+              : 'bg-transparent'
+          }`}
+        >
           {viewMode === 'week' ? (
             <div className="w-full overflow-x-auto custom-scrollbar">
               <div className="flex border-b border-slate-200 dark:border-border-dark shrink-0" style={{ minWidth: weekGridMinWidth }}>
@@ -3431,7 +3440,13 @@ Podemos confirmar? 😄`;
                       {weekDays.map((day, di) => {
                         const dayApts = appointments.filter(a => {
                           const d = new Date((a as any).date);
-                          return d.toDateString() === day.toDateString();
+                          const matchesProfessional =
+                            listFilters.professional === 'all' || a.staffId === listFilters.professional;
+                          return (
+                            d.toDateString() === day.toDateString() &&
+                            matchesProfessional &&
+                            normalizeAppointmentStatus(a.status) !== 'cancelled'
+                          );
                         });
                         const dayKey = toDateKey(day);
                         const dayBlocks = getBlocksForDate(scheduleBlocks, dayKey);
@@ -3575,163 +3590,34 @@ Podemos confirmar? 😄`;
             </div>
           ) : (
             <div className="w-full overflow-x-auto custom-scrollbar">
-              <div className="flex border-b border-slate-200 dark:border-border-dark" style={{ minWidth: dayGridMinWidth }}>
-                <div className="sticky left-0 z-30 w-20 shrink-0 border-r border-slate-200 dark:border-border-dark bg-slate-50 dark:bg-white/5"></div>
-                <div className="flex-1 flex">
-                  {staffList.length === 0 ? (
-                    <div className="flex-1 py-4 text-center text-sm text-slate-500">Nenhum profissional encontrado</div>
-                  ) : (
-                    staffList.map(resource => (
-                      <div key={resource.id} className="min-w-[128px] flex-1 py-3 px-2 border-r border-slate-200 dark:border-border-dark last:border-r-0 flex flex-col items-center justify-center gap-1.5 relative">
-                        {resource.avatar && !resource.avatar.includes('ui-avatars.com') ? (
-                          <div
-                            className="size-10 rounded-full bg-slate-200 dark:bg-[#12110F] overflow-hidden border border-[#B88A44]/60 bg-cover bg-center shadow-xs"
-                            style={{ backgroundImage: `url(${resource.avatar})` }}
-                          />
-                        ) : (
-                          <div
-                            className="size-10 rounded-full bg-[#12110F] text-[#E8DFC9] border border-[#B88A44] flex items-center justify-center font-black text-xs tracking-wider shadow-xs"
-                            title={resource.name}
-                          >
-                            {resource.name
-                              .split(' ')
-                              .map((n: string) => n[0])
-                              .slice(0, 2)
-                              .join('')
-                              .toUpperCase()}
-                          </div>
-                        )}
-                        <div className="text-center w-full px-1 flex flex-col items-center">
-                          <p className="text-sm font-bold text-slate-900 dark:text-white leading-none truncate max-w-full" title={resource.name}>
-                            {resource.name}
-                          </p>
-                          <p className="text-[10px] text-slate-500 dark:text-zinc-400 mt-1 uppercase tracking-wide">
-                            {getVisibleRoleLabel(resource.role)}
-                          </p>
-
-                          {/* Barra discreta de capacidade/ocupação da agenda */}
-                          {(() => {
-                            const occData = barberOccupancies.find(b => b.id === resource.id);
-                            const occ = occData?.occupancy ?? 0;
-                            const count = occData?.count ?? 0;
-                            const availableSlots = occData?.availableSlots ?? 10;
-
-                            return (
-                              <div
-                                className="w-full max-w-[136px] mt-1.5 space-y-1 cursor-default"
-                                title={`${resource.name}: ${count} agendamento(s) · ${availableSlots} vaga(s) livre(s) · ${occ}% de ocupação`}
-                              >
-                                <div className="flex items-center justify-between gap-1 text-[9px] font-mono leading-none">
-                                  <span className="text-[8px] uppercase tracking-wider text-slate-400 dark:text-zinc-500 font-sans font-semibold shrink-0">
-                                    Ocupação
-                                  </span>
-                                  <span className={`font-bold whitespace-nowrap ${occ >= 80 ? 'text-amber-500' : occ > 0 ? 'text-[#B88A44]' : 'text-slate-400 dark:text-zinc-600'}`}>
-                                    {count}/{availableSlots}/{occ}%
-                                  </span>
-                                </div>
-                                <div className="w-full h-1 bg-slate-200 dark:bg-zinc-800 rounded-full overflow-hidden">
-                                  <div
-                                    className={`h-full rounded-full transition-all duration-300 ${
-                                      occ >= 80
-                                        ? 'bg-amber-500'
-                                        : occ > 0
-                                        ? 'bg-[#B88A44]'
-                                        : 'bg-transparent'
-                                    }`}
-                                    style={{ width: `${Math.min(occ, 100)}%` }}
-                                  />
-                                </div>
-                              </div>
-                            );
-                          })()}
-                        </div>
-
-                        {/* Gatilho de Bloqueio Rápido por Coluna */}
-                        <div className="relative mt-1">
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setActiveQuickBlockMenuStaffId(prev => prev === resource.id ? null : resource.id);
-                            }}
-                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 hover:bg-slate-200 dark:bg-white/5 dark:hover:bg-white/10 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-white/10 transition-colors shadow-xs"
-                            title="Bloqueio rápido de horário"
-                          >
-                            <span className="material-symbols-outlined text-[12px] text-amber-500">lock_clock</span>
-                            Pausa
-                            <span className="material-symbols-outlined text-[10px]">expand_more</span>
-                          </button>
-
-                          {/* Menu Dropdown de Presets Rápidos */}
-                          {activeQuickBlockMenuStaffId === resource.id && (
-                            <>
-                              <div
-                                className="fixed inset-0 z-40"
-                                onClick={() => setActiveQuickBlockMenuStaffId(null)}
-                              />
-                              <div className="absolute top-full left-1/2 -translate-x-1/2 mt-1 w-48 bg-white dark:bg-card-dark border border-slate-200 dark:border-white/10 rounded-2xl shadow-xl p-1.5 z-50 flex flex-col gap-1 text-left">
-                                <div className="px-2 py-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider border-b border-slate-100 dark:border-white/5">
-                                  Bloquear {resource.name.split(' ')[0]}
-                                </div>
-                                {QUICK_BLOCK_PRESETS.map((preset) => (
-                                  <button
-                                    key={preset.id}
-                                    type="button"
-                                    onClick={() => {
-                                      setActiveQuickBlockMenuStaffId(null);
-                                      void handleQuickBlockForStaff(resource.id, resource.name, preset.id);
-                                    }}
-                                    className="w-full px-2 py-1.5 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/10 flex items-center justify-between transition-colors"
-                                  >
-                                    <span>{preset.label}</span>
-                                    <span className="text-[10px] text-slate-400 tabular-nums">
-                                      {preset.durationMinutes ? `${preset.durationMinutes}m` : 'Dia todo'}
-                                    </span>
-                                  </button>
-                                ))}
-                                <div className="my-0.5 border-t border-slate-100 dark:border-white/5" />
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setActiveQuickBlockMenuStaffId(null);
-                                    handleOpenCreateBlockModal(resource.id);
-                                  }}
-                                  className="w-full px-2 py-1.5 rounded-lg text-xs font-bold text-[#B88A44] hover:bg-[#B88A44]/10 flex items-center gap-1.5 transition-colors"
-                                >
-                                  <Plus size={13} strokeWidth={2.5} />
-                                  <span>Bloqueio personalizado</span>
-                                </button>
-                              </div>
-                            </>
-                          )}
-                        </div>
-                      </div>
-                    ))
-                  )}
+              {loading ? (
+                <div className="flex items-center justify-center py-20">
+                  <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
                 </div>
-              </div>
-
-              <div className="relative">
-                {loading ? (
-                  <div className="flex items-center justify-center py-20">
-                    <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
-                  </div>
-                ) : (
-                  <div className="flex min-h-[3468px]" style={{ minWidth: (viewMode as 'day' | 'week') === 'week' ? weekGridMinWidth : dayGridMinWidth }}>
-                    <div className="sticky left-0 z-30 w-20 shrink-0 border-r border-slate-200 dark:border-border-dark bg-slate-50 dark:bg-white/5 flex flex-col">
-                      {dynamicTimeSlots.map(hour => {
+              ) : visibleStaffList.length === 0 ? (
+                <div className="py-12 text-center text-sm text-slate-500">Nenhum profissional encontrado</div>
+              ) : (
+                <div
+                  className="flex items-stretch gap-2.5 w-full"
+                  style={dayGridMinWidth ? { minWidth: dayGridMinWidth } : undefined}
+                >
+                  {/* Régua de horários compacta (30 em 30 min) */}
+                  <div className="sticky left-0 z-30 w-14 shrink-0 flex flex-col bg-transparent">
+                    <div className="h-[58px] shrink-0" />
+                    <div
+                      className="relative flex flex-col"
+                      style={{ height: `${dayTimelineRange.gridHeightPx}px` }}
+                    >
+                      {dayTimelineRange.slots.map((hour) => {
                         const slotMinutes = decimalHoursToMinutes(hour);
                         const isFullHour = slotMinutes % 60 === 0;
-                        const isHalfHour = slotMinutes % 60 === 30;
                         return (
                           <div
                             key={slotMinutes}
-                            className={`flex-1 flex items-start justify-center pt-1.5 relative tabular-nums tracking-[-0.02em] ${
+                            className={`flex-1 flex items-start justify-end pr-2 pt-0.5 tabular-nums tracking-[-0.02em] border-t ${
                               isFullHour
-                                ? 'border-b border-slate-200 dark:border-border-dark text-xs font-bold text-slate-600 dark:text-slate-300'
-                                : isHalfHour
-                                  ? 'border-b border-slate-200/80 dark:border-border-dark/70 text-[11px] font-semibold text-slate-500 dark:text-slate-400'
-                                  : 'border-b border-slate-100 dark:border-border-dark/40 text-[10px] font-medium text-slate-400 dark:text-slate-500'
+                                ? 'border-slate-200/80 dark:border-zinc-800/80 text-[11px] font-bold text-slate-700 dark:text-stone-300'
+                                : 'border-slate-100/80 dark:border-zinc-900/80 text-[10px] font-medium text-slate-400 dark:text-stone-500'
                             }`}
                           >
                             {getDecimalTimeLabel(hour)}
@@ -3739,258 +3625,397 @@ Podemos confirmar? 😄`;
                         );
                       })}
                     </div>
+                  </div>
 
-                    <div className="flex-1 flex relative">
-                      <div className="absolute inset-0 flex flex-col z-0">
-                        {dynamicTimeSlots.map(hour => {
-                          const slotMinutes = decimalHoursToMinutes(hour);
-                          const isFullHour = slotMinutes % 60 === 0;
-                          return (
-                            <div
-                              key={slotMinutes}
-                              className={`flex-1 border-b ${
-                                isFullHour
-                                  ? 'border-slate-200/90 dark:border-border-dark/70'
-                                  : 'border-slate-100/80 dark:border-border-dark/35'
-                              }`}
-                            />
-                          );
-                        })}
-                      </div>
+                  {/* Colunas individuais arredondadas por barbeiro */}
+                  <div className="flex-1 flex gap-2.5 min-w-0">
+                    {visibleStaffList.map((resource, resourceIdx) => {
+                      const staffDayShift = getStaffDaySchedule(resource.working_hours, selectedDateKey);
+                      const occData = barberOccupancies.find((b) => b.id === resource.id);
+                      const count = occData?.count ?? 0;
+                      const occ = occData?.occupancy ?? 0;
+                      const availableSlots = occData?.availableSlots ?? 10;
+                      const avatarTones = [
+                        'bg-amber-100 dark:bg-amber-900/45 text-amber-800 dark:text-amber-300 border-amber-300/80 dark:border-amber-700/50',
+                        'bg-teal-100 dark:bg-teal-950/65 text-teal-800 dark:text-teal-300 border-teal-300/80 dark:border-teal-700/50',
+                        'bg-slate-200 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700/60',
+                      ];
+                      const avatarTone = avatarTones[resourceIdx % avatarTones.length];
+                      const columnAppointments = !showOnlyBlocks
+                        ? appointments.filter(
+                            (apt) =>
+                              apt.staffId === resource.id &&
+                              normalizeAppointmentStatus(apt.status) !== 'cancelled',
+                          )
+                        : [];
 
-                      {staffList.map(resource => {
-                        const staffDayShift = getStaffDaySchedule(resource.working_hours, selectedDateKey);
-                        return (
+                      return (
                         <div
                           key={resource.id}
-                          className="min-w-[128px] flex-1 border-r border-slate-200 dark:border-border-dark last:border-r-0 relative z-10 group overflow-hidden"
-                          onDragOver={handleDragOver}
-                          onDrop={(e) => handleDropAppointment(e, resource.id)}
+                          className="flex-1 min-w-0 rounded-xl border border-slate-200 dark:border-zinc-800/85 bg-slate-50/70 dark:bg-[#141412] flex flex-col overflow-hidden"
                         >
-                          <div className="absolute inset-0 opacity-0 group-hover:opacity-100 bg-slate-50/50 dark:bg-white/[0.02] pointer-events-none transition-opacity"></div>
+                          {/* Cabeçalho compacto da coluna do barbeiro */}
+                          <div className="h-[58px] shrink-0 px-3 border-b border-slate-200/80 dark:border-zinc-800/80 bg-white/80 dark:bg-[#181815] flex items-center justify-between gap-2 relative">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              {resource.avatar && !resource.avatar.includes('ui-avatars.com') ? (
+                                <div
+                                  className="size-8 rounded-full bg-slate-200 dark:bg-zinc-900 overflow-hidden border border-slate-300 dark:border-zinc-700 bg-cover bg-center shrink-0"
+                                  style={{ backgroundImage: `url(${resource.avatar})` }}
+                                />
+                              ) : (
+                                <div
+                                  className={`size-8 rounded-full border flex items-center justify-center font-bold text-xs tracking-wider shrink-0 ${avatarTone}`}
+                                  title={resource.name}
+                                >
+                                  {resource.name
+                                    .split(' ')
+                                    .map((n: string) => n[0])
+                                    .slice(0, 2)
+                                    .join('')
+                                    .toUpperCase()}
+                                </div>
+                              )}
+                              <div className="min-w-0 text-left">
+                                <p className="text-sm font-bold text-slate-900 dark:text-stone-100 leading-tight truncate" title={resource.name}>
+                                  {resource.name}
+                                </p>
+                                <p
+                                  className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-stone-400 leading-tight mt-0.5 tabular-nums"
+                                  title={`${resource.name}: ${count} agendamento(s) · ${availableSlots} vaga(s) livre(s) · ${occ}% de ocupação`}
+                                >
+                                  <span className="size-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400 shrink-0" />
+                                  <span className="truncate">
+                                    {count} {count === 1 ? 'agendamento' : 'agendamentos'}
+                                  </span>
+                                </p>
+                              </div>
+                            </div>
 
-                          {/* Faixas visuais de expediente individual do barbeiro */}
-                          {staffDayShift.hasCustomSchedule && staffDayShift.isDayOff && (
-                            <div
-                              className="absolute inset-0 z-[1] bg-slate-200/50 dark:bg-zinc-900/75 pointer-events-none flex items-start justify-center pt-6"
-                              title={`${resource.name}: folga nesta data`}
-                            >
-                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-slate-300/80 dark:bg-zinc-800 text-slate-600 dark:text-zinc-400 border border-slate-300 dark:border-zinc-700">
-                                Folga
-                              </span>
+                            {/* Gatilho discreto de Bloqueio Rápido por Coluna */}
+                            <div className="relative shrink-0">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setActiveQuickBlockMenuStaffId((prev) =>
+                                    prev === resource.id ? null : resource.id,
+                                  );
+                                }}
+                                className="inline-flex items-center gap-0.5 px-1.5 py-1 rounded-lg text-[10px] font-semibold text-slate-500 dark:text-stone-400 hover:text-slate-900 dark:hover:text-stone-200 hover:bg-slate-100 dark:hover:bg-white/5 border border-transparent hover:border-slate-200 dark:hover:border-zinc-700/80 transition-colors cursor-pointer"
+                                title={`Bloqueio rápido / pausa para ${resource.name}`}
+                              >
+                                <span className="material-symbols-outlined text-[13px]">lock_clock</span>
+                                <span className="material-symbols-outlined text-[11px]">expand_more</span>
+                              </button>
+
+                              {activeQuickBlockMenuStaffId === resource.id && (
+                                <>
+                                  <div
+                                    className="fixed inset-0 z-40"
+                                    onClick={() => setActiveQuickBlockMenuStaffId(null)}
+                                  />
+                                  <div className="absolute top-full right-0 mt-1 w-48 bg-white dark:bg-card-dark border border-slate-200 dark:border-white/10 rounded-2xl shadow-xl p-1.5 z-50 flex flex-col gap-1 text-left">
+                                    <div className="px-2 py-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider border-b border-slate-100 dark:border-white/5">
+                                      Bloquear {resource.name.split(' ')[0]}
+                                    </div>
+                                    {QUICK_BLOCK_PRESETS.map((preset) => (
+                                      <button
+                                        key={preset.id}
+                                        type="button"
+                                        onClick={() => {
+                                          setActiveQuickBlockMenuStaffId(null);
+                                          void handleQuickBlockForStaff(resource.id, resource.name, preset.id);
+                                        }}
+                                        className="w-full px-2 py-1.5 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/10 flex items-center justify-between transition-colors"
+                                      >
+                                        <span>{preset.label}</span>
+                                        <span className="text-[10px] text-slate-400 tabular-nums">
+                                          {preset.durationMinutes ? `${preset.durationMinutes}m` : 'Dia todo'}
+                                        </span>
+                                      </button>
+                                    ))}
+                                    <div className="my-0.5 border-t border-slate-100 dark:border-white/5" />
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setActiveQuickBlockMenuStaffId(null);
+                                        handleOpenCreateBlockModal(resource.id);
+                                      }}
+                                      className="w-full px-2 py-1.5 rounded-lg text-xs font-bold text-[#B88A44] hover:bg-[#B88A44]/10 flex items-center gap-1.5 transition-colors"
+                                    >
+                                      <Plus size={13} strokeWidth={2.5} />
+                                      <span>Bloqueio personalizado</span>
+                                    </button>
+                                  </div>
+                                </>
+                              )}
                             </div>
-                          )}
-                          {staffDayShift.hasCustomSchedule && !staffDayShift.isDayOff && staffDayShift.openHour !== null && staffDayShift.openHour > SCHEDULE_START_HOUR && (
-                            <div
-                              className="absolute left-0 right-0 top-0 z-[1] bg-slate-200/45 dark:bg-zinc-900/65 border-b border-dashed border-slate-300 dark:border-zinc-700 pointer-events-none flex items-end justify-center pb-1.5"
-                              style={{ height: `${getTimelinePercent(staffDayShift.openHour)}%` }}
-                              title={`Fora do expediente de ${resource.name} (entra às ${staffDayShift.openLabel})`}
-                            >
-                              <span className="text-[9px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-500">
-                                Entra {staffDayShift.openLabel}
-                              </span>
+                          </div>
+
+                          {/* Corpo da timeline da coluna */}
+                          <div
+                            className="relative flex-1 overflow-hidden group"
+                            style={{ height: `${dayTimelineRange.gridHeightPx}px` }}
+                            onDragOver={handleDragOver}
+                            onDrop={(e) => handleDropAppointment(e, resource.id)}
+                          >
+                            {/* Linhas sutis de 30 em 30 min */}
+                            <div className="absolute inset-0 flex flex-col z-0 pointer-events-none">
+                              {dayTimelineRange.slots.map((hour) => {
+                                const slotMinutes = decimalHoursToMinutes(hour);
+                                const isFullHour = slotMinutes % 60 === 0;
+                                return (
+                                  <div
+                                    key={slotMinutes}
+                                    className={`flex-1 border-t ${
+                                      isFullHour
+                                        ? 'border-slate-200/75 dark:border-zinc-800/60'
+                                        : 'border-slate-100/70 dark:border-zinc-900/50'
+                                    }`}
+                                  />
+                                );
+                              })}
                             </div>
-                          )}
-                          {staffDayShift.hasCustomSchedule && !staffDayShift.isDayOff && staffDayShift.closeHour !== null && staffDayShift.closeHour < SCHEDULE_END_HOUR && (
-                            <div
-                              className="absolute left-0 right-0 bottom-0 z-[1] bg-slate-200/45 dark:bg-zinc-900/65 border-t border-dashed border-slate-300 dark:border-zinc-700 pointer-events-none flex items-start justify-center pt-1.5"
-                              style={{ top: `${getTimelinePercent(staffDayShift.closeHour)}%` }}
-                              title={`Fora do expediente de ${resource.name} (encerra às ${staffDayShift.closeLabel})`}
-                            >
-                              <span className="text-[9px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-500">
-                                Encerra {staffDayShift.closeLabel}
-                              </span>
-                            </div>
-                          )}
-                          {staffDayShift.hasCustomSchedule && !staffDayShift.isDayOff && staffDayShift.breakStartHour !== null && staffDayShift.breakEndHour !== null && staffDayShift.breakEndHour > staffDayShift.breakStartHour && (
-                            <div
-                              className="absolute left-0 right-0 z-[1] bg-amber-500/10 border-y border-dashed border-amber-500/30 pointer-events-none flex items-center justify-center"
-                              style={{
-                                top: `${getTimelinePercent(staffDayShift.breakStartHour)}%`,
-                                height: `${getTimelinePercent(staffDayShift.breakEndHour) - getTimelinePercent(staffDayShift.breakStartHour)}%`,
-                              }}
-                              title={`Intervalo de ${resource.name} (${staffDayShift.breakStartLabel} às ${staffDayShift.breakEndLabel})`}
-                            >
-                              <span className="text-[9px] font-semibold uppercase tracking-wider text-amber-600 dark:text-amber-400">
-                                Intervalo
-                              </span>
-                            </div>
-                          )}
-                          {!showOnlyBlocks && appointments
-                            .filter(apt => apt.staffId === resource.id)
-                            .map((apt, idx) => {
-                              const startOffset = getTimelinePercent(apt.start);
-                              const rawHeight = getTimelinePercent(apt.start + apt.duration) - getTimelinePercent(apt.start);
-                              const height = Math.max(rawHeight, 4);
+
+                            {/* Faixas visuais de expediente individual do barbeiro */}
+                            {staffDayShift.hasCustomSchedule && staffDayShift.isDayOff && (
+                              <div
+                                className="absolute inset-0 z-[1] bg-slate-200/50 dark:bg-zinc-900/75 pointer-events-none flex items-start justify-center pt-6"
+                                title={`${resource.name}: folga nesta data`}
+                              >
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-slate-300/80 dark:bg-zinc-800 text-slate-600 dark:text-zinc-400 border border-slate-300 dark:border-zinc-700">
+                                  Folga
+                                </span>
+                              </div>
+                            )}
+                            {staffDayShift.hasCustomSchedule && !staffDayShift.isDayOff && staffDayShift.openHour !== null && staffDayShift.openHour > dayTimelineRange.startHour && (
+                              <div
+                                className="absolute left-0 right-0 top-0 z-[1] bg-slate-200/45 dark:bg-zinc-900/65 border-b border-dashed border-slate-300 dark:border-zinc-700 pointer-events-none flex items-end justify-center pb-1.5"
+                                style={{ height: `${getDayTimelinePercent(staffDayShift.openHour)}%` }}
+                                title={`Fora do expediente de ${resource.name} (entra às ${staffDayShift.openLabel})`}
+                              >
+                                <span className="text-[9px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-500">
+                                  Entra {staffDayShift.openLabel}
+                                </span>
+                              </div>
+                            )}
+                            {staffDayShift.hasCustomSchedule && !staffDayShift.isDayOff && staffDayShift.closeHour !== null && staffDayShift.closeHour < dayTimelineRange.endHour && (
+                              <div
+                                className="absolute left-0 right-0 bottom-0 z-[1] bg-slate-200/45 dark:bg-zinc-900/65 border-t border-dashed border-slate-300 dark:border-zinc-700 pointer-events-none flex items-start justify-center pt-1.5"
+                                style={{ top: `${getDayTimelinePercent(staffDayShift.closeHour)}%` }}
+                                title={`Fora do expediente de ${resource.name} (encerra às ${staffDayShift.closeLabel})`}
+                              >
+                                <span className="text-[9px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-500">
+                                  Encerra {staffDayShift.closeLabel}
+                                </span>
+                              </div>
+                            )}
+                            {staffDayShift.hasCustomSchedule && !staffDayShift.isDayOff && staffDayShift.breakStartHour !== null && staffDayShift.breakEndHour !== null && staffDayShift.breakEndHour > staffDayShift.breakStartHour && (
+                              <div
+                                className="absolute left-0 right-0 z-[1] bg-amber-500/10 border-y border-dashed border-amber-500/30 pointer-events-none flex items-center justify-center"
+                                style={{
+                                  top: `${getDayTimelinePercent(staffDayShift.breakStartHour)}%`,
+                                  height: `${getDayTimelinePercent(staffDayShift.breakEndHour) - getDayTimelinePercent(staffDayShift.breakStartHour)}%`,
+                                }}
+                                title={`Intervalo de ${resource.name} (${staffDayShift.breakStartLabel} às ${staffDayShift.breakEndLabel})`}
+                              >
+                                <span className="text-[9px] font-semibold uppercase tracking-wider text-amber-600 dark:text-amber-400">
+                                  Intervalo
+                                </span>
+                              </div>
+                            )}
+
+                            {/* Cards de agendamento (layout fiel à referência visual) */}
+                            {columnAppointments.map((apt) => {
+                              const startOffset = getDayTimelinePercent(apt.start);
+                              const rawHeight = getDayTimelinePercent(apt.start + apt.duration) - startOffset;
+                              const height = Math.max(rawHeight, 5.8);
                               const comandaStatus = comandasByAppointment[apt.id]?.status || null;
                               const normalizedAptStatus = normalizeAppointmentStatus(apt.status);
                               const isAwaitingCheckout = normalizedAptStatus === 'completed' && comandaStatus === 'open';
                               const isCompletedAndSettled = normalizedAptStatus === 'completed' && (comandaStatus === 'paid' || !comandaStatus);
-                              const atelier = getAtelierAppointmentStyle(apt.status, comandaStatus);
-                              const resolvedInterval = getResolvedAppointmentInterval(
-                                {
-                                  serviceId: apt.serviceId,
-                                  duration: apt.duration,
-                                  duration_minutes: apt.duration_minutes,
-                                },
-                                servicesList,
-                              );
+                              const isPendingFixed = Boolean(apt.isRecurring && normalizedAptStatus === 'pending');
+                              const isPendingAny = normalizedAptStatus === 'pending';
+                              const leftAccentClass = isCompletedAndSettled
+                                ? 'border-l-[3px] border-l-emerald-500'
+                                : isAwaitingCheckout
+                                  ? 'border-l-[3px] border-l-amber-500'
+                                  : normalizedAptStatus === 'in_progress'
+                                    ? 'border-l-[3px] border-l-emerald-400'
+                                    : 'border-l-[3px] border-l-[#B88A44]';
 
                               return (
                                 <div
                                   key={apt.id}
                                   draggable
-                                  onDragStart={(e) => { e.dataTransfer.setData('aptId', apt.id); }}
+                                  onDragStart={(e) => {
+                                    e.dataTransfer.setData('aptId', apt.id);
+                                  }}
                                   onClick={() => handleOpenAppointmentDetails(apt)}
-                                  className={`absolute left-1 right-1 rounded-xl px-2.5 py-1.5 ${
-                                    apt.isRecurring && apt.status === 'pending'
-                                      ? 'border-2 border-dashed border-amber-400/80 bg-amber-500/10 text-amber-100 opacity-85'
-                                      : atelier.card
-                                  } hover:brightness-110 cursor-pointer transition-all shadow-md hover:shadow-lg flex flex-col justify-start z-20 overflow-hidden active:scale-[0.98] ${apt.isOverbooked ? 'ring-2 ring-amber-400 ring-offset-1' : ''}`}
-                                  style={{ top: `${startOffset}%`, height: `${height}%` }}
+                                  className={`absolute left-2 right-2 rounded-lg px-3 py-1.5 cursor-pointer transition-all z-20 overflow-hidden flex flex-col justify-between shadow-xs hover:shadow-md active:scale-[0.99] ${
+                                    isPendingFixed
+                                      ? 'border-2 border-dashed border-amber-500/75 dark:border-amber-500/70 bg-amber-50/95 dark:bg-[#241B0E]/95'
+                                      : `bg-white dark:bg-[#1B1B18] border border-slate-200/95 dark:border-zinc-800/90 hover:border-slate-300 dark:hover:border-zinc-700 ${leftAccentClass}`
+                                  } ${apt.isOverbooked ? 'ring-2 ring-amber-400 ring-offset-1' : ''}`}
+                                  style={{ top: `calc(${startOffset}% + 2px)`, height: `calc(${height}% - 4px)` }}
                                   title={`${getDecimalTimeLabel(apt.start)} - ${getDecimalTimeLabel(apt.start + apt.duration)} | ${apt.client} — ${apt.service} | ${apt.staffName}${apt.isOverbooked ? ' (ENCAIXE)' : ''}${isAwaitingCheckout ? ' (AGUARDANDO CAIXA)' : ''}`}
                                 >
-                                  <div className="mb-0.5 flex min-w-0 items-center justify-between gap-1 shrink-0">
-                                    <span className={`text-[9px] font-black font-mono px-1.5 py-0.5 rounded ${atelier.timeBadge} uppercase leading-none tabular-nums tracking-[-0.02em]`}>
-                                      {getDecimalTimeLabel(apt.start)}
-                                    </span>
-                                    {resolvedInterval.isCustom && (
+                                  {/* Linha superior: horário + ícone discreto */}
+                                  <div className="flex items-center justify-between gap-1.5 min-w-0">
+                                    <div className="flex items-center gap-1.5 min-w-0">
                                       <span
-                                        className="min-w-0 truncate rounded bg-amber-400 text-slate-950 px-1 py-0.5 text-[8px] font-black leading-none tabular-nums whitespace-nowrap"
-                                        title={`Duração ajustada: ${resolvedInterval.durationMinutes}m (Padrão: ${resolvedInterval.nominalMinutes}m)`}
-                                      >
-                                        ⏱️ {resolvedInterval.durationMinutes}m
-                                      </span>
-                                    )}
-                                    {apt.isOverbooked && (
-                                      <span className="min-w-0 truncate rounded bg-amber-400 text-slate-950 px-1 py-0.5 text-[8px] font-black uppercase leading-none">
-                                        Encaixe
-                                      </span>
-                                    )}
-                                    {apt.isRecurring && (
-                                      <button
-                                        type="button"
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          setCativaConfirmAppointment({
-                                            id: apt.id,
-                                            client: apt.client,
-                                            clientPhone: apt.clientPhone,
-                                            service: apt.service,
-                                            staffName: apt.staffName,
-                                            date: apt.date || apt.startTime,
-                                            time: getDecimalTimeLabel(apt.start),
-                                            status: apt.status,
-                                          });
-                                          setIsCativaConfirmModalOpen(true);
-                                        }}
-                                        className={`shrink-0 rounded px-1.5 py-0.5 text-[8px] font-black uppercase leading-none flex items-center gap-0.5 transition-transform hover:scale-105 active:scale-95 ${
-                                          apt.status === 'confirmed'
-                                            ? 'bg-emerald-600 text-white'
-                                            : 'bg-amber-500 text-slate-950 font-black'
+                                        className={`text-[10.5px] font-medium tabular-nums leading-none whitespace-nowrap ${
+                                          isPendingFixed
+                                            ? 'text-amber-700 dark:text-amber-400'
+                                            : 'text-amber-700 dark:text-[#C8A15A]'
                                         }`}
-                                        title="Cadeira Cativa — Clique para gerenciar confirmação semanal"
                                       >
-                                        <span className="material-symbols-outlined text-[10px]">event_repeat</span>
-                                        {apt.status === 'confirmed' ? 'CATIVA ✅' : 'CATIVA ⏳'}
-                                      </button>
-                                    )}
-                                    <div className="flex shrink-0 items-center gap-1">
-                                      {normalizedAptStatus === 'confirmed' && (
-                                        <span className="material-symbols-outlined text-[12px] text-[#B88A44]" title="Confirmado">check_circle</span>
-                                      )}
-                                      {normalizedAptStatus === 'in_progress' && (
-                                        <span className="text-[9px] font-bold text-[#F3D9A4] flex items-center gap-1 bg-[#B88A44]/20 px-1 py-0.5 rounded border border-[#B88A44]/40">
-                                          <span className="w-1.5 h-1.5 rounded-full bg-[#B88A44] animate-pulse"></span>
-                                          AO VIVO
-                                        </span>
-                                      )}
-                                      {normalizedAptStatus === 'pending' && (
-                                        <span className="text-[10px] font-black text-red-400 bg-red-950/60 px-1 py-0.5 rounded border border-red-800/40" title="Pagamento / Confirmação Pendente">
-                                          ✕
-                                        </span>
-                                      )}
-                                      {isAwaitingCheckout && (
-                                        <span
-                                          className="text-[9px] font-black text-amber-300 flex items-center gap-1 bg-amber-500/20 px-1.5 py-0.5 rounded border border-amber-500/50 uppercase whitespace-nowrap"
-                                          title="Atendimento finalizado, mas a comanda ainda está aberta no caixa"
+                                        {getDecimalTimeLabel(apt.start)} - {getDecimalTimeLabel(apt.start + apt.duration)}
+                                      </span>
+                                      {apt.isRecurring && (
+                                        <button
+                                          type="button"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            setCativaConfirmAppointment({
+                                              id: apt.id,
+                                              client: apt.client,
+                                              clientPhone: apt.clientPhone,
+                                              service: apt.service,
+                                              staffName: apt.staffName,
+                                              date: apt.date || apt.startTime,
+                                              time: getDecimalTimeLabel(apt.start),
+                                              status: apt.status,
+                                            });
+                                            setIsCativaConfirmModalOpen(true);
+                                          }}
+                                          className="shrink-0 rounded px-1 py-0.5 text-[9px] font-bold uppercase leading-none bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 hover:bg-amber-500/25"
+                                          title="Horário Fixo — Gerenciar confirmação semanal"
                                         >
-                                          <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span>
-                                          Aguardando Caixa
+                                          Fixo
+                                        </button>
+                                      )}
+                                      {apt.isOverbooked && (
+                                        <span className="shrink-0 rounded bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 px-1 py-0.5 text-[9px] font-bold uppercase leading-none">
+                                          Encaixe
                                         </span>
                                       )}
-                                      {isCompletedAndSettled && (
-                                        <span className="material-symbols-outlined text-[12px] text-emerald-400" title="Concluído / Pago">task_alt</span>
+                                    </div>
+                                    <div className="shrink-0 flex items-center">
+                                      {isPendingAny ? (
+                                        <Clock size={13} className="text-amber-600 dark:text-amber-400" />
+                                      ) : isCompletedAndSettled || normalizedAptStatus === 'confirmed' ? (
+                                        <CheckCircle2 size={13} className="text-emerald-600 dark:text-emerald-400" />
+                                      ) : null}
+                                    </div>
+                                  </div>
+
+                                  {/* Corpo: Cliente + Serviço (esquerda) | Preço + Status (direita) */}
+                                  <div className="flex items-end justify-between gap-2 min-w-0">
+                                    <div className="min-w-0 flex-1">
+                                      <p className="truncate text-[13px] font-bold text-slate-900 dark:text-stone-100 leading-tight">
+                                        {apt.client}
+                                      </p>
+                                      <p className="flex items-center gap-1 truncate text-[11px] text-slate-500 dark:text-stone-400 leading-tight mt-0.5">
+                                        <Scissors size={10} className="shrink-0 opacity-75" />
+                                        <span className="truncate">{apt.service}</span>
+                                      </p>
+                                      {isPendingFixed && (
+                                        <p className="truncate text-[10.5px] font-semibold text-amber-700 dark:text-amber-400 leading-tight mt-1">
+                                          Aguardando confirmação
+                                        </p>
                                       )}
-                                      {normalizedAptStatus === 'completed' && !isAwaitingCheckout && !isCompletedAndSettled && (
-                                        <span className="material-symbols-outlined text-[12px] text-stone-500" title="Finalizado">task_alt</span>
+                                    </div>
+
+                                    <div className="flex flex-col items-end shrink-0 text-right">
+                                      {Number(apt.price) > 0 && (
+                                        <span className="text-xs font-bold text-slate-900 dark:text-stone-100 tabular-nums whitespace-nowrap leading-tight">
+                                          {formatScheduleCurrency(Number(apt.price))}
+                                        </span>
+                                      )}
+                                      {!isPendingFixed && (
+                                        <span
+                                          className={`mt-0.5 inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-semibold leading-none whitespace-nowrap ${
+                                            isAwaitingCheckout
+                                              ? 'bg-amber-100 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300'
+                                              : isPendingAny
+                                                ? 'bg-amber-100 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300'
+                                                : normalizedAptStatus === 'in_progress'
+                                                  ? 'bg-amber-100 dark:bg-[#B88A44]/20 text-amber-900 dark:text-[#E8C889]'
+                                                  : 'bg-emerald-100/90 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-400'
+                                          }`}
+                                        >
+                                          {isAwaitingCheckout
+                                            ? 'Aguardando caixa'
+                                            : isPendingAny
+                                              ? 'Aguardando'
+                                              : normalizedAptStatus === 'in_progress'
+                                                ? 'Ao vivo'
+                                                : 'Confirmado'}
+                                        </span>
                                       )}
                                     </div>
                                   </div>
-                                  <p className={`min-w-0 truncate text-xs leading-tight ${atelier.clientText}`}>
-                                    {apt.client}
-                                  </p>
-                                  <p className={`min-w-0 truncate text-[10px] leading-tight ${atelier.serviceText}`}>
-                                    {apt.service}
-                                  </p>
                                 </div>
                               );
                             })}
-                          {getBlocksForDate(scheduleBlocks, selectedDateKey, resource.id).map((block) => {
-                            const meta = getCategoryMeta(block);
-                            if (block.block_type === 'full_day') {
+
+                            {/* Bloqueios do dia na coluna */}
+                            {getBlocksForDate(scheduleBlocks, selectedDateKey, resource.id).map((block) => {
+                              const meta = getCategoryMeta(block);
+                              if (block.block_type === 'full_day') {
+                                return (
+                                  <button
+                                    type="button"
+                                    key={block.id}
+                                    onClick={() => setSelectedBlockForDetail(block)}
+                                    className={`absolute inset-1.5 rounded-xl border p-2.5 z-[5] flex flex-col items-center justify-center text-center gap-1 cursor-pointer hover:brightness-95 transition-all ${meta.gridClass}`}
+                                    title={`${meta.label}: ${block.reason}`}
+                                  >
+                                    <span className={`size-8 rounded-lg border flex items-center justify-center ${meta.badgeClass}`}>
+                                      <CategoryIcon iconName={meta.iconName} size={16} />
+                                    </span>
+                                    <span className="text-[10px] font-black uppercase tracking-wider">
+                                      {meta.label}
+                                    </span>
+                                    <span className="text-xs font-bold leading-tight line-clamp-2">
+                                      {block.reason}
+                                    </span>
+                                    <span className="text-[10px] opacity-75">Dia inteiro · Clique p/ ver</span>
+                                  </button>
+                                );
+                              }
+
+                              const start = Number(block.start_time?.slice(0, 2) || '0') + Number(block.start_time?.slice(3, 5) || '0') / 60;
+                              const end = Number(block.end_time?.slice(0, 2) || '0') + Number(block.end_time?.slice(3, 5) || '0') / 60;
+                              const top = getDayTimelinePercent(start);
+                              const height = getDayTimelinePercent(end) - top;
                               return (
                                 <button
                                   type="button"
                                   key={block.id}
                                   onClick={() => setSelectedBlockForDetail(block)}
-                                  className={`absolute inset-1 rounded-xl border p-2.5 z-[5] flex flex-col items-center justify-center text-center gap-1 cursor-pointer hover:brightness-95 transition-all ${meta.gridClass}`}
-                                  title={`${meta.label}: ${block.reason}`}
+                                  className={`absolute left-1.5 right-1.5 rounded-lg border px-2 py-1 text-left z-[6] overflow-hidden cursor-pointer hover:brightness-95 transition-all ${meta.gridClass}`}
+                                  style={{ top: `${top}%`, height: `${Math.max(height, 3.5)}%` }}
+                                  title={`${meta.label}: ${block.reason}${block.notes ? ` - ${block.notes}` : ''}`}
                                 >
-                                  <span className={`size-8 rounded-lg border flex items-center justify-center ${meta.badgeClass}`}>
-                                    <CategoryIcon iconName={meta.iconName} size={16} />
-                                  </span>
-                                  <span className="text-[10px] font-black uppercase tracking-wider">
-                                    {meta.label}
-                                  </span>
-                                  <span className="text-xs font-bold leading-tight line-clamp-2">
-                                    {block.reason}
-                                  </span>
-                                  <span className="text-[10px] opacity-75">Dia inteiro · Clique p/ ver</span>
+                                  <div className="flex items-center gap-1 text-[10px] font-black uppercase truncate">
+                                    <CategoryIcon iconName={meta.iconName} size={11} />
+                                    <span className="truncate">{meta.shortLabel}: {block.reason}</span>
+                                  </div>
+                                  <p className="text-[10px] opacity-80 font-mono truncate">
+                                    {(block.start_time || '').slice(0, 5)}–{(block.end_time || '').slice(0, 5)}
+                                  </p>
                                 </button>
                               );
-                            }
-
-                            const start = Number(block.start_time?.slice(0, 2) || '0') + Number(block.start_time?.slice(3, 5) || '0') / 60;
-                            const end = Number(block.end_time?.slice(0, 2) || '0') + Number(block.end_time?.slice(3, 5) || '0') / 60;
-                            const top = getTimelinePercent(start);
-                            const height = getTimelinePercent(end) - getTimelinePercent(start);
-                            return (
-                              <button
-                                type="button"
-                                key={block.id}
-                                onClick={() => setSelectedBlockForDetail(block)}
-                                className={`absolute left-1 right-1 rounded-lg border px-2 py-1 text-left z-[6] overflow-hidden cursor-pointer hover:brightness-95 transition-all ${meta.gridClass}`}
-                                style={{ top: `${top}%`, height: `${Math.max(height, 2.5)}%` }}
-                                title={`${meta.label}: ${block.reason}${block.notes ? ` - ${block.notes}` : ''}`}
-                              >
-                                <div className="flex items-center gap-1 text-[10px] font-black uppercase truncate">
-                                  <CategoryIcon iconName={meta.iconName} size={11} />
-                                  <span className="truncate">{meta.shortLabel}: {block.reason}</span>
-                                </div>
-                                <p className="text-[10px] opacity-80 font-mono truncate">
-                                  {(block.start_time || '').slice(0, 5)}–{(block.end_time || '').slice(0, 5)}
-                                </p>
-                              </button>
-                            );
-                          })}
+                            })}
+                          </div>
                         </div>
-                        );
-                      })}
-                    </div>
+                      );
+                    })}
                   </div>
-                )}
-              </div>
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -5386,14 +5411,15 @@ Podemos confirmar? 😄`;
         {selectedAppointmentDetails && (
           <div className="space-y-5">
             <div className="flex items-center justify-center gap-2 flex-wrap">
-              <span className={`inline-flex items-center gap-2 px-3 py-2 rounded-full text-xs font-bold uppercase tracking-wider ${selectedAppointmentDetails.statusBadgeClassName}`}>
-                <span className="material-symbols-outlined text-sm">{selectedAppointmentDetails.statusIcon}</span>
-                {selectedAppointmentDetails.statusLabel}
-              </span>
-              {selectedAppointmentDetails.isOverdue && (
+              {selectedAppointmentDetails.isOverdue ? (
                 <span className="inline-flex items-center gap-2 px-3 py-2 rounded-full text-xs font-bold uppercase tracking-wider bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300">
                   <span className="material-symbols-outlined text-sm">warning</span>
                   Atrasado
+                </span>
+              ) : (
+                <span className={`inline-flex items-center gap-2 px-3 py-2 rounded-full text-xs font-bold uppercase tracking-wider ${selectedAppointmentDetails.statusBadgeClassName}`}>
+                  <span className="material-symbols-outlined text-sm">{selectedAppointmentDetails.statusIcon}</span>
+                  {selectedAppointmentDetails.statusLabel}
                 </span>
               )}
             </div>
@@ -5514,11 +5540,19 @@ Podemos confirmar? 😄`;
                 <p className="text-[10px] font-bold uppercase text-slate-400 tracking-wider mb-1">Status da Comanda</p>
                 {(() => {
                   const comandaDisplay = getComandaStatusDisplay(selectedAppointmentDetails.comandaStatus, isEsteticaApp);
+                  const isBlockedComanda = selectedAppointmentDetails.comandaStatus === 'blocked';
                   return (
-                    <p className={`text-sm font-black ${comandaDisplay.toneClassName}`}>
-                      {comandaDisplay.label}
-                      {selectedAppointmentDetails.isAwaitingCheckout ? ' — Aguardando Caixa' : ''}
-                    </p>
+                    <>
+                      <p className={`text-sm font-black ${comandaDisplay.toneClassName}`}>
+                        {isBlockedComanda ? 'Aguardando atendimento (bloqueada)' : comandaDisplay.label}
+                        {selectedAppointmentDetails.isAwaitingCheckout ? ' — Aguardando Caixa' : ''}
+                      </p>
+                      {isBlockedComanda && (
+                        <p className="text-xs text-slate-500 dark:text-stone-400 mt-1 leading-snug">
+                          Clique em <strong>Iniciar</strong> ou <strong>Fechar Rápido</strong> para liberar a comanda no caixa.
+                        </p>
+                      )}
+                    </>
                   );
                 })()}
               </div>
@@ -5607,10 +5641,10 @@ Podemos confirmar? 😄`;
         )}
       </Modal>
 
-      {showCancelModal && appointmentToCancel && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-black/50" onClick={() => setShowCancelModal(false)} />
-          <div ref={cancelModalRef} className="relative bg-white dark:bg-surface-dark rounded-2xl shadow-2xl w-full max-w-md p-6 space-y-4">
+      {showCancelModal && appointmentToCancel && createPortal(
+        <div className="fixed inset-0 z-[200] flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-black/60 backdrop-blur-[1px]" onClick={() => setShowCancelModal(false)} />
+          <div ref={cancelModalRef} className="relative z-10 bg-white dark:bg-surface-dark rounded-2xl shadow-2xl w-full max-w-md p-6 space-y-4 border border-slate-200 dark:border-border-dark">
             <div>
               <h3 className="text-lg font-bold text-slate-900 dark:text-white">Cancelar Agendamento</h3>
               <p className="text-sm text-slate-500 mt-1">Cliente: <span className="font-semibold">{appointmentToCancel.client}</span></p>
@@ -5716,13 +5750,14 @@ Podemos confirmar? 😄`;
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
-      {showPaymentDecisionModal && appointmentToCancel && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-black/50" onClick={() => setShowPaymentDecisionModal(false)} />
-          <div className="relative bg-white dark:bg-surface-dark rounded-2xl shadow-2xl w-full max-w-md p-6 space-y-4">
+      {showPaymentDecisionModal && appointmentToCancel && createPortal(
+        <div className="fixed inset-0 z-[210] flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-black/60 backdrop-blur-[1px]" onClick={() => setShowPaymentDecisionModal(false)} />
+          <div className="relative z-10 bg-white dark:bg-surface-dark rounded-2xl shadow-2xl w-full max-w-md p-6 space-y-4 border border-slate-200 dark:border-border-dark">
             <div>
               <h3 className="text-lg font-bold text-slate-900 dark:text-white">Pagamento detectado</h3>
               <p className="text-sm text-slate-500 mt-1">
@@ -5760,7 +5795,8 @@ Podemos confirmar? 😄`;
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {confirmIntent && (

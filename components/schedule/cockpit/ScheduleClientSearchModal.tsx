@@ -82,6 +82,8 @@ export const ScheduleClientSearchModal: React.FC<ScheduleClientSearchModalProps>
   const [loadingAppointments, setLoadingAppointments] = useState(false);
   const [selectedResultClient, setSelectedResultClient] = useState<Client | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const clientsHintRef = useRef(clientsHint);
+  clientsHintRef.current = clientsHint;
 
   useEffect(() => {
     if (!isOpen) {
@@ -96,17 +98,19 @@ export const ScheduleClientSearchModal: React.FC<ScheduleClientSearchModalProps>
     const cleanTenantId = tenantId?.trim();
     if (!cleanTenantId) return () => window.clearTimeout(focusTimer);
 
-    if (clientsHint && clientsHint.length > 0) {
-      setClients([...clientsHint]);
+    const hint = clientsHintRef.current;
+    if (hint && hint.length > 0) {
+      setClients([...hint]);
     }
 
     let cancelled = false;
     setLoadingClients(true);
     void getCockpitClientsForTenant(cleanTenantId)
       .then((res) => {
-        if (cancelled) return;
-        setClients(res.clients);
-        setExceedsSafetyCeiling(res.exceedsSafetyCeiling);
+        if (!cancelled) {
+          setClients(res.clients);
+          setExceedsSafetyCeiling(res.exceedsSafetyCeiling);
+        }
       })
       .catch(() => {
         // Fallback para clientsHint se houver
@@ -119,7 +123,7 @@ export const ScheduleClientSearchModal: React.FC<ScheduleClientSearchModalProps>
       cancelled = true;
       window.clearTimeout(focusTimer);
     };
-  }, [isOpen, tenantId, clientsHint]);
+  }, [isOpen, tenantId]);
 
   const matchedClients = useMemo(
     () => filterClientsForCockpit(clients, query, 10),
