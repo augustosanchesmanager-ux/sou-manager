@@ -286,6 +286,7 @@ const Schedule: React.FC = () => {
   const [showFiltersDropdown, setShowFiltersDropdown] = useState(false);
   const scheduleCreateLockRef = useRef(false);
   const scheduleIdempotencyKeyRef = useRef<string | null>(null);
+  const silentAppointmentRefreshRef = useRef(false);
   const [isSavingAppointment, setIsSavingAppointment] = useState(false);
 
   // Week days (Mon-Sun of the week containing selectedDate)
@@ -762,7 +763,10 @@ const Schedule: React.FC = () => {
   }, [accessRole, appSlug, serviceLabel, tenantId, user?.id]);
 
   // Fetch appointments for the selected date (or week)
-  const fetchAppointments = useCallback(async (options?: { silent?: boolean }) => {
+  const fetchAppointments = useCallback(async () => {
+    const isSilent = silentAppointmentRefreshRef.current;
+    silentAppointmentRefreshRef.current = false;
+
     if (!tenantId) {
       setAppointments([]);
       setComandasByAppointment({});
@@ -770,7 +774,7 @@ const Schedule: React.FC = () => {
       return;
     }
 
-    if (!options?.silent) {
+    if (!isSilent) {
       setLoading(true);
     }
     try {
@@ -1462,7 +1466,8 @@ const Schedule: React.FC = () => {
       setToast({ message: 'Agendamento cancelado com sucesso.', type: 'info' });
       setAppointments((prev) => prev.filter((apt) => apt.id !== appointmentId));
       closeDetailDrawer();
-      void fetchAppointments({ silent: true });
+      silentAppointmentRefreshRef.current = true;
+      void fetchAppointments();
     } catch (err) {
       console.error('Error cancelling appointment:', err);
       if (err instanceof AppointmentError && err.code === 'PAYMENT_DECISION_REQUIRED') {
@@ -1521,7 +1526,8 @@ const Schedule: React.FC = () => {
           });
           setAppointments((prev) => prev.filter((apt) => apt.id !== targetAppointment.id));
           closeDetailDrawer();
-          void fetchAppointments({ silent: true });
+          silentAppointmentRefreshRef.current = true;
+          void fetchAppointments();
           setAppointmentToCancel(null);
           return;
         }
