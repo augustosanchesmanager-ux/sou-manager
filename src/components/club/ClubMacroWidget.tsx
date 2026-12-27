@@ -94,7 +94,7 @@ export const ClubMacroWidget: React.FC<ClubMacroWidgetProps> = ({ compact = fals
             </span>
           </div>
           <div>
-            <p className="text-[10px] font-black uppercase tracking-widest text-slate-500">RecorrÃªncia</p>
+            <p className="text-[10px] font-black uppercase tracking-widest text-slate-500">Recorrência</p>
             <h3 className="text-base font-black text-ink dark:text-white">Club dos Chefes</h3>
           </div>
         </div>
@@ -112,7 +112,7 @@ export const ClubMacroWidget: React.FC<ClubMacroWidgetProps> = ({ compact = fals
         <div className="py-6 text-center">
           <span className="material-symbols-outlined mb-2 text-4xl text-slate-300">group_add</span>
           <p className="text-sm font-bold text-slate-600 dark:text-slate-400">Nenhum assinante ainda</p>
-          <p className="mt-1 text-xs text-slate-500">Crie planos para comeÃ§ar</p>
+          <p className="mt-1 text-xs text-slate-500">Crie planos para começar</p>
           <button
             type="button"
             onClick={() => navigate('/chef-club-plans')}
@@ -164,7 +164,7 @@ export const ClubMacroWidget: React.FC<ClubMacroWidgetProps> = ({ compact = fals
 
           {data.collectionQueue.length > 0 && (
             <div className="space-y-2 border-t border-slate-100 pt-3 dark:border-white/5">
-              <p className="text-[10px] font-bold uppercase text-slate-500">PrÃ³ximas cobranÃ§as</p>
+              <p className="text-[10px] font-bold uppercase text-slate-500">Próximas cobranças</p>
               {data.collectionQueue.slice(0, 3).map((item) => (
                 <div
                   key={item.id}
