@@ -47,42 +47,57 @@ Deno.serve(async (req: Request) => {
             }
         );
 
-        const { email, role, tenant_id, redirect_url } = await req.json();
-        if (!email || !role || !tenant_id) {
+        const { action, invitation_id, email, role, tenant_id, redirect_url } = await req.json();
+        const isResend = action === 'resend';
+
+        if (isResend) {
+            if (!invitation_id) {
+                return new Response(JSON.stringify({ error: 'Missing required field: invitation_id' }), {
+                    status: 400,
+                    headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+                });
+            }
+        } else if (!email || !role || !tenant_id) {
             return new Response(JSON.stringify({ error: 'Missing required fields: email, role, tenant_id' }), {
                 status: 400,
                 headers: { ...corsHeaders, 'Content-Type': 'application/json' },
             });
         }
 
-        const { data: invite, error: inviteError } = await callerClient.rpc('invite_team_member', {
-            p_tenant_id: tenant_id,
-            p_email: email,
-            p_role: role,
-        }).single();
+        const { data: invite, error: inviteError } = isResend
+            ? await callerClient.rpc('resend_invite', {
+                p_invitation_id: invitation_id,
+            }).single()
+            : await callerClient.rpc('invite_team_member', {
+                p_tenant_id: tenant_id,
+                p_email: email,
+                p_role: role,
+            }).single();
 
-        if (inviteError) {
-            console.error('invite_team_member rpc error:', JSON.stringify(inviteError, null, 2));
+        if (inviteError || !invite) {
+            console.error(isResend ? 'resend_invite rpc error:' : 'invite_team_member rpc error:', JSON.stringify(inviteError, null, 2));
             return new Response(JSON.stringify({
-                error: inviteError.message || 'Falha ao criar convite',
-                code: inviteError.code || null,
-                details: inviteError.details || null,
-                hint: inviteError.hint || null,
+                error: inviteError?.message || (isResend ? 'Convite não encontrado ou não está mais pendente' : 'Falha ao criar convite'),
+                code: inviteError?.code || null,
+                details: inviteError?.details || null,
+                hint: inviteError?.hint || null,
             }), {
                 status: 400,
                 headers: { ...corsHeaders, 'Content-Type': 'application/json' },
             });
         }
 
-        // D4: envio do email pelo canal SMTP da Supabase Auth.
+        // D4: envio do email pelo canal SMTP da Supabase Auth + link compartilhável.
         // redirect_to deve estar na lista de "Redirect URLs" do projeto (aceite da 6.0.3).
         // O token do convite (team_invitations) e anexado a URL para que o link do email
-        // desembarque em /#/accept-invite/<token> (o token nao e exposto por outra via).
+        // desembarque em /#/accept-invite/<token> e tambem fique disponivel ao gestor para copia.
         const appUrl = (redirect_url as string | undefined)?.trim() || Deno.env.get('APP_URL') || '';
-        let emailError = null;
-        if (appUrl) {
-            const { error } = await supabaseAdmin.auth.admin.inviteUserByEmail(String(email), {
-                redirectTo: `${appUrl.replace(/\/+$/, '')}/#/accept-invite/${invite.token}`,
+        const inviteUrl = appUrl ? `${appUrl.replace(/\/+$/, '')}/#/accept-invite/${invite.token}` : null;
+        let emailError: { message?: string } | null = null;
+
+        if (inviteUrl) {
+            const { error } = await supabaseAdmin.auth.admin.inviteUserByEmail(String(invite.email), {
+                redirectTo: inviteUrl,
                 data: { invite_role: invite.role },
             });
             emailError = error;
@@ -100,8 +115,10 @@ Deno.serve(async (req: Request) => {
                 role: invite.role,
                 status: invite.status,
                 expires_at: invite.expires_at,
+                token: invite.token,
+                invite_url: inviteUrl,
             },
-            email: emailError ? { error: emailError.message } : { sent: true },
+            email: emailError ? { sent: false, error: emailError.message } : { sent: true },
         }), {
             status: 200,
             headers: { ...corsHeaders, 'Content-Type': 'application/json' },
