@@ -78,6 +78,7 @@ import {
 import { isSharedServiceItem, calculateParticipantBaseValue } from '../domain/commission';
 import { buildWhatsAppUrl, findClientByCanonicalPhone } from '../src/lib/utils/phone';
 import { WhatsAppTemplateDropdown } from '../src/components/whatsapp/WhatsAppTemplateDropdown';
+import { buildNoShowWhatsAppUrl, buildPublicBookingUrl } from '../src/utils/whatsappHub';
 import { getTodayDateKey, toLocalDateKey } from '../src/utils/dateTimezone';
 import { clientRepository } from '../domain/client/repository';
 import { confirmAppointmentAttendance, correctAppointmentAttendance } from '../src/lib/finance/attendance';
@@ -2585,8 +2586,33 @@ const Schedule: React.FC = () => {
       await appointmentApplicationService.changeStatus({
         tenantId,
         appointmentId: appointment.id,
-        newStatus: nextStatus as 'confirmed' | 'in_progress',
+        newStatus: nextStatus as 'confirmed' | 'in_progress' | 'no_show',
       });
+
+      if (nextStatus === 'no_show') {
+        const noShowUrl = buildNoShowWhatsAppUrl({
+          clientName: appointment.client,
+          clientPhone: appointment.clientPhone,
+          serviceName: appointment.service,
+          timeLabel: getDecimalTimeLabel(appointment.start),
+          bookingUrl: buildPublicBookingUrl(tenantSlug || tenant?.slug),
+        });
+        if (noShowUrl) {
+          setToast({
+            message: 'Cliente marcado como ausente. Deseja avisar no WhatsApp?',
+            type: 'info',
+            action: {
+              label: 'Avisar no WhatsApp',
+              onClick: () => {
+                window.open(noShowUrl, '_blank', 'noopener,noreferrer');
+              },
+            },
+          });
+        } else {
+          setToast({ message: 'Cliente marcado como ausente (sem telefone válido para WhatsApp).', type: 'info' });
+        }
+        return;
+      }
 
       setToast({ message: `${confirmationLabel} com sucesso.`, type: 'success' });
     } catch (err) {
@@ -5434,11 +5460,51 @@ Podemos confirmar? 😄`;
                   </button>
                 </div>
               )}
+              {selectedAppointmentDetails.status === 'no_show' && (() => {
+                const noShowUrl = buildNoShowWhatsAppUrl({
+                  clientName: selectedAppointmentDetails.client,
+                  clientPhone: selectedAppointmentDetails.clientPhone,
+                  serviceName: selectedAppointmentDetails.service,
+                  timeLabel: getDecimalTimeLabel(selectedAppointmentDetails.start),
+                  bookingUrl: buildPublicBookingUrl(tenantSlug || tenant?.slug),
+                });
+                return (
+                  <div className="mb-3 flex items-center justify-between gap-3 rounded-xl border border-rose-200 dark:border-rose-900/40 bg-rose-50/70 dark:bg-rose-950/20 px-3.5 py-2.5">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="material-symbols-outlined text-rose-500 text-lg shrink-0">person_off</span>
+                      <span className="text-xs font-bold text-rose-700 dark:text-rose-300 truncate">
+                        Cliente marcado como ausente
+                      </span>
+                    </div>
+                    {noShowUrl ? (
+                      <a
+                        href={noShowUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 transition-colors shrink-0"
+                      >
+                        <span className="material-symbols-outlined text-sm">chat</span>
+                        Avisar no WhatsApp
+                      </a>
+                    ) : (
+                      <span className="text-[11px] text-rose-500/80 shrink-0">Sem telefone válido</span>
+                    )}
+                  </div>
+                );
+              })()}
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 <button onClick={() => { if (selectedAppointmentDetails) handleEditAppointment(selectedAppointmentDetails); }} className="px-3 py-3 rounded-xl bg-slate-100 dark:bg-white/5 text-sm font-bold">Editar</button>
                 <button onClick={() => { if (selectedAppointmentDetails) handleAppointmentStatusChange(selectedAppointmentDetails, 'confirmed', 'Confirmado'); }} className="px-3 py-3 rounded-xl bg-sched-confirmed/15 text-sched-confirmed-strong text-sm font-bold hover:bg-sched-confirmed/25 transition-colors">Confirmar</button>
                 <button onClick={() => { if (selectedAppointmentDetails) handleAppointmentStatusChange(selectedAppointmentDetails, 'in_progress', 'Atendimento iniciado'); }} className="px-3 py-3 rounded-xl bg-sched-in-progress/15 text-sched-in-progress-strong text-sm font-bold hover:bg-sched-in-progress/25 transition-colors">Iniciar</button>
                 <button onClick={() => { if (selectedAppointmentDetails) handleAppointmentStatusChange(selectedAppointmentDetails, 'completed', 'Atendimento finalizado'); }} className="px-3 py-3 rounded-xl bg-emerald-50 text-emerald-600 text-sm font-bold">Finalizar</button>
+                {selectedAppointmentDetails.status !== 'completed' && selectedAppointmentDetails.status !== 'cancelled' && selectedAppointmentDetails.status !== 'no_show' && (
+                  <button
+                    onClick={() => { if (selectedAppointmentDetails) handleAppointmentStatusChange(selectedAppointmentDetails, 'no_show', 'Marcado como ausente'); }}
+                    className="px-3 py-3 rounded-xl bg-rose-50 dark:bg-rose-950/30 text-rose-600 dark:text-rose-300 text-sm font-bold hover:bg-rose-100 dark:hover:bg-rose-900/40 transition-colors"
+                  >
+                    Ausente
+                  </button>
+                )}
                 <WhatsAppTemplateDropdown
                   clientName={selectedAppointmentDetails.client}
                   clientPhone={selectedAppointmentDetails.clientPhone}
