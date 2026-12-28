@@ -413,6 +413,11 @@ const ChefClubSubscriptionDetail: React.FC = () => {
                         <span className="text-sm text-slate-500 font-bold">disponíveis</span>
                     </div>
                     <p className="text-sm text-slate-500 mt-2">{totalUsed} créditos consumidos neste ciclo</p>
+                    {detail.hasUnpaidReceivable && subscription.status === 'active' && (
+                        <p className="text-xs font-bold text-amber-600 dark:text-amber-400 mt-1">
+                            Liberados após baixa do pagamento em Recebíveis
+                        </p>
+                    )}
                     <button onClick={() => openEditModal('credits')} className="mt-3 text-xs text-primary font-bold uppercase tracking-widest hover:underline">
                         Ajustar Créditos
                     </button>

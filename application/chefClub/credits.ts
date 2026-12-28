@@ -156,3 +156,40 @@ export const deductCreditsBatch = async (
 
     return { success, failed };
 };
+
+export interface ConfirmationCreditPreviewItem {
+    service_id: string;
+    service_name: string;
+    availableNow: number;
+    plannedQuota: number;
+    badgeLabel: string;
+}
+
+export interface ConfirmationCreditPreview {
+    availableNow: number;
+    plannedTotal: number;
+    releasePolicyMessage: string;
+    items: ConfirmationCreditPreviewItem[];
+}
+
+export const buildConfirmationCreditPreview = (
+    balances: Array<{ service_id: string; service_name: string; available: number }>,
+): ConfirmationCreditPreview => {
+    const items = balances.map((b) => {
+        const plannedQuota = Math.max(0, Number(b.available) || 0);
+        return {
+            service_id: b.service_id,
+            service_name: b.service_name,
+            availableNow: 0,
+            plannedQuota,
+            badgeLabel: `0/${plannedQuota} (após pagamento)`,
+        };
+    });
+
+    return {
+        availableNow: 0,
+        plannedTotal: items.reduce((sum, item) => sum + item.plannedQuota, 0),
+        releasePolicyMessage: 'Créditos liberados somente após a baixa do pagamento em Recebíveis do Clube.',
+        items,
+    };
+};

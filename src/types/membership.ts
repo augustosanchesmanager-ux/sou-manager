@@ -38,6 +38,7 @@ export interface Subscription {
   serviceBalances: ServiceBalanceEntry[];
   createdAt: string;
   canceledAt?: string;
+  hasUnpaidReceivable?: boolean;
 }
 
 export interface MembershipMetrics {
