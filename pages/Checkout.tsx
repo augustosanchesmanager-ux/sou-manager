@@ -309,6 +309,21 @@ const Checkout: React.FC = () => {
     const [products, setProducts] = useState<any[]>([]);
     const [activePromotions, setActivePromotions] = useState<Promotion[]>([]);
     const [checkoutBenefits, setCheckoutBenefits] = useState<MembershipContext | null>(null);
+    const [pendingClubContext, setPendingClubContext] = useState<MembershipContext | null>(null);
+    const [clubExceptionReason, setClubExceptionReason] = useState('');
+    const [clubExceptionAuthorized, setClubExceptionAuthorized] = useState(false);
+
+    const applyMembershipContext = React.useCallback((ctx: MembershipContext) => {
+        setClubExceptionAuthorized(false);
+        setClubExceptionReason('');
+        if (ctx.hasMembership) {
+            setCheckoutBenefits(ctx);
+            setPendingClubContext(null);
+            return;
+        }
+        setCheckoutBenefits(null);
+        setPendingClubContext(ctx.paymentPending ? ctx : null);
+    }, []);
     const [relatedAppointmentId, setRelatedAppointmentId] = useState<string | null>(checkoutState?.appointmentId || null);
     const [loading, setLoading] = useState(true);
     const finishLockRef = React.useRef(false);
@@ -638,9 +653,10 @@ const Checkout: React.FC = () => {
 
                     if (selectedClientData?.id) {
                         const ctx = await resolveMembershipContext(resolvedTenantId, selectedClientData.id);
-                        setCheckoutBenefits(ctx.hasMembership ? ctx : null);
+                        applyMembershipContext(ctx);
                     } else {
                         setCheckoutBenefits(null);
+                        setPendingClubContext(null);
                     }
                 }
             }
@@ -823,7 +839,7 @@ const Checkout: React.FC = () => {
             const targetClient = pendingClient || client;
             setSelectedClient(targetClient);
             const ctx = await resolveMembershipContext(resolvedTenantId, targetClient.id);
-            setCheckoutBenefits(ctx.hasMembership ? ctx : null);
+            applyMembershipContext(ctx);
         } catch (error) {
             console.error('Error selecting checkout client:', error);
             setToast({ message: 'Erro ao carregar dados do cliente.', type: 'error' });
@@ -845,7 +861,7 @@ const Checkout: React.FC = () => {
                         operation: 'confirm duplicate checkout client',
                     });
                     const ctx = await resolveMembershipContext(resolvedTenantId, pendingClient.id);
-                    setCheckoutBenefits(ctx.hasMembership ? ctx : null);
+                    applyMembershipContext(ctx);
                 } catch (error) {
                     console.error('Error loading duplicate client club info:', error);
                     setToast({ message: isEsteticaApp ? 'Cliente selecionado, mas não foi possível carregar créditos disponíveis.' : 'Cliente selecionado, mas não foi possível carregar créditos do Clube.', type: 'info' });
@@ -2024,7 +2040,11 @@ const Checkout: React.FC = () => {
                                     </div>
                                     <div>
                                         <p className="text-xs font-black text-amber-700 dark:text-amber-400 uppercase tracking-wider">Membro Clube dos Chefes • {checkoutBenefits.planName}</p>
-                                        <p className="text-[11px] text-slate-600 dark:text-slate-300 font-medium">Assinatura ativa com créditos vinculados ao cliente.</p>
+                                        <p className="text-[11px] text-slate-600 dark:text-slate-300 font-medium">
+                                            {checkoutBenefits.unpaidExceptionAuthorized
+                                                ? 'Exceção pontual autorizada apenas para este atendimento (mensalidade pendente).'
+                                                : 'Assinatura ativa com créditos vinculados ao cliente.'}
+                                        </p>
                                     </div>
                                 </div>
                                 <div className="text-right">
@@ -2057,6 +2077,65 @@ const Checkout: React.FC = () => {
                                     </span>
                                 )}
                             </div>
+                        </div>
+                    )}
+
+                    {!isEsteticaApp && !checkoutBenefits && pendingClubContext?.paymentPending && selectedClient && (
+                        <div className="mt-4 p-4 bg-rose-500/10 rounded-2xl border border-rose-500/25 animate-fade-in space-y-3">
+                            <div className="flex items-start gap-3">
+                                <div className="size-10 bg-rose-500 text-white rounded-xl flex items-center justify-center shrink-0">
+                                    <span className="material-symbols-outlined text-xl">lock_clock</span>
+                                </div>
+                                <div className="min-w-0 flex-1">
+                                    <p className="text-xs font-black text-rose-700 dark:text-rose-300 uppercase tracking-wider">
+                                        Clube dos Chefes • Mensalidade Pendente
+                                    </p>
+                                    <p className="text-[11px] text-slate-600 dark:text-slate-300 font-medium mt-0.5">
+                                        Os créditos do Clube ficam bloqueados enquanto o recebível do ciclo estiver em aberto.
+                                        {clubExceptionAuthorized ? ' Exceção pontual registrada nesta comanda.' : ''}
+                                    </p>
+                                </div>
+                            </div>
+
+                            {canCloseWithAdministrativeOrigin && !clubExceptionAuthorized && (
+                                <div className="pt-2 border-t border-rose-500/15 space-y-2">
+                                    <input
+                                        type="text"
+                                        value={clubExceptionReason}
+                                        onChange={(e) => setClubExceptionReason(e.target.value)}
+                                        placeholder="Motivo da exceção pontual (ex: cliente acertará na sexta)"
+                                        className="w-full rounded-xl border border-rose-300/60 dark:border-rose-500/30 bg-white dark:bg-black/30 px-3 py-2 text-xs text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-rose-500/30"
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={async () => {
+                                            const reason = clubExceptionReason.trim();
+                                            if (!reason) {
+                                                setToast({ message: 'Informe o motivo para autorizar a exceção pontual.', type: 'error' });
+                                                return;
+                                            }
+                                            if (!tenantId) return;
+                                            const ctx = await resolveMembershipContext(tenantId, selectedClient.id, { allowUnpaidException: true });
+                                            const auditTag = `[EXCEÇÃO CLUBE - MENSALIDADE PENDENTE] ${reason}`;
+                                            setClosureNote((prev) => (prev ? `${prev} | ${auditTag}` : auditTag));
+                                            setClubExceptionAuthorized(true);
+                                            if (ctx.hasMembership && ctx.canUseCredits) {
+                                                setCheckoutBenefits(ctx);
+                                                setPendingClubContext(null);
+                                                setToast({ message: 'Exceção pontual autorizada apenas para este atendimento.', type: 'info' });
+                                            } else {
+                                                setClosureMode('legacy_membership');
+                                                setPendingClubContext(null);
+                                                setToast({ message: 'Exceção pontual registrada em modo administrativo para esta comanda (sem gerar créditos gratuitos no banco).', type: 'info' });
+                                            }
+                                        }}
+                                        className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white px-3.5 py-2 text-xs font-bold transition-colors"
+                                    >
+                                        <span className="material-symbols-outlined text-sm">verified_user</span>
+                                        Autorizar este atendimento em confiança
+                                    </button>
+                                </div>
+                            )}
                         </div>
                     )}
                 </div>

@@ -395,6 +395,7 @@ export const loadCreditTransactions = async (
 export const resolveMembershipContext = async (
     tenantId: string,
     clientId: string,
+    options?: { allowUnpaidException?: boolean },
 ): Promise<MembershipContext> => {
     const empty: MembershipContext = {
         subscriptionId: '',
@@ -434,8 +435,13 @@ export const resolveMembershipContext = async (
         );
     });
 
-    if (!paidForCurrentCycle) {
-        return { ...empty, validationErrors: ['Nenhum pagamento confirmado para o ciclo atual.'] };
+    if (!paidForCurrentCycle && !options?.allowUnpaidException) {
+        return {
+            ...empty,
+            subscriptionId: sub.id,
+            paymentPending: true,
+            validationErrors: ['Nenhum pagamento confirmado para o ciclo atual.'],
+        };
     }
 
     // 4. Fetch plan + credits in parallel
@@ -457,6 +463,8 @@ export const resolveMembershipContext = async (
 
     const creditsRemaining = getTotalAvailableCredits(serviceBalances);
 
+    const isUnpaidException = !paidForCurrentCycle && Boolean(options?.allowUnpaidException);
+
     return {
         subscriptionId: sub.id,
         planName: planRow?.name || 'Plano ativo',
@@ -464,7 +472,11 @@ export const resolveMembershipContext = async (
         canUseCredits: creditsRemaining > 0,
         creditsRemaining,
         serviceBalances,
-        warnings: [],
+        warnings: isUnpaidException
+            ? ['Exceção pontual autorizada para este atendimento com mensalidade pendente.']
+            : [],
         validationErrors: [],
+        paymentPending: !paidForCurrentCycle,
+        unpaidExceptionAuthorized: isUnpaidException,
     };
 };
