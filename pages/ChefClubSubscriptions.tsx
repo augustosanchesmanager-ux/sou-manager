@@ -387,6 +387,11 @@ const ChefClubSubscriptions: React.FC = () => {
                                                 <span className="material-symbols-outlined text-sm">workspace_premium</span>
                                                 {subscription.availableCredits} créditos totais
                                             </div>
+                                            {subscription.availableCredits === 0 && subscription.usedCredits === 0 && subscription.status === 'active' && (
+                                                <p className="mt-1.5 text-[11px] font-bold text-amber-600 dark:text-amber-400">
+                                                    Aguardando baixa do pagamento
+                                                </p>
+                                            )}
                                             {subscription.serviceBalances.length > 0 ? (
                                                 <div className="mt-2.5 space-y-1.5">
                                                     {subscription.serviceBalances.map((balance) => {
