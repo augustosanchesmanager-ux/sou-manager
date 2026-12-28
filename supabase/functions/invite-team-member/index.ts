@@ -64,6 +64,9 @@ Deno.serve(async (req: Request) => {
             });
         }
 
+        // A expiração de convites pendentes vencidos ocorre atomicamente na RPC
+        // public.invite_team_member (após validar que o chamador é gestor do tenant),
+        // e public.resend_invite renova token e expires_at para convites pendentes.
         const { data: invite, error: inviteError } = isResend
             ? await callerClient.rpc('resend_invite', {
                 p_invitation_id: invitation_id,
@@ -77,7 +80,7 @@ Deno.serve(async (req: Request) => {
         if (inviteError || !invite) {
             console.error(isResend ? 'resend_invite rpc error:' : 'invite_team_member rpc error:', JSON.stringify(inviteError, null, 2));
             return new Response(JSON.stringify({
-                error: inviteError?.message || (isResend ? 'Convite não encontrado ou não está mais pendente' : 'Falha ao criar convite'),
+                error: inviteError?.message || (isResend ? 'Convite não encontrado, expirado ou não está mais pendente. Crie um novo convite.' : 'Falha ao criar convite'),
                 code: inviteError?.code || null,
                 details: inviteError?.details || null,
                 hint: inviteError?.hint || null,
