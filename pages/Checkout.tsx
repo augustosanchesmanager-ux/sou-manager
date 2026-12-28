@@ -722,11 +722,11 @@ const Checkout: React.FC = () => {
     }, [checkoutEntryMode, comandaId]);
 
     useEffect(() => {
-        if (comandaId || checkoutBenefits || closureMode !== 'legacy_membership') return;
+        if (comandaId || checkoutBenefits || clubExceptionAuthorized || closureMode !== 'legacy_membership') return;
         setClosureMode('standard');
         setClosureNote('');
         setLegacyReferenceMonth('');
-    }, [checkoutBenefits, closureMode, comandaId]);
+    }, [checkoutBenefits, closureMode, clubExceptionAuthorized, comandaId]);
 
     useEffect(() => {
         if (!shouldCollectDiscountAudit || discountType !== 'barber_discount') return;
@@ -2124,6 +2124,7 @@ const Checkout: React.FC = () => {
                                                 setPendingClubContext(null);
                                                 setToast({ message: 'Exceção pontual autorizada apenas para este atendimento.', type: 'info' });
                                             } else {
+                                                setLegacyReferenceMonth((prev) => prev || new Date().toISOString().slice(0, 7));
                                                 setClosureMode('legacy_membership');
                                                 setPendingClubContext(null);
                                                 setToast({ message: 'Exceção pontual registrada em modo administrativo para esta comanda (sem gerar créditos gratuitos no banco).', type: 'info' });

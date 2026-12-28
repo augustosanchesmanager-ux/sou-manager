@@ -310,6 +310,11 @@ class CheckoutApplicationServiceImpl {
             })
             : null;
 
+        const trimmedClosureNote = req.closureNote?.trim() || '';
+        const resolvedClosureNote = req.paymentStatus === 'paid' && req.isLegacyClubSettlement
+            ? legacyClosureAuditNote
+            : (trimmedClosureNote || null);
+
         return {
             client_id: req.client.id || null,
             staff_id: comandaStaffId,
@@ -323,7 +328,7 @@ class CheckoutApplicationServiceImpl {
             discount_bearer: req.discountBearer || null,
             payment_method: shouldCloseAfterComandaSync ? null : (req.paymentStatus === 'paid' ? req.paymentMethod : null),
             closure_mode: req.paymentStatus === 'paid' ? req.closureMode : 'standard',
-            closure_note: req.paymentStatus === 'paid' && req.isLegacyClubSettlement ? legacyClosureAuditNote : null,
+            closure_note: resolvedClosureNote,
             financial_effect: req.paymentStatus === 'paid' ? req.shouldApplyFinancialEffects : true,
             membership_credit_effect: req.paymentStatus === 'paid' ? req.shouldDeductMembershipCredits : true,
             legacy_reference_month: req.paymentStatus === 'paid' && req.isLegacyClubSettlement
@@ -625,6 +630,9 @@ class CheckoutApplicationServiceImpl {
                 : null,
             req.discountAuditDraft
                 ? req.discountAuditDraft.reasonNote
+                : null,
+            !req.isLegacyClubSettlement && req.closureNote?.trim()
+                ? req.closureNote.trim()
                 : null,
             req.cashAudit
                 ? `Dinheiro recebido: R$ ${req.cashAudit.amountTendered.toFixed(2)} | Troco: R$ ${req.cashAudit.changeReturned.toFixed(2)}`
