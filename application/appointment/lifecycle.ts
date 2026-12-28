@@ -35,6 +35,9 @@ export async function createAppointment(params: CreateAppointmentParams): Promis
     if (!clientName.trim()) {
         throw new AppointmentError('Nome do cliente é obrigatório.', 'VALIDATION_ERROR');
     }
+    if (!staffId || !staffId.trim()) {
+        throw new AppointmentError('Selecione um profissional para o agendamento.', 'VALIDATION_ERROR');
+    }
     if (serviceIds.length === 0) {
         throw new AppointmentError('Pelo menos um serviço é obrigatório.', 'VALIDATION_ERROR');
     }

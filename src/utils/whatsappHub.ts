@@ -96,6 +96,17 @@ export function buildAppointmentWhatsAppTemplates(
   ];
 }
 
+export interface NoShowWhatsAppParams extends AppointmentTemplateParams {
+  clientPhone?: string | null;
+}
+
+export function buildNoShowWhatsAppUrl(params: NoShowWhatsAppParams): string | null {
+  const templates = buildAppointmentWhatsAppTemplates(params);
+  const rescheduleTemplate = templates.find((item) => item.id === 'reschedule');
+  if (!rescheduleTemplate) return null;
+  return generateWhatsAppLink(params.clientPhone, rescheduleTemplate.message);
+}
+
 export function buildPostSaleThankYouMessage(params: PostSaleThankYouParams): string {
   const firstName = getFirstName(params.clientName);
   const shopName = (params.barbershopName || '').trim() || 'nossa barbearia';

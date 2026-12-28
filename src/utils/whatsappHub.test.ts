@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildAppointmentWhatsAppTemplates,
+  buildNoShowWhatsAppUrl,
   buildPostSaleThankYouMessage,
   buildPublicBookingUrl,
   cleanPhoneNumber,
@@ -107,5 +108,34 @@ describe('whatsappHub utilities', () => {
       'Fala *Lucas*, valeu por colar na *Sanchez Barber* hoje! ✂️\n\n' +
         'Para agendar seus próximos cortes ou deixar alguma sugestão para nossa equipe, é só acessar nosso link: *https://barber.soumanager.com/#/agendar/sanchezbarber*',
     );
+  });
+
+  it('should_build_no_show_whatsapp_url_with_reschedule_template_when_phone_is_valid', () => {
+    const url = buildNoShowWhatsAppUrl({
+      clientName: 'Rafael Mendes',
+      clientPhone: '(11) 98765-4321',
+      serviceName: 'Corte + Barba',
+      timeLabel: '14:30',
+      bookingUrl: 'https://barber.soumanager.com/#/agendar/sanchezbarber',
+    });
+
+    expect(url).not.toBeNull();
+    expect(url?.startsWith('https://wa.me/5511987654321?text=')).toBe(true);
+    expect(decodeURIComponent(url || '')).toContain('Rafael');
+    expect(decodeURIComponent(url || '')).toContain(
+      'https://barber.soumanager.com/#/agendar/sanchezbarber',
+    );
+  });
+
+  it('should_return_null_for_no_show_whatsapp_url_when_phone_is_missing_or_invalid', () => {
+    const url = buildNoShowWhatsAppUrl({
+      clientName: 'Rafael Mendes',
+      clientPhone: '',
+      serviceName: 'Corte',
+      timeLabel: '14:30',
+      bookingUrl: 'https://barber.soumanager.com/#/agendar/sanchezbarber',
+    });
+
+    expect(url).toBeNull();
   });
 });
