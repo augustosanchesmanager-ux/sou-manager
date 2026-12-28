@@ -96,13 +96,13 @@ export const RecurringConfirmModal: React.FC<RecurringConfirmModalProps> = ({
       title="Cadeira Cativa — Confirmação da Semana"
       maxWidth="lg"
       footer={
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 w-full">
-          <div className="flex items-center gap-2 w-full sm:w-auto">
+        <div className="flex flex-wrap items-center justify-between gap-2 w-full">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={handleRelease}
               disabled={busy}
-              className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl border border-rose-200 dark:border-rose-500/20 text-xs font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-900/10 transition-all flex items-center justify-center gap-1.5"
+              className="px-3.5 py-2.5 rounded-xl border border-rose-200 dark:border-rose-500/20 text-xs font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-900/10 transition-all flex items-center justify-center gap-1.5 cursor-pointer"
               title="Pula apenas esta semana mantendo as demais semanas da série"
             >
               <span className="material-symbols-outlined text-sm">event_busy</span>
@@ -117,7 +117,7 @@ export const RecurringConfirmModal: React.FC<RecurringConfirmModalProps> = ({
                   onRescheduleAppointment(appointment);
                 }}
                 disabled={busy}
-                className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl border border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 text-xs font-bold hover:bg-amber-500/20 transition-all flex items-center justify-center gap-1.5"
+                className="px-3.5 py-2.5 rounded-xl border border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 text-xs font-bold hover:bg-amber-500/20 transition-all flex items-center justify-center gap-1.5 cursor-pointer"
                 title="Abre o agendamento para escolher outro horário e libera o fixo após salvar"
               >
                 <span className="material-symbols-outlined text-sm">edit_calendar</span>
@@ -126,25 +126,15 @@ export const RecurringConfirmModal: React.FC<RecurringConfirmModalProps> = ({
             )}
           </div>
 
-          <div className="flex items-center gap-2 w-full sm:w-auto">
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={busy}
-              className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-white/5 transition-all"
-            >
-              Fechar
-            </button>
-            <button
-              type="button"
-              onClick={handleConfirm}
-              disabled={busy}
-              className="flex-1 sm:flex-none px-5 py-2.5 rounded-xl text-xs font-bold text-night bg-primary hover:bg-primary-dark transition-all shadow-md shadow-primary/20 flex items-center justify-center gap-1.5"
-            >
-              <span className="material-symbols-outlined text-sm">check_circle</span>
-              {busy ? 'Confirmando...' : 'Confirmar Presença'}
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={handleConfirm}
+            disabled={busy}
+            className="px-5 py-2.5 rounded-xl text-xs font-bold text-night bg-primary hover:bg-primary-dark transition-all shadow-md shadow-primary/20 flex items-center justify-center gap-1.5 cursor-pointer"
+          >
+            <span className="material-symbols-outlined text-sm">check_circle</span>
+            {busy ? 'Confirmando...' : 'Confirmar Presença'}
+          </button>
         </div>
       }
     >

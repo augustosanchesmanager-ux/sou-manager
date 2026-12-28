@@ -170,52 +170,52 @@ export const getAtelierAppointmentStyle = (status: string, comandaStatus?: strin
   if (normalizedStatus === 'completed') {
     if (comandaStatus === 'open') {
       return {
-        card: 'bg-amber-500/15 border-l-4 border-l-amber-500 border-t border-r border-b border-amber-500/40 ring-1 ring-amber-500/30',
-        clientText: 'text-amber-100 font-black',
-        serviceText: 'text-amber-300 font-semibold',
-        timeBadge: 'bg-amber-500 text-slate-950 font-black',
+        card: 'bg-amber-50/90 dark:bg-zinc-900/95 border border-amber-400/70 dark:border-amber-500/45 hover:border-amber-500 dark:hover:border-amber-400/60',
+        clientText: 'text-slate-900 dark:text-stone-100 font-semibold',
+        serviceText: 'text-amber-800 dark:text-amber-300/90',
+        timeBadge: 'text-amber-800 dark:text-amber-300 font-medium',
       };
     }
 
     if (comandaStatus === 'paid' || !comandaStatus) {
       return {
-        card: 'bg-emerald-950/40 border-l-4 border-l-emerald-500 border-t border-r border-b border-emerald-500/30 opacity-85',
-        clientText: 'text-emerald-100 font-bold',
-        serviceText: 'text-emerald-300/80',
-        timeBadge: 'bg-emerald-600 text-white font-bold',
+        card: 'bg-emerald-50/60 dark:bg-zinc-900/90 border border-emerald-300/80 dark:border-emerald-500/25 hover:border-emerald-400 dark:hover:border-emerald-500/45',
+        clientText: 'text-slate-900 dark:text-stone-100 font-semibold',
+        serviceText: 'text-slate-600 dark:text-stone-400',
+        timeBadge: 'text-slate-600 dark:text-stone-400 font-medium',
       };
     }
 
     return {
-      card: 'bg-zinc-950/90 border-l-2 border-l-stone-700 border-t border-r border-b border-zinc-900 opacity-50',
-      clientText: 'text-stone-400 font-medium',
-      serviceText: 'text-stone-500',
-      timeBadge: 'bg-zinc-900 text-stone-500',
+      card: 'bg-slate-100/80 dark:bg-zinc-950/90 border border-slate-200 dark:border-zinc-800/80 opacity-65',
+      clientText: 'text-slate-600 dark:text-stone-400 font-medium',
+      serviceText: 'text-slate-500 dark:text-stone-500',
+      timeBadge: 'text-slate-500 dark:text-stone-500',
     };
   }
 
   switch (normalizedStatus) {
     case 'in_progress':
       return {
-        card: 'bg-[#B88A44]/15 border-l-4 border-l-[#B88A44] border-t border-r border-b border-[#B88A44]/30',
-        clientText: 'text-stone-50 font-black',
-        serviceText: 'text-[#F3D9A4] font-medium',
-        timeBadge: 'bg-[#B88A44] text-stone-950 font-bold',
+        card: 'bg-amber-50/80 dark:bg-zinc-900/95 border border-amber-500/60 dark:border-[#B88A44]/55 hover:border-amber-600 dark:hover:border-[#B88A44]/80',
+        clientText: 'text-slate-950 dark:text-stone-50 font-semibold',
+        serviceText: 'text-amber-900 dark:text-[#E8C889]',
+        timeBadge: 'text-amber-900 dark:text-[#E8C889] font-medium',
       };
     case 'pending':
       return {
-        card: 'bg-zinc-900 border-l-4 border-l-red-800 border-t border-r border-b border-zinc-800',
-        clientText: 'text-stone-200 font-bold',
-        serviceText: 'text-stone-400',
-        timeBadge: 'bg-red-950/80 text-red-300 border border-red-800/40',
+        card: 'bg-white dark:bg-zinc-900/95 border border-amber-400/70 dark:border-amber-500/35 hover:border-amber-500 dark:hover:border-amber-400/55',
+        clientText: 'text-slate-900 dark:text-stone-100 font-semibold',
+        serviceText: 'text-slate-600 dark:text-stone-400',
+        timeBadge: 'text-slate-600 dark:text-stone-400 font-medium',
       };
     case 'confirmed':
     default:
       return {
-        card: 'bg-zinc-900 border-l-4 border-l-[#B88A44] border-t border-r border-b border-zinc-800 hover:border-l-[#D99A2B]',
-        clientText: 'text-stone-300 font-bold',
-        serviceText: 'text-stone-400',
-        timeBadge: 'bg-zinc-950 text-stone-300 border border-[#B88A44]/30',
+        card: 'bg-white dark:bg-zinc-900/95 border border-slate-200/95 dark:border-zinc-800/90 hover:border-slate-300 dark:hover:border-zinc-700',
+        clientText: 'text-slate-900 dark:text-stone-100 font-semibold',
+        serviceText: 'text-slate-600 dark:text-stone-400',
+        timeBadge: 'text-slate-500 dark:text-stone-400 font-medium',
       };
   }
 };

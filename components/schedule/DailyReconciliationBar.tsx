@@ -215,57 +215,49 @@ export const DailyReconciliationBar: React.FC<DailyReconciliationBarProps> = ({
     <>
       <section
         aria-label="Barra de Conciliação do Dia"
-        className={`mb-4 rounded-2xl border bg-zinc-950 px-4 py-2.5 shadow-lg transition-all ${
+        className={`mb-3 rounded-2xl border bg-white dark:bg-zinc-950/95 px-4 py-2 shadow-xs transition-all ${
           summary.isFullyReconciled
-            ? 'border-emerald-500/30'
-            : 'border-amber-500/40'
+            ? 'border-emerald-300/80 dark:border-emerald-500/25'
+            : 'border-slate-200 dark:border-zinc-800/90'
         }`}
       >
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           {/* Status Geral da Conciliação */}
           <div className="flex items-center gap-2.5 min-w-0">
             {summary.isFullyReconciled ? (
-              <span className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 px-2.5 py-1 text-xs font-black text-emerald-300 whitespace-nowrap">
-                <CheckCircle2 size={14} className="text-emerald-400 shrink-0" />
+              <span className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/25 px-2.5 py-1 text-xs font-bold text-emerald-700 dark:text-emerald-300 whitespace-nowrap">
+                <CheckCircle2 size={13} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
                 <span>Dia 100% Conciliado</span>
               </span>
             ) : (
               <button
                 type="button"
                 onClick={() => setActiveDrawerCategory('all')}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500/15 border border-amber-500/40 px-2.5 py-1 text-xs font-black text-amber-300 hover:bg-amber-500/25 transition-colors cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-amber-50 dark:bg-zinc-900 border border-amber-300 dark:border-amber-500/35 px-2.5 py-1 text-xs font-bold text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer whitespace-nowrap"
                 title="Abrir lista de pendências do dia"
               >
-                <AlertTriangle size={14} className="text-amber-400 shrink-0" />
+                <AlertTriangle size={13} className="text-amber-600 dark:text-amber-400 shrink-0" />
                 <span>{summary.totalAnomalies} {summary.totalAnomalies === 1 ? 'pendência no dia' : 'pendências no dia'}</span>
               </button>
             )}
 
-            <span className="text-[11px] font-semibold text-stone-400 truncate hidden sm:inline">
+            <span className="text-xs font-medium text-slate-500 dark:text-stone-400 truncate hidden sm:inline">
               Conciliação de {formattedDateLabel}
             </span>
           </div>
 
-          {/* 3 Métricas Horizontais */}
+          {/* 3 Métricas Horizontais Discretas */}
           <div className="flex flex-wrap items-center gap-2">
             {/* (a) Aguardando Check-in / Atrasados */}
             <button
               type="button"
               onClick={() => setActiveDrawerCategory('awaiting_checkin')}
-              className={`flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs transition-all cursor-pointer ${
-                hasAwaitingCheckIn
-                  ? 'bg-amber-500/15 border-amber-500/40 text-amber-300 hover:bg-amber-500/25'
-                  : 'bg-zinc-900 border-zinc-800 text-stone-400 hover:border-zinc-700 hover:text-stone-200'
-              }`}
+              className="flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900/90 px-2.5 py-1 text-xs text-slate-700 dark:text-stone-300 hover:border-slate-300 dark:hover:border-zinc-700 hover:text-slate-950 dark:hover:text-stone-100 transition-colors cursor-pointer"
               title="Agendamentos pendentes/confirmados com horário já ultrapassado"
             >
-              {hasAwaitingCheckIn ? (
-                <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse shrink-0" />
-              ) : (
-                <Clock size={13} className="text-stone-500 shrink-0" />
-              )}
-              <span className="font-semibold whitespace-nowrap">Aguardando Check-in:</span>
-              <strong className={`font-black tabular-nums ${hasAwaitingCheckIn ? 'text-amber-200' : 'text-stone-200'}`}>
+              <Clock size={12} className={hasAwaitingCheckIn ? 'text-amber-600 dark:text-amber-400 shrink-0' : 'text-slate-400 dark:text-stone-500 shrink-0'} />
+              <span className="font-medium whitespace-nowrap">Aguardando Check-in:</span>
+              <strong className="font-bold text-slate-900 dark:text-stone-100 tabular-nums">
                 {summary.awaitingCheckIn.length}
               </strong>
             </button>
@@ -274,40 +266,32 @@ export const DailyReconciliationBar: React.FC<DailyReconciliationBarProps> = ({
             <button
               type="button"
               onClick={() => setActiveDrawerCategory('pending_cash')}
-              className={`flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs transition-all cursor-pointer ${
-                hasPendingCash
-                  ? 'bg-amber-500/15 border-amber-500/40 text-amber-300 hover:bg-amber-500/25'
-                  : 'bg-zinc-900 border-zinc-800 text-stone-400 hover:border-zinc-700 hover:text-stone-200'
-              }`}
+              className="flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900/90 px-2.5 py-1 text-xs text-slate-700 dark:text-stone-300 hover:border-slate-300 dark:hover:border-zinc-700 hover:text-slate-950 dark:hover:text-stone-100 transition-colors cursor-pointer"
               title={`Atendimentos em andamento ou finalizados com ${orderLabel.toLowerCase()} aberta`}
             >
-              {hasPendingCash ? (
-                <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse shrink-0" />
-              ) : (
-                <Receipt size={13} className="text-stone-500 shrink-0" />
-              )}
-              <span className="font-semibold whitespace-nowrap">Caixa Pendente:</span>
-              <strong className={`font-black tabular-nums ${hasPendingCash ? 'text-amber-200' : 'text-stone-200'}`}>
-                {summary.pendingCash.length}
+              <Receipt size={12} className={hasPendingCash ? 'text-amber-600 dark:text-amber-400 shrink-0' : 'text-slate-400 dark:text-stone-500 shrink-0'} />
+              <span className="font-medium whitespace-nowrap">Caixa Pendente:</span>
+              <strong className="font-bold text-slate-900 dark:text-stone-100 tabular-nums">
+                {hasPendingCash ? formatBrl(summary.pendingCashTotal) : summary.pendingCash.length}
               </strong>
               {hasPendingCash && (
-                <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-black text-amber-200 tabular-nums">
-                  {formatBrl(summary.pendingCashTotal)}
+                <span className="text-[11px] text-slate-500 dark:text-stone-400 tabular-nums">
+                  ({summary.pendingCash.length})
                 </span>
               )}
             </button>
 
             {/* (c) Ciclo Concluído */}
             <div
-              className="flex items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-900/90 px-3 py-1.5 text-xs text-stone-300"
+              className="flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900/90 px-2.5 py-1 text-xs text-slate-700 dark:text-stone-300"
               title="Atendimentos finalizados com comanda quitada ou encerrados sem pendência"
             >
-              <CheckCircle2 size={13} className="text-emerald-400 shrink-0" />
-              <span className="font-semibold whitespace-nowrap">Ciclo Concluído:</span>
-              <strong className="font-black text-emerald-300 tabular-nums">
+              <CheckCircle2 size={12} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <span className="font-medium whitespace-nowrap">Ciclo Concluído:</span>
+              <strong className="font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
                 {summary.completedCycle.length}
               </strong>
-              <span className="text-stone-500 tabular-nums">/ {appointments.length}</span>
+              <span className="text-slate-400 dark:text-stone-500 tabular-nums">/ {appointments.length}</span>
             </div>
           </div>
         </div>
