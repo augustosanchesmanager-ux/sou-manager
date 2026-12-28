@@ -105,9 +105,11 @@ describe('ClientRepository with notes and schedule preferences', () => {
                 preferred_weekday: 6,
                 preferred_time: '10:00',
                 preferred_staff_id: 'staff-pedro',
+                last_visit: null,
                 tenant_id: 't1',
             }),
         );
+        expect(client.last_visit).toBe('');
         expect(client.preferred_frequency).toBe('biweekly');
         expect(client.preferred_time).toBe('10:00');
     });

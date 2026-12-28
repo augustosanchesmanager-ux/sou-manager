@@ -226,6 +226,7 @@ class ClientRepositoryImpl extends SupabaseRepository {
         email: input.email ?? '',
         phone: canonicalPhone ?? input.phone,
         birthday: input.birthday || null,
+        last_visit: null,
         avatar: `https://ui-avatars.com/api/?name=${encodeURIComponent(input.name)}&background=random`,
         tenant_id: tenantId,
       };
