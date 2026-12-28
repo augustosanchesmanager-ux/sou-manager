@@ -879,7 +879,9 @@ const Cashflow: React.FC = () => {
             <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
                 <div>
                     <h2 className="text-3xl font-black text-slate-900 dark:text-white tracking-tight">{tabTitles[activeTab]}</h2>
-                    <p className="text-slate-500 mt-1">Leitura real das transações financeiras registradas no período com saldo progressivo.</p>
+                    <p className="text-slate-500 mt-1">
+                        Fluxo de caixa realizado: exibe apenas movimentações liquidadas (pagas). Títulos pendentes ficam em Entrada / Saída e Contas a Pagar até a baixa.
+                    </p>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2.5 w-full lg:w-auto">

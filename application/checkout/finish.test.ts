@@ -479,6 +479,14 @@ describe('CheckoutApplicationService', () => {
         const data = checkoutApplicationService.prepareComandaData(makeFinishRequest({ isLegacyClubSettlement: false }));
         expect(data.legacy_reference_month).toBeNull();
       });
+
+      it('should_persist_closure_note_on_standard_closure_when_provided', () => {
+        const data = checkoutApplicationService.prepareComandaData(makeFinishRequest({
+          isLegacyClubSettlement: false,
+          closureNote: '[EXCEÇÃO CLUBE - MENSALIDADE PENDENTE] Cliente paga sexta',
+        }));
+        expect(data.closure_note).toBe('[EXCEÇÃO CLUBE - MENSALIDADE PENDENTE] Cliente paga sexta');
+      });
     });
 
     describe('zero-amount close', () => {
