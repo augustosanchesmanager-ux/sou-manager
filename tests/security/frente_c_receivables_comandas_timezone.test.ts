@@ -22,6 +22,8 @@ describe('Frente C — Contas a Receber, Comandas, Despesas & Timezone UTC-3', (
     expect(idx).toBeGreaterThan(-1);
     const slice = repoSrc.slice(idx, idx + 900);
     expect(slice).toContain('is_fiado');
+    expect(slice).toContain('appointments(id, start_time)');
+    expect(slice).not.toContain('appointments(id, start_time, date, time)');
   });
 
   it('should_unify_totals_open_with_remaining_amount_and_use_formatDateOnlyPtBr_in_AccountsReceivable', () => {
