@@ -7,7 +7,7 @@ import Toast from '../components/Toast';
 import Modal from '../components/ui/Modal';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
 import DatePickerInput from '../components/ui/DatePickerInput';
-import { getTodayDateKey, toLocalDateKey } from '../src/utils/dateTimezone';
+import { getLocalDayRangeIso, getTodayDateKey, toLocalDateKey } from '../src/utils/dateTimezone';
 import { formatDateOnlyPtBr } from '../shared/dates/timezone';
 import { useAuth } from '../context/AuthContext';
 
@@ -74,7 +74,11 @@ const Promotions: React.FC = () => {
         e.preventDefault();
         if (!tenantId) return;
 
-        const payload = { ...form } as Record<string, unknown>;
+        const payload = {
+            ...form,
+            start_date: getLocalDayRangeIso(form.start_date).startIso,
+            end_date: getLocalDayRangeIso(form.end_date).endIso,
+        } as Record<string, unknown>;
         if (payload.target_type === 'all') payload.target_id = null;
         if ((payload.target_type === 'service' || payload.target_type === 'product') && !payload.target_id) {
             setToast({ message: 'Selecione um item alvo', type: 'error' });
@@ -173,7 +177,8 @@ const Promotions: React.FC = () => {
             ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                     {promotions.map(promo => {
-                        const isExpired = new Date(promo.end_date) < new Date();
+                        const endDateKey = toLocalDateKey(promo.end_date);
+                        const isExpired = Boolean(endDateKey) && endDateKey < getTodayDateKey();
                         const statusColor = !promo.active ? 'bg-slate-100 text-slate-600' : isExpired ? 'bg-rose-100 text-rose-600' : 'bg-emerald-100 text-emerald-600';
                         const statusText = !promo.active ? 'Inativo' : isExpired ? 'Expirado' : 'Ativo';
 
@@ -290,8 +295,11 @@ const Promotions: React.FC = () => {
                                 type="number"
                                 required
                                 step="0.01"
-                                value={form.discount_value}
-                                onChange={e => setForm({ ...form, discount_value: parseFloat(e.target.value) })}
+                                value={Number.isFinite(form.discount_value) ? form.discount_value : ''}
+                                onChange={e => {
+                                    const parsed = parseFloat(e.target.value);
+                                    setForm({ ...form, discount_value: e.target.value === '' || !Number.isFinite(parsed) ? 0 : parsed });
+                                }}
                                 className="w-full bg-slate-50 dark:bg-background-dark border border-slate-200 dark:border-border-dark rounded-lg p-3 text-sm text-slate-900 dark:text-white focus:ring-1 focus:ring-primary outline-none"
                             />
                         </div>

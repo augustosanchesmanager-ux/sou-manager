@@ -118,8 +118,11 @@ export const updateBillingDate = async (
     subscriptionId: string,
     nextBillingDate: string,
 ): Promise<void> => {
-    const cycleEnd = new Date(nextBillingDate);
-    cycleEnd.setDate(cycleEnd.getDate() + 30);
+    const normalized = nextBillingDate.trim().slice(0, 10);
+    const cycleEnd = /^\d{4}-\d{2}-\d{2}$/.test(normalized)
+        ? new Date(`${normalized}T00:00:00.000-03:00`)
+        : new Date(nextBillingDate);
+    cycleEnd.setUTCDate(cycleEnd.getUTCDate() + 30);
 
     try {
         await chefClubSubscriptionRepository.updateBillingDate(subscriptionId, tenantId, {
