@@ -105,7 +105,7 @@ export interface RescheduleAppointmentParams {
 export interface ChangeStatusParams {
     tenantId: string;
     appointmentId: string;
-    newStatus: 'confirmed' | 'in_progress' | 'completed' | 'no_show';
+    newStatus: 'confirmed' | 'in_progress' | 'completed';
 }
 
 export interface CreateAppointmentResult {

@@ -190,6 +190,15 @@ describe('AppointmentApplicationService', () => {
       });
     });
 
+    describe('createAppointment', () => {
+      it('should_throw_VALIDATION_ERROR_when_staffId_is_empty', async () => {
+        await expect(
+          createAppointment(makeCreateParams({ staffId: '   ' })),
+        ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+        expect(mockRpc).not.toHaveBeenCalled();
+      });
+    });
+
     describe('updateAppointment', () => {
       it('should_throw_when_appointmentId_is_empty', async () => {
         await expect(

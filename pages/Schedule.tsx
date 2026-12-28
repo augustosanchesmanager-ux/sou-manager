@@ -1698,6 +1698,11 @@ const Schedule: React.FC = () => {
       return;
     }
 
+    if (!formData.staffId || !formData.staffId.trim()) {
+      setError(`Por favor, selecione um ${professionalLabel.toLowerCase()} para o agendamento.`);
+      return;
+    }
+
     if (!formData.duration || Number(formData.duration) <= 0) {
       setError('Defina uma duração maior que 0 minutos para o agendamento.');
       return;
@@ -2583,13 +2588,26 @@ const Schedule: React.FC = () => {
         return;
       }
 
-      await appointmentApplicationService.changeStatus({
-        tenantId,
-        appointmentId: appointment.id,
-        newStatus: nextStatus as 'confirmed' | 'in_progress' | 'no_show',
-      });
-
       if (nextStatus === 'no_show') {
+        await appointmentApplicationService.cancelAppointment({
+          tenantId,
+          appointmentId: appointment.id,
+          cancellationType: 'no_show',
+          cancellationReason: 'Cliente não compareceu',
+          userId: user?.id || '',
+        });
+
+        setComandasByAppointment((prev) => {
+          const linked = prev[appointment.id];
+          if (!linked || (linked.status !== 'open' && linked.status !== 'blocked')) {
+            return prev;
+          }
+          return {
+            ...prev,
+            [appointment.id]: { ...linked, status: 'cancelled' },
+          };
+        });
+
         const noShowUrl = buildNoShowWhatsAppUrl({
           clientName: appointment.client,
           clientPhone: appointment.clientPhone,
@@ -2614,12 +2632,25 @@ const Schedule: React.FC = () => {
         return;
       }
 
+      await appointmentApplicationService.changeStatus({
+        tenantId,
+        appointmentId: appointment.id,
+        newStatus: nextStatus as 'confirmed' | 'in_progress',
+      });
+
       setToast({ message: `${confirmationLabel} com sucesso.`, type: 'success' });
     } catch (err) {
       console.error('Erro ao atualizar status do agendamento:', err);
       // Rollback otimista seguro em caso de falha da RPC
       setAppointments(previousAppointments);
       setSelectedAppointment(previousSelected);
+      if (err instanceof AppointmentError && err.code === 'PAYMENT_DECISION_REQUIRED') {
+        setAppointmentToCancel({ id: appointment.id, client: appointment.client });
+        setCancellationType('no_show');
+        setCancelReason('Cliente não compareceu');
+        setShowPaymentDecisionModal(true);
+        return;
+      }
       setToast({ message: err instanceof Error ? err.message : 'Erro ao atualizar status do agendamento.', type: 'error' });
     }
   };
