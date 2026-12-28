@@ -14,9 +14,11 @@ import {
 } from '../domain/chefClub';
 import { updateSubscriptionStatus, cancelSubscriptionWithReceivables } from '../application/chefClub';
 
+import { formatDateOnlyPtBr } from '../shared/dates/timezone';
+
 const formatDate = (value?: string | null) => {
     if (!value) return 'Sem data';
-    return new Date(value).toLocaleDateString('pt-BR');
+    return formatDateOnlyPtBr(value);
 };
 
 const ChefClubSubscriptions: React.FC = () => {

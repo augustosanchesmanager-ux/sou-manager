@@ -40,9 +40,27 @@ const DAYS_OF_WEEK = [
     'Sábado',
 ];
 
+import { DEFAULT_TIMEZONE, formatDateOnlyPtBr } from '../shared/dates/timezone';
+
 const formatDate = (dateString?: string | null) => {
     if (!dateString) return 'N/A';
-    return new Date(dateString).toLocaleDateString('pt-BR', {
+    const trimmed = dateString.trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+        const parsed = new Date(`${trimmed}T12:00:00-03:00`);
+        if (!Number.isNaN(parsed.getTime())) {
+            return parsed.toLocaleDateString('pt-BR', {
+                timeZone: DEFAULT_TIMEZONE,
+                day: '2-digit',
+                month: 'long',
+                year: 'numeric',
+            });
+        }
+        return formatDateOnlyPtBr(trimmed);
+    }
+    const parsed = new Date(trimmed);
+    if (Number.isNaN(parsed.getTime())) return 'N/A';
+    return parsed.toLocaleDateString('pt-BR', {
+        timeZone: DEFAULT_TIMEZONE,
         day: '2-digit',
         month: 'long',
         year: 'numeric',
