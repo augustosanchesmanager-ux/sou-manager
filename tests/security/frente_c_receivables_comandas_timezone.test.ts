@@ -26,9 +26,11 @@ describe('Frente C — Contas a Receber, Comandas, Despesas & Timezone UTC-3', (
 
   it('should_unify_totals_open_with_remaining_amount_and_use_formatDateOnlyPtBr_in_AccountsReceivable', () => {
     const arSrc = fs.readFileSync(path.join(ROOT, 'pages/AccountsReceivable.tsx'), 'utf8');
+    const helpersSrc = fs.readFileSync(path.join(ROOT, 'pages/AccountsReceivable/receivablesHelpers.ts'), 'utf8');
     expect(arSrc).toContain("import { formatDateOnlyPtBr } from '../shared/dates/timezone';");
     expect(arSrc).toContain('const alreadyPaid = paidByComandaId[c.id] || 0;');
-    expect(arSrc).toContain('const openClubReceivables = clubReceivables.filter(');
+    expect(arSrc).toContain('const clubSummary = computeClubReceivablesSummary(clubReceivables);');
+    expect(helpersSrc).toContain('export const computeClubReceivablesSummary');
     expect(arSrc).toContain('formatDateOnlyPtBr(entry.dateValue)');
     expect(arSrc).toContain('formatDateOnlyPtBr(client.oldestDate)');
     expect(arSrc).toContain('formatDateOnlyPtBr(group.lastDate)');

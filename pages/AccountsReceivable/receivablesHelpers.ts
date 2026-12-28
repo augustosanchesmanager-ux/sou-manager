@@ -243,3 +243,36 @@ export const isOpenOrOverdueComandaStatus = (status?: string | null): boolean =>
 
 export const isSettleableComandaEntry = (entry: Pick<AREntry, 'source' | 'status'>): boolean =>
     entry.source === 'comanda' && isOpenOrOverdueComandaStatus(entry.status);
+
+export interface ClubReceivablesSummary {
+    count: number;
+    total: number;
+    overdueCount: number;
+    overdueTotal: number;
+}
+
+export const computeClubReceivablesSummary = (
+    receivables: Array<{
+        transaction_id?: string | null;
+        status?: string | null;
+        amount?: number | string | null;
+        due_date?: string | null;
+    }>,
+    referenceDateStr?: string,
+): ClubReceivablesSummary => {
+    const open = receivables.filter(
+        (r) => !r.transaction_id && r.status !== 'paid' && r.status !== 'cancelled' && r.status !== 'refunded',
+    );
+    const overdue = open.filter(
+        (r) => r.status === 'overdue' || (r.status === 'pending' && getDaysOverdue(r.due_date, referenceDateStr) > 0),
+    );
+    const sumAmounts = (items: typeof open) =>
+        Math.round(items.reduce((sum, r) => sum + Number(r.amount || 0), 0) * 100) / 100;
+
+    return {
+        count: open.length,
+        total: sumAmounts(open),
+        overdueCount: overdue.length,
+        overdueTotal: sumAmounts(overdue),
+    };
+};

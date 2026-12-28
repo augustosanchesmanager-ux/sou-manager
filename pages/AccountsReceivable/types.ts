@@ -155,7 +155,7 @@ export const STATUS_FILTER_OPTIONS: { value: StatusFilter; label: string }[] = [
 export interface AccountsReceivableTotals {
     open: number;
     comandas: { count: number; total: number };
-    clube: { count: number; total: number };
+    clube: { count: number; total: number; overdueCount?: number; overdueTotal?: number };
     recibos: { count: number; total: number };
 }
 

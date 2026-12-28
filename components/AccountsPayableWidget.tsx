@@ -559,9 +559,14 @@ const AccountsPayableWidget: React.FC<AccountsPayableWidgetProps> = ({
       )}
 
       <div className="flex items-center justify-between mb-4">
-        <div className="flex items-center gap-2">
-          <span className="material-symbols-outlined text-primary">account_balance</span>
-          <h3 className="text-lg font-bold text-slate-900 dark:text-white">Contas a Pagar</h3>
+        <div>
+          <div className="flex items-center gap-2">
+            <span className="material-symbols-outlined text-primary">account_balance</span>
+            <h3 className="text-lg font-bold text-slate-900 dark:text-white">Contas a Pagar</h3>
+          </div>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Contas fixas e avulsas desta competência. Despesas pendentes lançadas em Entrada / Saída aparecem em Despesas Gerais abaixo.
+          </p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
           <button

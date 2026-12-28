@@ -10,6 +10,7 @@ import {
   isSettleableComandaEntry,
   matchesAgingFilter,
   normalizePaymentMethod,
+  computeClubReceivablesSummary,
 } from './receivablesHelpers';
 
 describe('pages/AccountsReceivable/receivablesHelpers (UXQ-007 #397)', () => {
@@ -80,5 +81,24 @@ describe('pages/AccountsReceivable/receivablesHelpers (UXQ-007 #397)', () => {
     expect(isSettleableComandaEntry({ source: 'comanda', status: 'reversed' })).toBe(false);
     expect(isSettleableComandaEntry({ source: 'clube', status: 'overdue' })).toBe(false);
     expect(isSettleableComandaEntry({ source: 'recibo', status: 'pending' })).toBe(false);
+  });
+
+  it('should_count_overdue_club_receivables_when_due_date_is_past_even_if_status_is_pending', () => {
+    const summary = computeClubReceivablesSummary(
+      [
+        { status: 'pending', amount: 100, due_date: '2026-12-26', transaction_id: null },
+        { status: 'pending', amount: 50, due_date: '2027-01-10', transaction_id: null },
+        { status: 'paid', amount: 100, due_date: '2026-12-20', transaction_id: 'tx-1' },
+        { status: 'refunded', amount: 100, due_date: '2026-12-22', transaction_id: null },
+      ],
+      '2026-12-28',
+    );
+
+    expect(summary).toEqual({
+      count: 2,
+      total: 150,
+      overdueCount: 1,
+      overdueTotal: 100,
+    });
   });
 });
