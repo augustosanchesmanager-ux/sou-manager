@@ -395,7 +395,7 @@ const ChefClubSubscriptionDetail: React.FC = () => {
                         <span className="text-sm text-slate-500 font-bold">disponíveis</span>
                     </div>
                     <p className="text-sm text-slate-500 mt-2">{totalUsed} créditos consumidos neste ciclo</p>
-                    {totalAvailable === 0 && totalUsed === 0 && subscription.status === 'active' && (
+                    {detail.hasUnpaidReceivable && subscription.status === 'active' && (
                         <p className="text-xs font-bold text-amber-600 dark:text-amber-400 mt-1">
                             Liberados após baixa do pagamento em Recebíveis
                         </p>

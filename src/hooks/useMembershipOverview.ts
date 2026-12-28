@@ -64,7 +64,7 @@ export const useMembershipOverview = (filters: MembershipFilters) => {
       const today = businessDateInTimeZone();
       const firstDayOfMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString();
 
-      const [subsRes, plansRes, creditsRes] = await Promise.all([
+      const [subsRes, plansRes, creditsRes, receivablesRes] = await Promise.all([
         barberSupabase
           .from('customer_subscriptions')
           .select('id, client_id, plan_id, status, next_billing_date, cycle_end, created_at, canceled_at')
@@ -79,6 +79,11 @@ export const useMembershipOverview = (filters: MembershipFilters) => {
           .from('customer_credits')
           .select('subscription_id, available_credits, used_credits, service_balance_map')
           .eq('tenant_id', tenantId),
+        barberSupabase
+          .from('customer_subscription_receivables')
+          .select('subscription_id, status')
+          .eq('tenant_id', tenantId)
+          .in('status', ['pending', 'overdue']),
       ]);
 
       if (subsRes.error || plansRes.error || creditsRes.error) {
@@ -88,6 +93,9 @@ export const useMembershipOverview = (filters: MembershipFilters) => {
       const rawSubscriptions = subsRes.data || [];
       const plans = plansRes.data || [];
       const credits = creditsRes.data || [];
+      const unpaidSubIds = new Set(
+        ((receivablesRes.error ? [] : receivablesRes.data) || []).map((r: { subscription_id: string }) => r.subscription_id)
+      );
 
       const planMap = new Map(plans.map(p => [p.id, p]));
       const creditsMap = new Map(credits.map(c => [c.subscription_id, c]));
@@ -213,6 +221,7 @@ export const useMembershipOverview = (filters: MembershipFilters) => {
           serviceBalances,
           createdAt: sub.created_at,
           canceledAt: sub.canceled_at,
+          hasUnpaidReceivable: unpaidSubIds.has(sub.id),
         };
       });
 
