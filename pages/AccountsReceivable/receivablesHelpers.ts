@@ -261,7 +261,7 @@ export const computeClubReceivablesSummary = (
     referenceDateStr?: string,
 ): ClubReceivablesSummary => {
     const open = receivables.filter(
-        (r) => !r.transaction_id && r.status !== 'paid' && r.status !== 'cancelled',
+        (r) => !r.transaction_id && r.status !== 'paid' && r.status !== 'cancelled' && r.status !== 'refunded',
     );
     const overdue = open.filter(
         (r) => r.status === 'overdue' || (r.status === 'pending' && getDaysOverdue(r.due_date, referenceDateStr) > 0),

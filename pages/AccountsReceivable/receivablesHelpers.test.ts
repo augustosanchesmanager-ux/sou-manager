@@ -89,6 +89,7 @@ describe('pages/AccountsReceivable/receivablesHelpers (UXQ-007 #397)', () => {
         { status: 'pending', amount: 100, due_date: '2026-12-26', transaction_id: null },
         { status: 'pending', amount: 50, due_date: '2027-01-10', transaction_id: null },
         { status: 'paid', amount: 100, due_date: '2026-12-20', transaction_id: 'tx-1' },
+        { status: 'refunded', amount: 100, due_date: '2026-12-22', transaction_id: null },
       ],
       '2026-12-28',
     );
