@@ -401,11 +401,11 @@ class ComandaRepositoryImpl extends SupabaseRepository {
     created_at: string;
     clients?: { id: string; name: string; phone?: string | null } | null;
     staff?: { id: string; name: string } | null;
-    appointments?: { id: string; start_time?: string | null; date?: string | null; time?: string | null } | null;
+    appointments?: { id: string; start_time?: string | null } | null;
   }>> {
     try {
       const result = await this.scopeClient(appSlug).from(this.tableName)
-        .select('id, client_id, staff_id, appointment_id, total, discount, payment_method, status, is_fiado, created_at, clients(id, name, phone), staff(id, name), appointments(id, start_time, date, time)')
+        .select('id, client_id, staff_id, appointment_id, total, discount, payment_method, status, is_fiado, created_at, clients(id, name, phone), staff(id, name), appointments(id, start_time)')
         .eq('tenant_id', tenantId)
         .eq('status', 'open')
         .order('created_at', { ascending: false });
@@ -611,7 +611,7 @@ export interface ComandaRepository extends IRepository<Comanda> {
     created_at: string;
     clients?: { id: string; name: string; phone?: string | null } | null;
     staff?: { id: string; name: string } | null;
-    appointments?: { id: string; start_time?: string | null; date?: string | null; time?: string | null } | null;
+    appointments?: { id: string; start_time?: string | null } | null;
   }>>;
   insertWithIdempotency(data: Record<string, unknown>, idempotencyKey: string, tenantId: string): Promise<string>;
   markAsFiado(params: {
