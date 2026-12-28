@@ -104,6 +104,7 @@ import {
     extractClientNameFromTransactionDescription,
     isOpenOrOverdueComandaStatus,
     isSettleableComandaEntry,
+    computeClubReceivablesSummary,
 } from './AccountsReceivable/receivablesHelpers';
 
 const AccountsReceivable: React.FC = () => {
@@ -1220,18 +1221,12 @@ const AccountsReceivable: React.FC = () => {
             const alreadyPaid = paidByComandaId[c.id] || 0;
             return sum + Math.max(0, Math.round((totalAmount - alreadyPaid) * 100) / 100);
         }, 0);
-        const openClubReceivables = clubReceivables.filter(
-            (r) => !r.transaction_id && r.status !== 'paid' && r.status !== 'cancelled',
-        );
-        const clubTotal = openClubReceivables.reduce((sum, r) => sum + Number(r.amount || 0), 0);
+        const clubSummary = computeClubReceivablesSummary(clubReceivables);
         const receiptTotal = pendingReceipts.reduce((sum, r) => sum + r.amount, 0);
         return {
-            open: Math.round((openComandaTotal + clubTotal + receiptTotal) * 100) / 100,
+            open: Math.round((openComandaTotal + clubSummary.total + receiptTotal) * 100) / 100,
             comandas: { count: openComandas.length, total: openComandaTotal },
-            clube: {
-                count: openClubReceivables.filter(r => r.status === 'overdue').length,
-                total: clubTotal,
-            },
+            clube: clubSummary,
             recibos: { count: pendingReceipts.length, total: receiptTotal },
         };
     }, [openComandas, paidByComandaId, clubReceivables, pendingReceipts]);

@@ -38,13 +38,34 @@ const AccountsReceivableKPIs: React.FC<AccountsReceivableKPIsProps> = ({
                     icon="receipt"
                     tone="warning"
                 />
-                <MetricCard
-                    label="Planos Atrasados"
-                    value={String(totals.clube.count)}
-                    helper={`${formatCurrency(totals.clube.total)} em atraso`}
-                    icon="groups"
-                    tone="negative"
-                />
+                {(() => {
+                    const overdueCount = totals.clube.overdueCount ?? totals.clube.count;
+                    const overdueTotal = totals.clube.overdueTotal ?? totals.clube.total;
+                    const pendingCount = Math.max(0, totals.clube.count - overdueCount);
+                    if (overdueCount > 0) {
+                        const helper = pendingCount > 0
+                            ? `${formatCurrency(overdueTotal)} em atraso · +${pendingCount} a vencer`
+                            : `${formatCurrency(overdueTotal)} em atraso`;
+                        return (
+                            <MetricCard
+                                label="Planos Atrasados"
+                                value={String(overdueCount)}
+                                helper={helper}
+                                icon="groups"
+                                tone="negative"
+                            />
+                        );
+                    }
+                    return (
+                        <MetricCard
+                            label="Planos em Aberto"
+                            value={String(totals.clube.count)}
+                            helper={`${formatCurrency(totals.clube.total)} a vencer no Clube`}
+                            icon="groups"
+                            tone={totals.clube.count > 0 ? 'warning' : 'neutral'}
+                        />
+                    );
+                })()}
                 <MetricCard
                     label="Recibos Pendentes"
                     value={String(totals.recibos.count)}
