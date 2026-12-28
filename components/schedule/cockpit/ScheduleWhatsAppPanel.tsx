@@ -100,7 +100,7 @@ export const ScheduleWhatsAppPanel: React.FC<ScheduleWhatsAppPanelProps> = ({
     }
 
     return (
-      <div className="divide-y divide-zinc-800/80">
+      <div className="divide-y divide-slate-200 dark:divide-zinc-800/80">
         {conversations.map((conv) => {
           const aiPaused = isConversationAiPaused(conv);
           const ctx = appointmentContextByConversationId[conv.id];
@@ -119,43 +119,49 @@ export const ScheduleWhatsAppPanel: React.FC<ScheduleWhatsAppPanelProps> = ({
             phone: conv.contact_phone,
           };
 
+          const initial = (displayName.trim()[0] || '?').toUpperCase();
+
           return (
-            <div key={conv.id} className="p-3 space-y-2 hover:bg-zinc-900/60 transition-colors">
-              <div className="flex items-start justify-between gap-2">
+            <div key={conv.id} className="px-3 py-2.5 space-y-2 hover:bg-slate-50 dark:hover:bg-zinc-900/60 transition-colors">
+              <div className="flex items-start gap-2.5">
+                <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-slate-200 dark:border-zinc-800 bg-slate-100 dark:bg-zinc-900 text-[11px] font-bold text-slate-700 dark:text-stone-200">
+                  {initial}
+                </div>
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5">
-                    <span className="truncate text-xs font-bold text-stone-100">
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span className="truncate text-xs font-semibold text-slate-900 dark:text-stone-100">
                       {displayName}
                     </span>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span
+                        className={`inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[9px] font-semibold ${
+                          aiPaused
+                            ? 'bg-amber-100 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300'
+                            : 'bg-emerald-100 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300'
+                        }`}
+                      >
+                        <Bot className="h-2.5 w-2.5" />
+                        {aiPaused ? 'IA pausada' : 'IA ativa'}
+                      </span>
+                      <span className="text-[10px] tabular-nums text-slate-500 dark:text-stone-500">
+                        {formatConversationTime(conv.last_message_at)}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="mt-0.5 flex items-center justify-between gap-1.5">
+                    <p className="min-w-0 flex-1 truncate text-[11px] text-slate-600 dark:text-stone-400">
+                      {conv.last_message_preview || 'Sem prévia da mensagem'}
+                    </p>
                     {conv.unread_count > 0 && (
-                      <span className="inline-flex min-w-[18px] items-center justify-center rounded-full bg-emerald-500 px-1.5 py-0.5 text-[10px] font-black text-zinc-950">
+                      <span className="inline-flex min-w-[18px] shrink-0 items-center justify-center rounded-full bg-emerald-500 px-1.5 py-0.5 text-[10px] font-black text-white dark:text-zinc-950">
                         {conv.unread_count}
                       </span>
                     )}
                   </div>
-                  <p className="mt-0.5 truncate text-[11px] text-stone-400">
-                    {conv.last_message_preview || 'Sem prévia da mensagem'}
-                  </p>
-                </div>
-
-                <div className="flex flex-col items-end gap-1 shrink-0">
-                  <span className="text-[10px] text-stone-500">
-                    {formatConversationTime(conv.last_message_at)}
-                  </span>
-                  <span
-                    className={`inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
-                      aiPaused
-                        ? 'bg-amber-500/15 text-amber-300'
-                        : 'bg-emerald-500/15 text-emerald-300'
-                    }`}
-                  >
-                    <Bot className="h-2.5 w-2.5" />
-                    {aiPaused ? 'IA pausada' : 'IA ativa'}
-                  </span>
                 </div>
               </div>
 
-              {/* Ações rápidas sem sair da agenda */}
+              {/* Ações rápidas sempre visíveis com alvo confortável para toque em tablet */}
               <div className="flex flex-wrap items-center gap-1.5">
                 {nextApt ? (
                   <>
@@ -166,9 +172,9 @@ export const ScheduleWhatsAppPanel: React.FC<ScheduleWhatsAppPanelProps> = ({
                           onConfirmPresence(nextApt);
                           if (isMobile) setIsMobileDrawerOpen(false);
                         }}
-                        className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 px-2 py-1 text-[11px] font-semibold text-emerald-300 hover:bg-emerald-500/25"
+                        className="inline-flex min-h-[32px] items-center gap-1 rounded-lg bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-300 dark:border-emerald-500/30 px-2.5 py-1 text-[11px] font-semibold text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 cursor-pointer"
                       >
-                        <CheckCircle2 className="h-3 w-3" />
+                        <CheckCircle2 className="h-3.5 w-3.5" />
                         Confirmar presença
                       </button>
                     )}
@@ -178,9 +184,9 @@ export const ScheduleWhatsAppPanel: React.FC<ScheduleWhatsAppPanelProps> = ({
                         onReschedule(nextApt);
                         if (isMobile) setIsMobileDrawerOpen(false);
                       }}
-                      className="inline-flex items-center gap-1 rounded-lg bg-zinc-800 border border-zinc-700 px-2 py-1 text-[11px] font-semibold text-stone-200 hover:border-[#B88A44]"
+                      className="inline-flex min-h-[32px] items-center gap-1 rounded-lg bg-slate-100 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 px-2.5 py-1 text-[11px] font-semibold text-slate-800 dark:text-stone-200 hover:border-slate-400 dark:hover:border-zinc-500 cursor-pointer"
                     >
-                      <RefreshCw className="h-3 w-3" />
+                      <RefreshCw className="h-3.5 w-3.5" />
                       Remarcar
                     </button>
                   </>
@@ -191,9 +197,9 @@ export const ScheduleWhatsAppPanel: React.FC<ScheduleWhatsAppPanelProps> = ({
                       onScheduleNew(contactPayload);
                       if (isMobile) setIsMobileDrawerOpen(false);
                     }}
-                    className="inline-flex items-center gap-1 rounded-lg bg-[#B88A44]/20 border border-[#B88A44]/40 px-2 py-1 text-[11px] font-semibold text-[#B88A44] hover:bg-[#B88A44]/30"
+                    className="inline-flex min-h-[32px] items-center gap-1 rounded-lg bg-amber-50 dark:bg-[#B88A44]/15 border border-amber-300 dark:border-[#B88A44]/35 px-2.5 py-1 text-[11px] font-semibold text-amber-900 dark:text-[#E8C889] hover:bg-amber-100 dark:hover:bg-[#B88A44]/25 cursor-pointer"
                   >
-                    <CalendarPlus className="h-3 w-3" />
+                    <CalendarPlus className="h-3.5 w-3.5" />
                     Agendar
                   </button>
                 )}
@@ -204,9 +210,9 @@ export const ScheduleWhatsAppPanel: React.FC<ScheduleWhatsAppPanelProps> = ({
                     onWalkIn(contactPayload);
                     if (isMobile) setIsMobileDrawerOpen(false);
                   }}
-                  className="inline-flex items-center gap-1 rounded-lg bg-zinc-800 border border-zinc-700 px-2 py-1 text-[11px] font-semibold text-stone-200 hover:border-[#B88A44]"
+                  className="inline-flex min-h-[32px] items-center gap-1 rounded-lg bg-slate-100 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 px-2.5 py-1 text-[11px] font-semibold text-slate-800 dark:text-stone-200 hover:border-slate-400 dark:hover:border-zinc-500 cursor-pointer"
                 >
-                  <UserPlus className="h-3 w-3" />
+                  <UserPlus className="h-3.5 w-3.5" />
                   Encaixe
                 </button>
 
@@ -214,16 +220,16 @@ export const ScheduleWhatsAppPanel: React.FC<ScheduleWhatsAppPanelProps> = ({
                   type="button"
                   disabled={togglingAiId === conv.id}
                   onClick={() => void onToggleAiPause(conv)}
-                  className="inline-flex items-center gap-1 rounded-lg bg-zinc-900 border border-zinc-700 px-2 py-1 text-[11px] font-semibold text-stone-300 hover:border-amber-400 disabled:opacity-50"
+                  className="inline-flex min-h-[32px] items-center gap-1 rounded-lg bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 px-2.5 py-1 text-[11px] font-semibold text-slate-700 dark:text-stone-300 hover:border-amber-400 disabled:opacity-50 cursor-pointer"
                 >
                   {aiPaused ? (
                     <>
-                      <PlayCircle className="h-3 w-3 text-emerald-400" />
+                      <PlayCircle className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
                       Retomar IA
                     </>
                   ) : (
                     <>
-                      <PauseCircle className="h-3 w-3 text-amber-400" />
+                      <PauseCircle className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
                       Pausar IA
                     </>
                   )}
@@ -237,17 +243,17 @@ export const ScheduleWhatsAppPanel: React.FC<ScheduleWhatsAppPanelProps> = ({
   };
 
   const mobileContent = (
-    <div className="lg:hidden">
+    <div className="xl:hidden">
       <button
         type="button"
         onClick={() => setIsMobileDrawerOpen(true)}
         aria-label="Abrir conversas do WhatsApp"
-        className="fixed bottom-44 right-4 z-40 inline-flex items-center gap-2 rounded-full border border-emerald-500/40 bg-zinc-900/95 px-3.5 py-2.5 text-xs font-bold text-stone-100 shadow-lg backdrop-blur"
+        className="fixed bottom-44 right-4 z-40 inline-flex items-center gap-2 rounded-full border border-emerald-500/50 bg-white/95 dark:bg-zinc-900/95 px-3.5 py-2.5 text-xs font-bold text-slate-900 dark:text-stone-100 shadow-lg backdrop-blur cursor-pointer"
       >
-        <MessageSquare className="h-4 w-4 text-emerald-400" />
+        <MessageSquare className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
         <span>WhatsApp</span>
         {totalUnreadCount > 0 && (
-          <span className="inline-flex min-w-[20px] items-center justify-center rounded-full bg-emerald-500 px-1.5 py-0.5 text-[10px] font-black text-zinc-950">
+          <span className="inline-flex min-w-[20px] items-center justify-center rounded-full bg-emerald-500 px-1.5 py-0.5 text-[10px] font-black text-white dark:text-zinc-950">
             {totalUnreadCount}
           </span>
         )}
@@ -259,12 +265,17 @@ export const ScheduleWhatsAppPanel: React.FC<ScheduleWhatsAppPanelProps> = ({
           role="dialog"
           aria-modal="true"
           aria-label="Conversas do WhatsApp"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setIsMobileDrawerOpen(false);
+            }
+          }}
         >
-          <div className="flex h-full w-full max-w-sm flex-col bg-zinc-950 border-l border-zinc-800 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-zinc-800 px-4 py-3">
+          <div className="flex h-full w-full max-w-sm flex-col bg-white dark:bg-[#141412] border-l border-slate-200 dark:border-zinc-800 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-200 dark:border-zinc-800 px-4 py-3">
               <div className="flex items-center gap-2">
-                <MessageSquare className="h-4 w-4 text-emerald-400" />
-                <span className="text-sm font-bold text-stone-100">
+                <MessageSquare className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                <span className="text-sm font-bold text-slate-900 dark:text-stone-100">
                   WhatsApp ({totalUnreadCount} não lidas)
                 </span>
               </div>
@@ -272,7 +283,7 @@ export const ScheduleWhatsAppPanel: React.FC<ScheduleWhatsAppPanelProps> = ({
                 type="button"
                 onClick={() => setIsMobileDrawerOpen(false)}
                 aria-label="Fechar gaveta WhatsApp"
-                className="rounded-lg p-1.5 text-stone-400 hover:bg-zinc-900 hover:text-stone-100"
+                className="rounded-lg p-1.5 text-slate-500 dark:text-stone-400 hover:bg-slate-100 dark:hover:bg-zinc-900 hover:text-slate-900 dark:hover:text-stone-100 cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -280,6 +291,17 @@ export const ScheduleWhatsAppPanel: React.FC<ScheduleWhatsAppPanelProps> = ({
             <div className="flex-1 overflow-y-auto">
               {renderConversationList(true)}
             </div>
+            <a
+              href="#/whatsapp-inbox"
+              onClick={() => setIsMobileDrawerOpen(false)}
+              className="flex items-center justify-between border-t border-slate-200 dark:border-zinc-800 px-4 py-3 text-xs font-semibold text-slate-700 dark:text-stone-300 hover:bg-slate-50 dark:hover:bg-zinc-900/70 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors"
+            >
+              <span className="inline-flex items-center gap-2">
+                <MessageSquare className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                Ver todas as conversas
+              </span>
+              <ChevronRight className="h-3.5 w-3.5 text-slate-400 dark:text-stone-500" />
+            </a>
           </div>
         </div>
       )}
@@ -288,11 +310,11 @@ export const ScheduleWhatsAppPanel: React.FC<ScheduleWhatsAppPanelProps> = ({
 
   return (
     <>
-      {/* Desktop: painel fixo recolhível à direita */}
+      {/* Desktop: painel fixo recolhível à direita em xl+ (evita rolagem horizontal em telas desktop compactas) */}
       <aside
         aria-label="Painel WhatsApp da Agenda"
-        className={`hidden lg:flex flex-col shrink-0 border-l border-zinc-800 bg-zinc-950/90 transition-all duration-200 ${
-          isCollapsed ? 'w-12' : 'w-80 xl:w-96'
+        className={`hidden xl:flex flex-col shrink-0 rounded-xl border border-slate-200 dark:border-zinc-800/85 bg-white dark:bg-[#141412] shadow-xs dark:shadow-lg xl:sticky xl:top-4 overflow-hidden transition-all duration-200 ${
+          isCollapsed ? 'w-12' : 'w-[272px] 2xl:w-[296px]'
         }`}
       >
         {isCollapsed ? (
@@ -302,27 +324,27 @@ export const ScheduleWhatsAppPanel: React.FC<ScheduleWhatsAppPanelProps> = ({
               onClick={onToggleCollapse}
               title="Expandir conversas do WhatsApp"
               aria-label="Expandir painel WhatsApp"
-              className="relative flex h-9 w-9 items-center justify-center rounded-xl border border-zinc-800 bg-zinc-900 text-stone-200 hover:border-[#B88A44] hover:text-[#B88A44]"
+              className="relative flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900 text-slate-700 dark:text-stone-200 hover:border-[#B88A44] hover:text-[#B88A44]"
             >
               <ChevronLeft className="h-4 w-4" />
               {totalUnreadCount > 0 && (
-                <span className="absolute -right-1 -top-1 inline-flex min-w-[18px] items-center justify-center rounded-full bg-emerald-500 px-1 text-[10px] font-black text-zinc-950">
+                <span className="absolute -right-1 -top-1 inline-flex min-w-[18px] items-center justify-center rounded-full bg-emerald-500 px-1 text-[10px] font-black text-white dark:text-zinc-950">
                   {totalUnreadCount}
                 </span>
               )}
             </button>
-            <MessageSquare className="h-4 w-4 text-emerald-400" />
+            <MessageSquare className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
           </div>
         ) : (
           <>
-            <div className="flex items-center justify-between border-b border-zinc-800 px-3.5 py-2.5">
+            <div className="flex items-center justify-between border-b border-slate-200 dark:border-zinc-800 px-3.5 py-2.5">
               <div className="flex items-center gap-2">
-                <MessageSquare className="h-4 w-4 text-emerald-400" />
-                <span className="text-xs font-bold uppercase tracking-wider text-stone-200">
+                <MessageSquare className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                <span className="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-stone-200">
                   WhatsApp
                 </span>
                 {totalUnreadCount > 0 && (
-                  <span className="inline-flex min-w-[20px] items-center justify-center rounded-full bg-emerald-500 px-1.5 py-0.5 text-[10px] font-black text-zinc-950">
+                  <span className="inline-flex min-w-[20px] items-center justify-center rounded-full bg-emerald-500 px-1.5 py-0.5 text-[10px] font-black text-white dark:text-zinc-950">
                     {totalUnreadCount}
                   </span>
                 )}
@@ -332,14 +354,24 @@ export const ScheduleWhatsAppPanel: React.FC<ScheduleWhatsAppPanelProps> = ({
                 onClick={onToggleCollapse}
                 title="Recolher painel WhatsApp"
                 aria-label="Recolher painel WhatsApp"
-                className="rounded-lg p-1 text-stone-400 hover:bg-zinc-900 hover:text-stone-100"
+                className="rounded-lg p-1 text-slate-500 dark:text-stone-400 hover:bg-slate-100 dark:hover:bg-zinc-900 hover:text-slate-900 dark:hover:text-stone-100"
               >
                 <ChevronRight className="h-4 w-4" />
               </button>
             </div>
-            <div className="flex-1 overflow-y-auto max-h-[calc(100vh-180px)]">
+            <div className="flex-1 overflow-y-auto max-h-[calc(100vh-220px)]">
               {renderConversationList(false)}
             </div>
+            <a
+              href="#/whatsapp-inbox"
+              className="flex items-center justify-between border-t border-slate-200 dark:border-zinc-800/80 px-3.5 py-2.5 text-xs font-medium text-slate-600 dark:text-stone-300 hover:bg-slate-50 dark:hover:bg-zinc-900/70 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors"
+            >
+              <span className="inline-flex items-center gap-2">
+                <MessageSquare className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                Ver todas as conversas
+              </span>
+              <ChevronRight className="h-3.5 w-3.5 text-slate-400 dark:text-stone-500" />
+            </a>
           </>
         )}
       </aside>

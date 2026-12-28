@@ -8,6 +8,12 @@ import { getDefaultCommissionRateForRole } from '../src/lib/staff/roles';
 import { getBusinessLabels } from '../src/lib/apps/businessLabels';
 import { staffRepository, RepositoryError } from '../domain/staff';
 import { teamInvitationService } from '../application/teamInvitation';
+import {
+    buildInviteAcceptUrl,
+    buildInviteWhatsAppShareUrl,
+    parseInviteEdgeResponse,
+    type InviteEdgeResponse,
+} from '../src/utils/teamInviteShare';
 import type { InvitationView } from '../domain/invitation/types';
 import { useBarberPayoutConfig } from '../src/hooks/usePayoutService';
 import type { PayoutFrequency } from '../domain/payout/types';
@@ -67,6 +73,14 @@ const Team: React.FC = () => {
     const [loading, setLoading] = useState(true);
     const [loadingInvites, setLoadingInvites] = useState(false);
     const [copyingId, setCopyingId] = useState<string | null>(null);
+    const [resendingId, setResendingId] = useState<string | null>(null);
+    const [shareableInvite, setShareableInvite] = useState<{
+        email: string;
+        roleLabel: string;
+        inviteUrl: string;
+        emailSent: boolean;
+        emailError: string | null;
+    } | null>(null);
     const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' | 'info' } | null>(null);
 
     const [search, setSearch] = useState('');
@@ -522,7 +536,7 @@ const Team: React.FC = () => {
                     setToast({ message: 'Sessão expirada. Por favor, faça login novamente.', type: 'error' });
                     return;
                 }
-                const { data: edgeData, error: edgeError } = await supabase.functions.invoke('invite-team-member', {
+                const { data: edgeData, error: edgeError } = await supabase.functions.invoke<InviteEdgeResponse>('invite-team-member', {
                     headers: { Authorization: `Bearer ${accessToken}` },
                     body: {
                         email: form.email,
@@ -541,7 +555,24 @@ const Team: React.FC = () => {
                     setToast({ message: `Erro ao convidar: ${msg}`, type: 'error' });
                     return;
                 }
-                setToast({ message: `Convite enviado para ${form.email}!`, type: 'success' });
+                const delivery = parseInviteEdgeResponse(edgeData, window.location.origin);
+                if (delivery.inviteUrl) {
+                    setShareableInvite({
+                        email: delivery.email || form.email,
+                        roleLabel: roleLabels[form.role] || form.role,
+                        inviteUrl: delivery.inviteUrl,
+                        emailSent: delivery.emailSent,
+                        emailError: delivery.emailError,
+                    });
+                }
+                if (delivery.emailSent) {
+                    setToast({ message: `Convite enviado para ${form.email}! Link pronto para compartilhamento.`, type: 'success' });
+                } else {
+                    setToast({
+                        message: `Convite criado para ${form.email}, mas o e-mail não foi enviado. Compartilhe o link abaixo.`,
+                        type: 'info',
+                    });
+                }
                 setShowModal(false);
                 setEditingMember(null);
                 fetchInvitations();
@@ -697,7 +728,7 @@ const Team: React.FC = () => {
                 setToast({ message: 'Não foi possível obter o link do convite.', type: 'error' });
                 return;
             }
-            const inviteUrl = `${window.location.origin}/#/accept-invite/${token}`;
+            const inviteUrl = buildInviteAcceptUrl(window.location.origin, String(token));
             await navigator.clipboard.writeText(inviteUrl);
             setToast({ message: 'Link do convite copiado!', type: 'success' });
         } catch (err) {
@@ -708,29 +739,65 @@ const Team: React.FC = () => {
         }
     };
 
+    const handleCopyShareableUrl = async (url: string) => {
+        try {
+            await navigator.clipboard.writeText(url);
+            setToast({ message: 'Link do convite copiado!', type: 'success' });
+        } catch (err) {
+            console.error('CLIPBOARD ERROR:', err);
+            setToast({ message: 'Erro ao copiar o link para a área de transferência.', type: 'error' });
+        }
+    };
+
     const handleResendInvite = async (id: string, email: string) => {
         try {
+            setResendingId(id);
             const { data: sessionData } = await supabase.auth.getSession();
             const accessToken = sessionData?.session?.access_token;
             if (!accessToken) {
                 setToast({ message: 'Sessão expirada. Por favor, faça login novamente.', type: 'error' });
                 return;
             }
-            await teamInvitationService.resend(id);
-            // Reenvio do e-mail pelo canal SMTP (Auth), como no convite original.
-            const { data: edgeData, error: edgeError } = await supabase.functions.invoke('invite-team-member', {
+            const inviteRole = invitations.find(i => i.id === id)?.role || 'barber';
+            const { data: edgeData, error: edgeError } = await supabase.functions.invoke<InviteEdgeResponse>('invite-team-member', {
                 headers: { Authorization: `Bearer ${accessToken}` },
-                body: { email, role: invitations.find(i => i.id === id)?.role || 'barber', tenant_id: tenantId, redirect_url: window.location.origin },
+                body: {
+                    action: 'resend',
+                    invitation_id: id,
+                    email,
+                    role: inviteRole,
+                    tenant_id: tenantId,
+                    redirect_url: window.location.origin,
+                },
             });
             if (edgeError || edgeData?.error) {
-                setToast({ message: `Convite renovado, mas o e-mail não pôde ser reenviado.`, type: 'error' });
+                setToast({ message: edgeData?.error || edgeError?.message || 'Erro ao reenviar o convite.', type: 'error' });
                 return;
             }
-            setToast({ message: `Convite reenviado para ${email}.`, type: 'success' });
+            const delivery = parseInviteEdgeResponse(edgeData, window.location.origin);
+            if (delivery.inviteUrl) {
+                setShareableInvite({
+                    email: delivery.email || email,
+                    roleLabel: roleLabels[inviteRole] || inviteRole,
+                    inviteUrl: delivery.inviteUrl,
+                    emailSent: delivery.emailSent,
+                    emailError: delivery.emailError,
+                });
+            }
+            if (delivery.emailSent) {
+                setToast({ message: `Convite reenviado para ${email}.`, type: 'success' });
+            } else {
+                setToast({
+                    message: 'Convite renovado, mas o e-mail não pôde ser reenviado. Copie o link abaixo.',
+                    type: 'info',
+                });
+            }
             fetchInvitations();
         } catch (error) {
             console.error('RESEND INVITE ERROR:', error);
             setToast({ message: 'Erro ao reenviar o convite.', type: 'error' });
+        } finally {
+            setResendingId(null);
         }
     };
 
@@ -758,6 +825,68 @@ const Team: React.FC = () => {
                     </button>
                 </div>
             </div>
+
+            {/* Link compartilhável do convite recém-criado/reenviado */}
+            {shareableInvite && (
+                <div className={`rounded-2xl p-5 shadow-sm border ${shareableInvite.emailSent
+                    ? 'bg-emerald-50/70 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-900/40'
+                    : 'bg-amber-50/80 dark:bg-amber-950/20 border-amber-200 dark:border-amber-900/40'
+                }`}>
+                    <div className="flex items-start justify-between gap-3 mb-3">
+                        <div className="flex items-start gap-2.5">
+                            <span className={`material-symbols-outlined text-xl mt-0.5 ${shareableInvite.emailSent ? 'text-emerald-600' : 'text-amber-600'}`}>
+                                {shareableInvite.emailSent ? 'mark_email_read' : 'link'}
+                            </span>
+                            <div>
+                                <h3 className="font-bold text-sm text-slate-900 dark:text-white">
+                                    {shareableInvite.emailSent
+                                        ? `Convite enviado por e-mail para ${shareableInvite.email}`
+                                        : `Convite pronto para ${shareableInvite.email} (e-mail não enviado)`}
+                                </h3>
+                                <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
+                                    {shareableInvite.emailSent
+                                        ? 'Se preferir, copie ou envie o link abaixo diretamente ao colaborador.'
+                                        : 'Compartilhe o link abaixo diretamente com o colaborador para ele definir a senha e acessar o sistema.'}
+                                </p>
+                            </div>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => setShareableInvite(null)}
+                            className="p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-lg"
+                            aria-label="Fechar aviso de link do convite"
+                        >
+                            <span className="material-symbols-outlined text-lg">close</span>
+                        </button>
+                    </div>
+                    <div className="flex flex-col sm:flex-row gap-2">
+                        <input
+                            type="text"
+                            readOnly
+                            value={shareableInvite.inviteUrl}
+                            onFocus={(e) => e.currentTarget.select()}
+                            className="flex-1 bg-white dark:bg-[#141414] border border-slate-200 dark:border-[#262626] rounded-xl px-3 py-2 text-xs font-mono text-slate-700 dark:text-slate-200 outline-none"
+                        />
+                        <button
+                            type="button"
+                            onClick={() => handleCopyShareableUrl(shareableInvite.inviteUrl)}
+                            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-primary text-night rounded-xl text-xs font-bold hover:bg-primary-dark transition-colors shrink-0"
+                        >
+                            <span className="material-symbols-outlined text-base">content_copy</span>
+                            Copiar link
+                        </button>
+                        <a
+                            href={buildInviteWhatsAppShareUrl(shareableInvite.inviteUrl, shareableInvite.roleLabel)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-emerald-600 text-white rounded-xl text-xs font-bold hover:bg-emerald-700 transition-colors shrink-0"
+                        >
+                            <span className="material-symbols-outlined text-base">share</span>
+                            WhatsApp
+                        </a>
+                    </div>
+                </div>
+            )}
 
             {/* Convites pendentes */}
             {!loadingInvites && invitations.length > 0 && (
@@ -788,8 +917,9 @@ const Team: React.FC = () => {
                                             <span className="material-symbols-outlined text-lg">{copyingId === inv.id ? 'hourglass_empty' : 'content_copy'}</span>
                                         </button>
                                         <button onClick={() => handleResendInvite(inv.id, inv.email)}
-                                            className="p-2 text-slate-500 hover:text-primary hover:bg-primary/10 rounded-lg transition-colors" title="Reenviar convite">
-                                            <span className="material-symbols-outlined text-lg">refresh</span>
+                                            disabled={resendingId === inv.id}
+                                            className="p-2 text-slate-500 hover:text-primary hover:bg-primary/10 rounded-lg transition-colors disabled:opacity-50" title="Reenviar convite">
+                                            <span className="material-symbols-outlined text-lg">{resendingId === inv.id ? 'hourglass_empty' : 'refresh'}</span>
                                         </button>
                                         <button onClick={() => handleRevokeInvite(inv.id)}
                                             className="p-2 text-slate-500 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors" title="Revogar convite">
@@ -1244,7 +1374,7 @@ const Team: React.FC = () => {
 
                                 {!editingMember && inviteRoles.includes(form.role) && (
                                     <div className="text-xs text-slate-500 dark:text-slate-400 bg-teal-50 dark:bg-teal-900/20 border border-teal-100 dark:border-teal-900/40 rounded-lg px-3 py-2.5">
-                                        {isEsteticaApp ? 'O profissional' : 'O colaborador'} receberá um convite por e-mail e definirá a própria senha ao aceitar.
+                                        {isEsteticaApp ? 'O profissional' : 'O colaborador'} receberá um convite por e-mail e você também poderá copiar o link compartilhável para enviar diretamente.
                                     </div>
                                 )}
 

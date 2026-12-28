@@ -1,7 +1,9 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { MessageCircle } from 'lucide-react';
 import { generateSupportResponse } from '../services/geminiService';
-import { isManagerAccessRole, useAuth } from '../context/AuthContext';
+import { isManagerAccessRole, isWhatsAppInboxAccessRole, useAuth } from '../context/AuthContext';
+import { useFeatureFlags } from '../src/hooks/useFeatureFlags';
 
 interface Message {
     id: string;
@@ -39,14 +41,24 @@ const ESTETICA_FAST_ACTIONS = [
 
 const SupportWidget: React.FC<{ avoidBottomNav?: boolean }> = ({ avoidBottomNav = false }) => {
     const navigate = useNavigate();
+    const location = useLocation();
     const { appSlug, accessRole } = useAuth();
+    const { can } = useFeatureFlags();
     const isManager = isManagerAccessRole(accessRole);
+    const canAccessWhatsApp = isWhatsAppInboxAccessRole(accessRole) && can('whatsapp');
+    const isOnWhatsAppInbox = location.pathname.startsWith('/whatsapp-inbox');
+    const isOnSchedulePage = location.pathname === '/schedule';
     const isEsteticaApp = appSlug === 'estetica';
     const assistantProductName = isEsteticaApp ? 'Sou.Manager | Estética' : 'Sou.Manager | Barber';
     const assistantTitle = `Assistente SMG | ${assistantProductName}`;
     const quickReplies = isEsteticaApp ? ESTETICA_QUICK_REPLIES : BARBER_QUICK_REPLIES;
     const rawFastActions = isEsteticaApp ? ESTETICA_FAST_ACTIONS : BARBER_FAST_ACTIONS;
-    const fastActions = rawFastActions.filter((action) => !action.managerOnly || isManager);
+    const fastActions = [
+        ...rawFastActions.filter((action) => !action.managerOnly || isManager),
+        ...(canAccessWhatsApp
+            ? [{ label: 'WhatsApp', path: '/whatsapp-inbox', icon: 'chat', managerOnly: false }]
+            : []),
+    ];
     const initialMessage = `👋 Olá! Sou o assistente do **SMG | ${assistantProductName}**. Como posso te ajudar hoje?\n\nEscolha uma das opções rápidas abaixo ou digite sua dúvida.`;
     const [isOpen, setIsOpen] = useState(false);
     const [messages, setMessages] = useState<Message[]>([
@@ -130,6 +142,24 @@ const SupportWidget: React.FC<{ avoidBottomNav?: boolean }> = ({ avoidBottomNav 
 
     return (
         <>
+            {/* Atalho Flutuante de WhatsApp integrado ao menu flutuante existente */}
+            {canAccessWhatsApp && !isOnWhatsAppInbox && (
+                <button
+                    type="button"
+                    onClick={() => {
+                        setIsOpen(false);
+                        navigate('/whatsapp-inbox');
+                    }}
+                    aria-label="Abrir WhatsApp"
+                    title="Abrir Inbox WhatsApp"
+                    className={`fixed right-4 sm:right-6 z-50 size-12 rounded-full bg-emerald-500 hover:bg-emerald-400 text-white shadow-xl shadow-emerald-500/30 border border-emerald-400/50 items-center justify-center transition-all duration-200 hover:scale-110 active:scale-95 cursor-pointer ${
+                        isOnSchedulePage ? 'hidden xl:flex' : 'flex'
+                    } ${avoidBottomNav ? 'bottom-[164px] sm:bottom-[92px]' : 'bottom-[84px] sm:bottom-[92px]'}`}
+                >
+                    <MessageCircle className="h-5 w-5" />
+                </button>
+            )}
+
             {/* Floating Button */}
             <button
                 onClick={() => setIsOpen(!isOpen)}
@@ -195,7 +225,7 @@ const SupportWidget: React.FC<{ avoidBottomNav?: boolean }> = ({ avoidBottomNav 
                 {/* Fast Actions - Atalhos Rápidos */}
                 <div className="bg-[#12100E] px-4 pt-3 pb-1">
                     <p className="text-[10px] uppercase tracking-wider text-slate-500 mb-2 font-bold">Acesso Rápido</p>
-                    <div className="flex gap-2">
+                    <div className="flex flex-wrap gap-2">
                         {fastActions.map(action => (
                             <button
                                 key={action.path}
