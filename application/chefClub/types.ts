@@ -129,6 +129,8 @@ export interface MembershipContext {
     serviceBalances: import('../../domain/chefClub').ServiceBalanceEntry[];
     warnings: string[];
     validationErrors: string[];
+    paymentPending?: boolean;
+    unpaidExceptionAuthorized?: boolean;
 }
 
 // ─── Errors ──────────────────────────────────────────────────────
