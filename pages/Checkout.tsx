@@ -8,6 +8,7 @@ import {
     supabase,
 } from '../services/supabaseClient';
 import { normalizePercentage } from '../shared/numbers/normalize';
+import { getTodayDateKey, toLocalDateKey } from '../src/utils/dateTimezone';
 import {
     checkoutApplicationService,
     CheckoutError,
@@ -529,12 +530,12 @@ const Checkout: React.FC = () => {
             setServices(servicesData || []);
             setProducts(productsData || []);
 
-            const now = new Date();
+            const todayKey = getTodayDateKey();
             const validPromos = (promoData || []).filter((p: any) => {
-                const start = new Date(p.start_date);
-                const end = new Date(p.end_date);
-                end.setHours(23, 59, 59, 999);
-                return now >= start && now <= end;
+                const startKey = toLocalDateKey(p.start_date);
+                const endKey = toLocalDateKey(p.end_date);
+                if (!startKey || !endKey) return false;
+                return todayKey >= startKey && todayKey <= endKey;
             });
             setActivePromotions(validPromos);
 

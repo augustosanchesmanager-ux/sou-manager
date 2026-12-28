@@ -26,9 +26,11 @@ import type {
 
 const paymentMethods = ['Pix', 'Dinheiro', 'Crédito', 'Débito', 'Outros'];
 
+import { formatDateOnlyPtBr } from '../shared/dates/timezone';
+
 const formatDate = (value?: string | null) => {
     if (!value) return 'Sem data';
-    return new Date(`${value.includes('T') ? value : `${value}T12:00:00`}`).toLocaleDateString('pt-BR');
+    return formatDateOnlyPtBr(value);
 };
 
 const toDateInput = (date: Date) => {
