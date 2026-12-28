@@ -1449,7 +1449,57 @@ describe('ChefClubApplicationService', () => {
             const ctx = await resolveMembershipContext('tenant-1', 'client-1');
 
             expect(ctx.hasMembership).toBe(false);
+            expect(ctx.paymentPending).toBe(true);
             expect(ctx.validationErrors).toContain('Nenhum pagamento confirmado para o ciclo atual.');
+        });
+
+        it('should_allow_point_in_time_unpaid_exception_only_when_explicitly_authorized', async () => {
+            const futureDate = new Date(Date.now() + 86400000 * 30).toISOString();
+            const now = new Date().toISOString();
+
+            const subChain = makeChainable({ data: null, error: null });
+            subChain.maybeSingle.mockResolvedValue({
+                data: {
+                    id: 'sub-1', plan_id: 'plan-1',
+                    cycle_start: now, cycle_end: futureDate,
+                    next_billing_date: futureDate, created_at: now,
+                },
+                error: null,
+            });
+
+            const planChain = makeChainable({ data: null, error: null });
+            planChain.maybeSingle.mockResolvedValue({
+                data: { id: 'plan-1', name: 'Plano Ouro' },
+                error: null,
+            });
+
+            const creditChain = makeChainable({ data: null, error: null });
+            creditChain.maybeSingle.mockResolvedValue({
+                data: {
+                    available_credits: 2,
+                    used_credits: 0,
+                    period_end: futureDate,
+                    service_balance_map: [{ service_id: 'svc-1', service_name: 'Corte', available: 2, used: 0 }],
+                },
+                error: null,
+            });
+
+            mockScopedClient.mockReturnValue({
+                rpc: vi.fn(),
+                from: vi.fn()
+                    .mockReturnValueOnce(subChain)
+                    .mockReturnValueOnce(planChain)
+                    .mockReturnValueOnce(creditChain),
+            });
+            mockReceivableList.mockResolvedValueOnce([]);
+
+            const ctx = await resolveMembershipContext('tenant-1', 'client-1', { allowUnpaidException: true });
+
+            expect(ctx.hasMembership).toBe(true);
+            expect(ctx.canUseCredits).toBe(true);
+            expect(ctx.paymentPending).toBe(true);
+            expect(ctx.unpaidExceptionAuthorized).toBe(true);
+            expect(ctx.warnings[0]).toContain('Exceção pontual autorizada');
         });
 
         it('should_resolve_membership_context_when_paid_receivable_has_past_due_date_but_active_cycle', async () => {
@@ -1537,7 +1587,57 @@ describe('ChefClubApplicationService', () => {
             const ctx = await resolveMembershipContext('tenant-1', 'client-1');
 
             expect(ctx.hasMembership).toBe(false);
+            expect(ctx.paymentPending).toBe(true);
             expect(ctx.validationErrors).toContain('Nenhum pagamento confirmado para o ciclo atual.');
+        });
+
+        it('should_allow_point_in_time_unpaid_exception_only_when_explicitly_authorized', async () => {
+            const futureDate = new Date(Date.now() + 86400000 * 30).toISOString();
+            const now = new Date().toISOString();
+
+            const subChain = makeChainable({ data: null, error: null });
+            subChain.maybeSingle.mockResolvedValue({
+                data: {
+                    id: 'sub-1', plan_id: 'plan-1',
+                    cycle_start: now, cycle_end: futureDate,
+                    next_billing_date: futureDate, created_at: now,
+                },
+                error: null,
+            });
+
+            const planChain = makeChainable({ data: null, error: null });
+            planChain.maybeSingle.mockResolvedValue({
+                data: { id: 'plan-1', name: 'Plano Ouro' },
+                error: null,
+            });
+
+            const creditChain = makeChainable({ data: null, error: null });
+            creditChain.maybeSingle.mockResolvedValue({
+                data: {
+                    available_credits: 2,
+                    used_credits: 0,
+                    period_end: futureDate,
+                    service_balance_map: [{ service_id: 'svc-1', service_name: 'Corte', available: 2, used: 0 }],
+                },
+                error: null,
+            });
+
+            mockScopedClient.mockReturnValue({
+                rpc: vi.fn(),
+                from: vi.fn()
+                    .mockReturnValueOnce(subChain)
+                    .mockReturnValueOnce(planChain)
+                    .mockReturnValueOnce(creditChain),
+            });
+            mockReceivableList.mockResolvedValueOnce([]);
+
+            const ctx = await resolveMembershipContext('tenant-1', 'client-1', { allowUnpaidException: true });
+
+            expect(ctx.hasMembership).toBe(true);
+            expect(ctx.canUseCredits).toBe(true);
+            expect(ctx.paymentPending).toBe(true);
+            expect(ctx.unpaidExceptionAuthorized).toBe(true);
+            expect(ctx.warnings[0]).toContain('Exceção pontual autorizada');
         });
 
         it('should_resolve_membership_context_error_when_paid_receivable_cycle_not_started', async () => {
@@ -1568,7 +1668,57 @@ describe('ChefClubApplicationService', () => {
             const ctx = await resolveMembershipContext('tenant-1', 'client-1');
 
             expect(ctx.hasMembership).toBe(false);
+            expect(ctx.paymentPending).toBe(true);
             expect(ctx.validationErrors).toContain('Nenhum pagamento confirmado para o ciclo atual.');
+        });
+
+        it('should_allow_point_in_time_unpaid_exception_only_when_explicitly_authorized', async () => {
+            const futureDate = new Date(Date.now() + 86400000 * 30).toISOString();
+            const now = new Date().toISOString();
+
+            const subChain = makeChainable({ data: null, error: null });
+            subChain.maybeSingle.mockResolvedValue({
+                data: {
+                    id: 'sub-1', plan_id: 'plan-1',
+                    cycle_start: now, cycle_end: futureDate,
+                    next_billing_date: futureDate, created_at: now,
+                },
+                error: null,
+            });
+
+            const planChain = makeChainable({ data: null, error: null });
+            planChain.maybeSingle.mockResolvedValue({
+                data: { id: 'plan-1', name: 'Plano Ouro' },
+                error: null,
+            });
+
+            const creditChain = makeChainable({ data: null, error: null });
+            creditChain.maybeSingle.mockResolvedValue({
+                data: {
+                    available_credits: 2,
+                    used_credits: 0,
+                    period_end: futureDate,
+                    service_balance_map: [{ service_id: 'svc-1', service_name: 'Corte', available: 2, used: 0 }],
+                },
+                error: null,
+            });
+
+            mockScopedClient.mockReturnValue({
+                rpc: vi.fn(),
+                from: vi.fn()
+                    .mockReturnValueOnce(subChain)
+                    .mockReturnValueOnce(planChain)
+                    .mockReturnValueOnce(creditChain),
+            });
+            mockReceivableList.mockResolvedValueOnce([]);
+
+            const ctx = await resolveMembershipContext('tenant-1', 'client-1', { allowUnpaidException: true });
+
+            expect(ctx.hasMembership).toBe(true);
+            expect(ctx.canUseCredits).toBe(true);
+            expect(ctx.paymentPending).toBe(true);
+            expect(ctx.unpaidExceptionAuthorized).toBe(true);
+            expect(ctx.warnings[0]).toContain('Exceção pontual autorizada');
         });
 
         it('should_compute_plan_summary_with_active_plans_only', () => {
