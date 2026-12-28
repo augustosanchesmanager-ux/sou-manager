@@ -115,6 +115,7 @@ export interface SubscriptionDetailData {
     credits: ChefClubCredit | null;
     client: SubscriptionDetailClient | null;
     availablePlans: ChefClubPlan[];
+    hasUnpaidReceivable?: boolean;
 }
 
 // ─── Membership Context ────────────────────────────────────────

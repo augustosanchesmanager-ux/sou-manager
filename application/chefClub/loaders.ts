@@ -308,10 +308,14 @@ export const loadSubscriptionDetail = async (
     const sub = await chefClubSubscriptionRepository.get(subscriptionId, tenantId);
     if (!sub) return null;
 
-    const [plans, creditRow, clientInfo] = await Promise.all([
+    const [plans, creditRow, clientInfo, unpaidReceivables] = await Promise.all([
         chefClubPlanRepository.listByPrice(tenantId, true),
         chefClubCreditRepository.getActiveBySubscription(subscriptionId, tenantId),
         clientRepository.getOneById(sub.client_id, tenantId),
+        receivableRepository.list(tenantId, {
+            subscriptionId,
+            statuses: ['pending', 'overdue'],
+        }).catch(() => []),
     ]);
 
     const mappedPlans = plans.map((row) => ({
@@ -363,6 +367,7 @@ export const loadSubscriptionDetail = async (
         credits: creditData,
         client: clientInfo,
         availablePlans: mappedPlans,
+        hasUnpaidReceivable: unpaidReceivables.length > 0,
     };
 };
 

@@ -14,9 +14,11 @@ import {
 } from '../domain/chefClub';
 import { updateSubscriptionStatus, cancelSubscriptionWithReceivables } from '../application/chefClub';
 
+import { formatDateOnlyPtBr } from '../shared/dates/timezone';
+
 const formatDate = (value?: string | null) => {
     if (!value) return 'Sem data';
-    return new Date(value).toLocaleDateString('pt-BR');
+    return formatDateOnlyPtBr(value);
 };
 
 const ChefClubSubscriptions: React.FC = () => {
@@ -387,6 +389,11 @@ const ChefClubSubscriptions: React.FC = () => {
                                                 <span className="material-symbols-outlined text-sm">workspace_premium</span>
                                                 {subscription.availableCredits} créditos totais
                                             </div>
+                                            {subscription.hasUnpaidReceivable && subscription.status === 'active' && (
+                                                <p className="mt-1.5 text-[11px] font-bold text-amber-600 dark:text-amber-400">
+                                                    Aguardando baixa do pagamento
+                                                </p>
+                                            )}
                                             {subscription.serviceBalances.length > 0 ? (
                                                 <div className="mt-2.5 space-y-1.5">
                                                     {subscription.serviceBalances.map((balance) => {

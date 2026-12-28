@@ -14,6 +14,7 @@ import {
     normalizePlanServiceCredits,
 } from '../src/utils/chefClubCredits';
 import { formatCurrency } from '../shared/format/currency';
+import { buildConfirmationCreditPreview } from '../application/chefClub/credits';
 
 interface ClientOption {
     id: string;
@@ -514,43 +515,57 @@ const ChefClubSubscriptionNew: React.FC = () => {
                                     <p className="mt-1 text-[11px] text-slate-500">Data de vencimento da mensalidade do ciclo.</p>
                                 </div>
 
-                                <div className="rounded-xl border border-primary/25 bg-primary/10 p-4">
-                                    <p className="text-xs font-bold text-ink dark:text-primary-dark">Total de créditos liberados</p>
-                                    <p className="mt-2 text-3xl font-black text-[#E5A158]">{getTotalAvailableCredits(initialBalances)}</p>
-                                    <p className="mt-1 text-xs font-medium text-slate-600 dark:text-slate-300">Disponíveis imediatamente após a ativação.</p>
-                                </div>
-
-                                <div className="md:col-span-2 rounded-xl border border-slate-200 bg-white p-4 dark:border-white/10 dark:bg-white/5">
-                                    <div className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between">
-                                        <div>
-                                            <p className="text-sm font-black text-slate-900 dark:text-white">Extrato de créditos liberados por serviço</p>
-                                            <p className="mt-0.5 text-xs font-medium text-slate-500 dark:text-slate-400">
-                                                Cotas do primeiro ciclo prontas para resgate no Checkout ou Comandas.
-                                            </p>
-                                        </div>
-                                    </div>
-
-                                    <div className="mt-4 space-y-2">
-                                        {initialBalances.length > 0 ? initialBalances.map((balance, index) => (
-                                            <div
-                                                key={`${balance.service_id}-${index}`}
-                                                className="grid grid-cols-[1fr_auto] items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 dark:border-white/10 dark:bg-card-dark"
-                                            >
-                                                <div className="min-w-0">
-                                                    <p className="truncate text-sm font-bold text-slate-900 dark:text-white">{balance.service_name}</p>
-                                                    <p className="text-[11px] text-slate-500 dark:text-slate-400">Saldo inicial pronto para uso</p>
+                                {(() => {
+                                    const creditPreview = buildConfirmationCreditPreview(initialBalances);
+                                    return (
+                                        <>
+                                            <div className="rounded-xl border border-amber-300/60 bg-amber-50/80 p-4 dark:border-amber-500/30 dark:bg-amber-500/10">
+                                                <p className="text-xs font-bold text-ink dark:text-primary-dark">Créditos liberados na ativação</p>
+                                                <div className="mt-2 flex items-baseline gap-2">
+                                                    <p className="text-3xl font-black text-amber-700 dark:text-amber-300">{creditPreview.availableNow}</p>
+                                                    <span className="text-xs font-bold text-slate-600 dark:text-slate-300">
+                                                        de {creditPreview.plannedTotal} previstos no plano
+                                                    </span>
                                                 </div>
-                                                <span className="rounded-lg bg-[#E5A158]/15 px-3 py-1 text-xs font-black text-[#A16207] dark:text-[#FDE68A]">
-                                                    {balance.available}/{balance.available} restantes no mês
-                                                </span>
+                                                <p className="mt-1 text-xs font-medium text-slate-700 dark:text-slate-300">
+                                                    {creditPreview.releasePolicyMessage}
+                                                </p>
                                             </div>
-                                        )) : (
-                                            <div className="rounded-xl border border-dashed border-slate-300 p-4 text-center text-sm font-medium text-slate-500 dark:border-white/10 dark:text-slate-400">
-                                                Este plano ainda não possui créditos por serviço configurados.
+
+                                            <div className="md:col-span-2 rounded-xl border border-slate-200 bg-white p-4 dark:border-white/10 dark:bg-white/5">
+                                                <div className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between">
+                                                    <div>
+                                                        <p className="text-sm font-black text-slate-900 dark:text-white">Extrato de cotas previstas por serviço</p>
+                                                        <p className="mt-0.5 text-xs font-medium text-slate-500 dark:text-slate-400">
+                                                            Saldo inicial: 0 disponíveis. As cotas abaixo serão liberadas para resgate após a baixa do pagamento do recebível.
+                                                        </p>
+                                                    </div>
+                                                </div>
+
+                                                <div className="mt-4 space-y-2">
+                                                    {creditPreview.items.length > 0 ? creditPreview.items.map((item, index) => (
+                                                        <div
+                                                            key={`${item.service_id}-${index}`}
+                                                            className="grid grid-cols-[1fr_auto] items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 dark:border-white/10 dark:bg-card-dark"
+                                                        >
+                                                            <div className="min-w-0">
+                                                                <p className="truncate text-sm font-bold text-slate-900 dark:text-white">{item.service_name}</p>
+                                                                <p className="text-[11px] text-slate-500 dark:text-slate-400">Aguardando baixa do pagamento</p>
+                                                            </div>
+                                                            <span className="rounded-lg bg-amber-500/15 px-3 py-1 text-xs font-black text-amber-800 dark:text-amber-300">
+                                                                {item.badgeLabel}
+                                                            </span>
+                                                        </div>
+                                                    )) : (
+                                                        <div className="rounded-xl border border-dashed border-slate-300 p-4 text-center text-sm font-medium text-slate-500 dark:border-white/10 dark:text-slate-400">
+                                                            Este plano ainda não possui créditos por serviço configurados.
+                                                        </div>
+                                                    )}
+                                                </div>
                                             </div>
-                                        )}
-                                    </div>
-                                </div>
+                                        </>
+                                    );
+                                })()}
 
                                 <div className="md:col-span-2 rounded-xl border border-amber-200 bg-amber-50 p-4 dark:border-amber-500/20 dark:bg-amber-500/10">
                                     <label className="flex cursor-pointer items-start gap-3">

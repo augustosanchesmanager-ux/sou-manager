@@ -154,6 +154,7 @@ import {
     hasAvailableCredits,
     deductCredits,
     deductCreditsBatch,
+    buildConfirmationCreditPreview,
 } from './credits';
 import {
     createSubscription,
@@ -1747,6 +1748,25 @@ describe('ChefClubApplicationService', () => {
             expect(summary.potentialMonthlyRevenue).toBe(0);
             expect(summary.plannedCredits).toBe(0);
             expect(summary.serviceCatalog).toBe(0);
+        });
+
+        it('should_show_zero_available_credits_before_payment_on_confirmation_preview', () => {
+            const preview = buildConfirmationCreditPreview([
+                { service_id: 'svc-1', service_name: 'Corte masculino', available: 4 },
+            ]);
+
+            expect(preview.availableNow).toBe(0);
+            expect(preview.plannedTotal).toBe(4);
+            expect(preview.releasePolicyMessage).toContain('após a baixa do pagamento');
+            expect(preview.items).toEqual([
+                {
+                    service_id: 'svc-1',
+                    service_name: 'Corte masculino',
+                    availableNow: 0,
+                    plannedQuota: 4,
+                    badgeLabel: '0/4 (após pagamento)',
+                },
+            ]);
         });
     });
 });

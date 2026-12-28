@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_TIMEZONE,
   businessDateInTimeZone,
+  formatDateOnlyPtBr,
 } from './timezone';
+import { getLocalDayRangeIso } from '../../src/utils/dateTimezone';
 
 /**
  * Instantes fixos (UTC) escolhidos nas viradas do relógio de America/Sao_Paulo
@@ -89,5 +91,18 @@ describe('timezone default', () => {
     // Assert
     expect(implicit).toBe(explicit);
     expect(implicit).toBe('2026-11-11');
+  });
+});
+
+describe('formatDateOnlyPtBr', () => {
+  it('should_preserve_pure_date_string_without_minus_one_day_shift', () => {
+    expect(formatDateOnlyPtBr('2026-12-28')).toBe('28/12/2026');
+  });
+
+  it('should_preserve_sao_paulo_day_for_local_day_range_boundaries', () => {
+    const { startIso, endIso } = getLocalDayRangeIso('2026-12-28');
+
+    expect(formatDateOnlyPtBr(new Date(startIso).toISOString())).toBe('28/12/2026');
+    expect(formatDateOnlyPtBr(new Date(endIso).toISOString())).toBe('28/12/2026');
   });
 });
