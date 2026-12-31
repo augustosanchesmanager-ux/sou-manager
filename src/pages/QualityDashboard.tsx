@@ -117,24 +117,20 @@ const QualityDashboard: React.FC = () => {
       {/* Header */}
       <header className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-200 dark:border-border-dark pb-5">
         <div>
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#B88A44]/15 text-[#B88A44] text-[10px] font-black uppercase tracking-widest mb-2 border border-[#B88A44]/30">
-            <Sparkles className="w-3 h-3" />
-            Inteligência Operacional · CRM & Churn Recovery
-          </span>
-          <h1 className="text-2xl font-black text-slate-900 dark:text-white tracking-tight">
-            Central de Qualidade, Retenção & Equipe
+          <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-ink dark:text-white tracking-tight">
+            Avaliações e Satisfação
           </h1>
-          <p className="text-xs text-slate-500 mt-1">
-            Acompanhe a nota do estabelecimento, o desempenho individual de toda a equipe (recepção, gerência e barbeiros) e recupere clientes insatisfeitos.
+          <p className="text-sm text-ink-soft mt-0.5">
+            Nota da barbearia, avaliações por profissional e alertas de clientes insatisfeitos.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           <select
             value={days}
             onChange={(e) => setDays(Number(e.target.value))}
             aria-label="Período de análise"
-            className="px-3.5 py-2 rounded-xl bg-white dark:bg-card-dark border border-slate-200 dark:border-border-dark text-xs font-bold text-slate-700 dark:text-slate-200 outline-none"
+            className="px-3 py-2 rounded-xl bg-card dark:bg-card-dark border border-line dark:border-border-dark text-xs font-semibold text-ink dark:text-white outline-none"
           >
             <option value={7}>Últimos 7 dias</option>
             <option value={30}>Últimos 30 dias</option>
@@ -145,7 +141,7 @@ const QualityDashboard: React.FC = () => {
           <button
             type="button"
             onClick={() => void handleCopyFeedbackLink()}
-            className="px-3.5 py-2 rounded-xl bg-[#B88A44] hover:bg-[#a37838] text-neutral-950 font-extrabold text-xs flex items-center gap-1.5 cursor-pointer"
+            className="px-4 py-2 rounded-xl bg-primary hover:bg-primary-dark text-night font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors"
           >
             {copiedLink ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
             <span>{copiedLink ? 'Link Copiado!' : 'Copiar Link de Avaliação'}</span>
@@ -155,8 +151,8 @@ const QualityDashboard: React.FC = () => {
             href={publicFeedbackUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="p-2 rounded-xl border border-slate-200 dark:border-border-dark bg-white dark:bg-card-dark text-slate-600 dark:text-slate-300 hover:border-[#B88A44]"
-            title="Abrir funil público de avaliação"
+            className="p-2 rounded-xl border border-line dark:border-border-dark bg-card dark:bg-card-dark text-ink-soft hover:text-ink hover:border-primary/40"
+            title="Abrir página pública de avaliação"
           >
             <ExternalLink className="w-4 h-4" />
           </a>
@@ -164,8 +160,8 @@ const QualityDashboard: React.FC = () => {
           <button
             type="button"
             onClick={() => void loadMetrics()}
-            className="p-2 rounded-xl border border-slate-200 dark:border-border-dark bg-white dark:bg-card-dark text-slate-600 dark:text-slate-300 hover:border-[#B88A44] cursor-pointer"
-            title="Atualizar métricas"
+            className="p-2 rounded-xl border border-line dark:border-border-dark bg-card dark:bg-card-dark text-ink-soft hover:text-ink hover:border-primary/40 cursor-pointer"
+            title="Atualizar"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
           </button>
@@ -173,49 +169,72 @@ const QualityDashboard: React.FC = () => {
       </header>
 
       {error && (
-        <div className="p-4 rounded-2xl bg-red-500/10 border border-red-500/30 text-xs text-red-400">
+        <div className="p-4 rounded-xl bg-danger/10 border border-danger/30 text-xs text-danger">
           {error}
         </div>
       )}
 
-      {/* Executive KPIs */}
-      <section className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="p-5 rounded-2xl bg-white dark:bg-card-dark border border-slate-200 dark:border-border-dark space-y-1">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-            Nota Média Geral
-          </span>
-          <div className="flex items-baseline gap-2">
-            <span className="text-3xl font-black text-slate-900 dark:text-white">
-              {summary.avg_rating.toFixed(2)}
-            </span>
-            <span className="text-xs font-bold text-[#B88A44]">★ ({summary.total_reviews})</span>
-          </div>
-        </div>
+      {/* Bloco Dominante: Alerta Ativo (≤ 3★) grita quando > 0; senão Nota Média Geral lidera */}
+      {(() => {
+        const hasAlerts = summary.pending_recovery_count > 0;
+        return (
+          <section
+            className={`rounded-xl border p-4 sm:p-6 shadow-xs space-y-4 ${
+              hasAlerts
+                ? 'border-danger/40 bg-danger/[0.04] dark:bg-danger/10'
+                : 'border-line dark:border-border-dark bg-card dark:bg-card-dark'
+            }`}
+          >
+            <div>
+              <span className={`text-xs font-semibold block ${hasAlerts ? 'text-danger' : 'text-ink-soft'}`}>
+                {hasAlerts ? 'Alertas Ativos (avaliações ≤ 3★ aguardando retorno)' : 'Nota Média Geral'}
+              </span>
+              <div className="mt-1 flex items-baseline gap-2">
+                <span className={`font-display text-[32px] sm:text-[40px] font-extrabold tabular-nums tracking-tight leading-none ${hasAlerts ? 'text-danger' : 'text-ink dark:text-white'}`}>
+                  {hasAlerts ? `${summary.pending_recovery_count} alerta(s)` : summary.avg_rating.toFixed(2)}
+                </span>
+                {!hasAlerts && (
+                  <span className="text-sm font-bold text-primary-dark dark:text-primary">
+                    ★ ({summary.total_reviews} avaliação(ões))
+                  </span>
+                )}
+              </div>
+              <p className="mt-2 text-xs text-ink-soft">
+                {hasAlerts
+                  ? `Nota média geral: ${summary.avg_rating.toFixed(2)}★ (${summary.total_reviews} avaliações) · contate estes clientes para recuperar a experiência.`
+                  : summary.total_reviews > 0
+                    ? 'Nenhum cliente insatisfeito pendente de retorno no período.'
+                    : 'Compartilhe o link de avaliação para começar a coletar notas dos clientes.'}
+              </p>
+            </div>
 
-        <div className="p-5 rounded-2xl bg-white dark:bg-card-dark border border-slate-200 dark:border-border-dark space-y-1">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-            Promotores (4–5★)
-          </span>
-          <div className="text-3xl font-black text-emerald-500">{summary.promoters_count}</div>
-          <p className="text-[11px] text-slate-400">Direcionados para prova social no Google</p>
-        </div>
-
-        <div className="p-5 rounded-2xl bg-white dark:bg-card-dark border border-slate-200 dark:border-border-dark space-y-1">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-            Atritos Pendentes (≤ 3★)
-          </span>
-          <div className="text-3xl font-black text-amber-500">{summary.pending_recovery_count}</div>
-          <p className="text-[11px] text-slate-400">Aguardando contato da gerência</p>
-        </div>
-
-        <div className="p-5 rounded-2xl bg-white dark:bg-card-dark border border-slate-200 dark:border-border-dark space-y-1">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-            Crises Convertidas
-          </span>
-          <div className="text-3xl font-black text-[#B88A44]">{summary.resolved_count}</div>
-          <p className="text-[11px] text-slate-400">Documentadas no playbook de retenção</p>
-        </div>
-      </section>
+            <div className="border-t border-line dark:border-border-dark pt-4 grid grid-cols-3 gap-4">
+              <div>
+                <span className="text-xs text-ink-soft block">
+                  {hasAlerts ? 'Nota Média' : 'Promotores (4–5★)'}
+                </span>
+                <span className={`mt-1 block font-display text-lg font-bold tabular-nums ${hasAlerts ? 'text-ink dark:text-white' : 'text-success'}`}>
+                  {hasAlerts ? `${summary.avg_rating.toFixed(2)} ★` : summary.promoters_count}
+                </span>
+              </div>
+              <div>
+                <span className="text-xs text-ink-soft block">
+                  {hasAlerts ? 'Promotores (4–5★)' : 'Alertas Ativos (≤ 3★)'}
+                </span>
+                <span className={`mt-1 block font-display text-lg font-bold tabular-nums ${hasAlerts ? 'text-success' : 'text-ink-soft'}`}>
+                  {hasAlerts ? summary.promoters_count : summary.pending_recovery_count}
+                </span>
+              </div>
+              <div>
+                <span className="text-xs text-ink-soft block">Resolvidos</span>
+                <span className="mt-1 block font-display text-lg font-bold tabular-nums text-primary-dark dark:text-primary">
+                  {summary.resolved_count}
+                </span>
+              </div>
+            </div>
+          </section>
+        );
+      })()}
 
       {/* Desempenho Individual de Todos os Colaboradores do Tenant */}
       <section className="bg-white dark:bg-card-dark rounded-2xl border border-slate-200 dark:border-border-dark p-6 space-y-4">

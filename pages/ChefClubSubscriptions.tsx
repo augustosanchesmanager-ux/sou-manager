@@ -189,57 +189,61 @@ const ChefClubSubscriptions: React.FC = () => {
     }
 
     return (
-        <div className="mx-auto w-full max-w-7xl space-y-6 p-4 md:p-6">
-            <section className="overflow-hidden rounded-2xl border border-white/10 bg-night text-white shadow-sm">
-                <div className="grid gap-5 p-5 md:grid-cols-[1fr_auto] md:items-end md:p-6">
-                    <div className="max-w-3xl">
-                        <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs font-semibold text-primary-light">
-                            <span className="material-symbols-outlined text-sm">workspace_premium</span>
-                            Club dos Chefes, recorrência da barbearia
-                        </div>
-                        <h1 className="mt-4 text-2xl font-black leading-tight md:text-3xl">Assinaturas do Clube</h1>
-                        <p className="mt-2 max-w-2xl text-sm font-medium leading-6 text-slate-200">
-                            Acompanhe clientes ativos, créditos por serviço e cobranças pendentes sem sair do fluxo da loja.
-                        </p>
-                    </div>
-
-                    <div className="flex flex-col gap-2 sm:flex-row">
-                        <button
-                            onClick={() => navigate('/chef-club-receivables')}
-                            className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/10 px-4 py-3 text-sm font-bold text-white transition-colors hover:bg-white/15 focus:outline-none focus:ring-2 focus:ring-primary/40"
-                        >
-                            <span className="material-symbols-outlined text-base">payments</span>
-                            Recebimentos
-                        </button>
-                        <button
-                            onClick={() => navigate('/chef-club-subscriptions/new?from=subscriptions')}
-                            className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#E5A158] px-4 py-3 text-sm font-bold text-[#171717] transition-colors hover:bg-[#D97706] focus:outline-none focus:ring-2 focus:ring-[#E5A158]/40"
-                        >
-                            <span className="material-symbols-outlined text-base">person_add</span>
-                            Novo assinante
-                        </button>
-                    </div>
+        <div className="mx-auto w-full max-w-7xl space-y-6 pb-16">
+            {/* Cabeçalho + 1 Ação Principal */}
+            <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                <div>
+                    <h1 className="font-display text-2xl sm:text-3xl font-bold text-ink dark:text-white tracking-tight">
+                        Club dos Chefes · Assinaturas
+                    </h1>
+                    <p className="mt-1 text-sm text-ink-soft">
+                        Clientes ativos, saldo de créditos por serviço e cobranças pendentes.
+                    </p>
                 </div>
-            </section>
 
-            <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                {metricCards.map((metric) => (
-                    <div
-                        key={metric.label}
-                        className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-card-dark"
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                        type="button"
+                        onClick={() => navigate('/chef-club-subscriptions/new?from=subscriptions')}
+                        className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary hover:bg-primary-dark px-4 py-2.5 text-sm font-bold text-night shadow-xs transition-colors"
                     >
-                        <div className="flex items-start justify-between gap-3">
-                            <div>
-                                <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">{metric.label}</p>
-                                <p className={`mt-2 text-xl font-black ${metric.tone}`}>{metric.value}</p>
-                            </div>
-                            <span className="material-symbols-outlined rounded-xl border border-primary/25 bg-primary/10 p-2 text-primary-dark">
-                                {metric.icon}
-                            </span>
-                        </div>
-                        <p className="mt-3 text-xs font-medium leading-5 text-slate-500 dark:text-slate-400">{metric.helper}</p>
+                        <span className="material-symbols-outlined text-base">person_add</span>
+                        Novo Assinante
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => navigate('/chef-club-receivables')}
+                        className="inline-flex items-center justify-center gap-2 rounded-xl border border-line dark:border-border-dark bg-card dark:bg-card-dark px-3 py-2.5 text-xs font-semibold text-ink dark:text-white hover:border-primary/40 transition-colors"
+                    >
+                        <span className="material-symbols-outlined text-base text-ink-soft">payments</span>
+                        Recebimentos
+                    </button>
+                </div>
+            </header>
+
+            {/* Bloco Dominante: 1 KPI principal + subordinados em linha compacta */}
+            <section className="rounded-xl border border-line dark:border-border-dark bg-card dark:bg-card-dark p-4 sm:p-6 shadow-xs space-y-4">
+                {metricCards[0] && (
+                    <div>
+                        <span className="text-xs font-semibold text-ink-soft block">{metricCards[0].label}</span>
+                        <p className="mt-1 font-display text-[32px] sm:text-[40px] font-extrabold tabular-nums tracking-tight leading-none text-ink dark:text-white">
+                            {metricCards[0].value}
+                        </p>
+                        <p className="mt-2 text-xs text-ink-soft">{metricCards[0].helper}</p>
                     </div>
-                ))}
+                )}
+
+                <div className="border-t border-line dark:border-border-dark pt-4 grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    {metricCards.slice(1).map((metric) => (
+                        <div key={metric.label}>
+                            <span className="text-xs text-ink-soft block">{metric.label}</span>
+                            <p className={`mt-1 font-display text-lg font-bold tabular-nums ${metric.tone}`}>
+                                {metric.value}
+                            </p>
+                            <p className="text-xs text-ink-soft">{metric.helper}</p>
+                        </div>
+                    ))}
+                </div>
             </section>
 
             {data.collectionQueue.length > 0 && (

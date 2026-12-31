@@ -17,6 +17,8 @@ interface LeadCaptureModalProps {
   onSave: (name: string, phoneDisplay: string) => void;
   onClose: () => void;
   pendingServiceName?: string | null;
+  stepLabel?: string;
+  bookingSummary?: string | null;
   onLookupPhone?: (phoneDigits: string) => Promise<PublicClientLookupResult>;
   onOpenPromoRegister?: () => void;
 }
@@ -45,6 +47,8 @@ export const LeadCaptureModal: React.FC<LeadCaptureModalProps> = ({
   onSave,
   onClose,
   pendingServiceName,
+  stepLabel,
+  bookingSummary,
   onLookupPhone,
   onOpenPromoRegister,
 }) => {
@@ -140,7 +144,7 @@ export const LeadCaptureModal: React.FC<LeadCaptureModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[100] bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 transition-all duration-300"
+      className="fixed inset-0 z-[110] bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 transition-all duration-300"
       role="dialog"
       aria-modal="true"
       aria-labelledby="lead-modal-title"
@@ -158,19 +162,24 @@ export const LeadCaptureModal: React.FC<LeadCaptureModalProps> = ({
         <div className="w-12 h-1 bg-neutral-700 rounded-full mx-auto mb-4 sm:hidden" aria-hidden="true" />
 
         {/* Header */}
-        <div className="flex items-start justify-between gap-3 mb-5">
+        <div className="flex items-start justify-between gap-3 mb-4">
           <div className="flex items-center gap-3">
-            <div className="size-11 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 flex-shrink-0">
-              <ShieldCheck className="w-6 h-6" />
+            <div className="size-10 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 flex-shrink-0">
+              <ShieldCheck className="w-5 h-5" />
             </div>
             <div>
+              {stepLabel && (
+                <span className="text-[10px] font-bold uppercase tracking-wider text-amber-500 block">
+                  {stepLabel}
+                </span>
+              )}
               <h2 id="lead-modal-title" className="font-display font-black text-lg text-white tracking-tight leading-tight">
-                Identifique-se para continuar
+                Seus dados para confirmar
               </h2>
-              <p className="text-xs text-neutral-300 mt-0.5">
-                {pendingServiceName
-                  ? `Para agendar "${pendingServiceName}", informe seus dados:`
-                  : 'Seus dados para confirmar a reserva no WhatsApp.'}
+              <p className="text-xs text-neutral-400 mt-0.5">
+                {pendingServiceName && !bookingSummary
+                  ? `Para confirmar "${pendingServiceName}", informe seus dados:`
+                  : 'Enviaremos o comprovante da reserva no seu WhatsApp.'}
               </p>
             </div>
           </div>
@@ -184,6 +193,15 @@ export const LeadCaptureModal: React.FC<LeadCaptureModalProps> = ({
             <X className="w-5 h-5" />
           </button>
         </div>
+
+        {bookingSummary && (
+          <div className="mb-4 px-3 py-2.5 rounded-xl bg-neutral-950 border border-neutral-800 text-xs text-neutral-200">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-400 block mb-0.5">
+              Horário escolhido
+            </span>
+            <p className="font-semibold text-white leading-snug">{bookingSummary}</p>
+          </div>
+        )}
 
         {/* Form */}
         <form onSubmit={handleSubmit} className="space-y-4">

@@ -127,12 +127,24 @@ const Categories: React.FC = () => {
     <div className="space-y-6 animate-fade-in">
       {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
 
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <header className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h2 className="text-3xl font-bold text-slate-900 dark:text-white tracking-tight">Categorias</h2>
-          <p className="text-slate-500 mt-1">Organize classificações para cadastros e operação.</p>
+          <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-ink dark:text-white tracking-tight">
+            Categorias
+          </h1>
+          <p className="text-sm text-ink-soft mt-0.5">Classificações de produtos e estoque da barbearia.</p>
         </div>
-      </div>
+      </header>
+
+      <section className="rounded-xl border border-line dark:border-border-dark bg-card dark:bg-card-dark p-4 sm:p-6 shadow-xs flex items-end justify-between gap-4">
+        <div>
+          <span className="text-xs font-semibold text-ink-soft block">Categorias ativas</span>
+          <div className="mt-1 font-display text-[32px] sm:text-[40px] font-extrabold tabular-nums tracking-tight leading-none text-ink dark:text-white">
+            {categories.filter((c) => c.active).length}
+          </div>
+          <p className="mt-2 text-xs text-ink-soft">{categories.length} cadastrada(s) no total</p>
+        </div>
+      </section>
 
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
         <div className="xl:col-span-2 bg-white dark:bg-card-dark rounded-xl border border-slate-200 dark:border-border-dark shadow-sm overflow-hidden">
@@ -224,8 +236,8 @@ const Categories: React.FC = () => {
           <h3 className="text-lg font-bold text-slate-900 dark:text-white">
             {editingId ? 'Editar Categoria' : 'Nova Categoria'}
           </h3>
-          <p className="text-xs text-slate-500 mt-1 mb-4">
-            Sincronizado na nuvem com isolamento por unidade.
+          <p className="text-xs text-ink-soft mt-1 mb-4">
+            Use para organizar produtos de venda e insumos de bancada.
           </p>
 
           <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">

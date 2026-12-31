@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import Toast from '../components/Toast';
 import Button from '../components/ui/Button';
 import DateRangeFilter from '../components/ui/DateRangeFilter';
@@ -319,6 +320,7 @@ const getLineStatusBucket = (line: CommissionLine) => {
 export type CommissionViewMode = 'production' | 'settlement';
 
 const Commissions: React.FC = () => {
+    const navigate = useNavigate();
     const { tenantId, user, accessRole } = useAuth();
     const [viewMode, setViewMode] = useState<CommissionViewMode>('production');
     const [loading, setLoading] = useState(true);
@@ -959,15 +961,28 @@ const Commissions: React.FC = () => {
     };
 
     return (
-        <div className="space-y-8 animate-fade-in pb-20">
+        <div className="space-y-6 animate-fade-in pb-20">
             {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
 
-            <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+            <header className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
                 <div>
-                    <h2 className="text-3xl font-black text-slate-900 dark:text-white tracking-tight">Comissões</h2>
-                    <p className="text-slate-500 mt-1">Acompanhe a produção variável por profissional e o valor previsto para repasse.</p>
+                    <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-ink dark:text-white tracking-tight">
+                        Comissões &amp; Repasses
+                    </h1>
+                    <p className="text-sm text-ink-soft mt-0.5">
+                        Acompanhe a produção por profissional e feche o repasse no caixa.
+                    </p>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
+                    <Button leftIcon="account_balance_wallet" onClick={() => setShowStatementModal(true)}>
+                        Extrato do Barbeiro
+                    </Button>
+                    <Button variant="secondary" leftIcon="download" onClick={exportCommissions}>
+                        Exportar
+                    </Button>
+                    <Button variant="secondary" leftIcon="refresh" onClick={fetchData}>
+                        Recalcular
+                    </Button>
                     <AuditAdjustmentButton
                         context={{
                             sourceType: 'commission',
@@ -989,79 +1004,65 @@ const Commissions: React.FC = () => {
                         }}
                         defaultAdjustmentType="commission_correction"
                     />
-                    <Button
-                        variant="secondary"
-                        leftIcon="account_balance_wallet"
-                        onClick={() => setShowStatementModal(true)}
-                    >
-                        Extrato do Barbeiro
-                    </Button>
-                    <Button variant="secondary" leftIcon="download" onClick={exportCommissions}>
-                        Exportar
-                    </Button>
-                    <Button variant="secondary" leftIcon="bug_report" onClick={exportCommissionAudit}>
-                        Auditar
-                    </Button>
-                    <Button leftIcon="refresh" onClick={fetchData}>
-                        Recalcular
-                    </Button>
                 </div>
-            </div>
+            </header>
 
-            {/* Seletor de Visão Dupla (ADR-001 & ADR-045: Produção vs Repasse Real) */}
-            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-slate-200 dark:border-border-dark pb-3">
-                <div className="flex gap-2">
+            {/* Abas unificadas: Apuração | Fechamento & Repasse */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <nav aria-label="Abas de comissões e repasse" className="inline-flex items-center gap-1 rounded-xl border border-line dark:border-border-dark bg-card dark:bg-card-dark p-1 self-start">
                     <button
+                        type="button"
+                        aria-current="page"
+                        className="px-4 py-2 rounded-lg text-xs font-bold bg-primary/15 text-primary-dark dark:text-primary border border-primary/30 cursor-pointer"
+                    >
+                        Apuração de Comissões
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => navigate('/payroll')}
+                        className="px-4 py-2 rounded-lg text-xs font-semibold text-ink-soft hover:text-ink dark:hover:text-white transition-colors cursor-pointer"
+                    >
+                        Fechamento &amp; Repasse
+                    </button>
+                </nav>
+
+                <div className="inline-flex items-center gap-1 rounded-xl border border-line dark:border-border-dark bg-card dark:bg-card-dark p-1 self-start sm:self-auto">
+                    <button
+                        type="button"
                         onClick={() => setViewMode('production')}
-                        className={`flex items-center gap-2 pb-2 px-3 text-sm font-black border-b-2 transition-all ${
+                        className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
                             viewMode === 'production'
-                                ? 'border-primary text-primary'
-                                : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                                ? 'bg-cream dark:bg-surface-dark text-ink dark:text-white border border-line dark:border-border-dark'
+                                : 'text-ink-soft hover:text-ink'
                         }`}
                     >
-                        <span className="material-symbols-outlined text-lg">content_cut</span>
-                        Visão de Produção (Atendimentos)
+                        Por Atendimento
                     </button>
                     <button
+                        type="button"
                         onClick={() => setViewMode('settlement')}
-                        className={`flex items-center gap-2 pb-2 px-3 text-sm font-black border-b-2 transition-all ${
+                        className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
                             viewMode === 'settlement'
-                                ? 'border-emerald-500 text-emerald-600 dark:text-emerald-400'
-                                : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                                ? 'bg-cream dark:bg-surface-dark text-success border border-line dark:border-border-dark'
+                                : 'text-ink-soft hover:text-ink'
                         }`}
                     >
-                        <span className="material-symbols-outlined text-lg">payments</span>
-                        Visão de Repasse (Caixa Real & Ciclo)
-                        <span className="ml-1.5 px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-200">
-                            Regime de Caixa
-                        </span>
+                        Por Caixa Liquidado
                     </button>
-                </div>
-                <div className="text-xs text-slate-500 font-medium">
-                    {viewMode === 'production'
-                        ? 'Exibindo serviços e produtos prestados no período (à vista e fiados).'
-                        : 'Regime de Caixa (ADR-030): comissões liquidadas no período pela data real de pagamento (inclui fiados quitados).'}
                 </div>
             </div>
 
             {loadError && (
-                <div className="rounded-xl border border-rose-200 bg-rose-50 dark:bg-rose-500/10 dark:border-rose-500/30 p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+                <div className="rounded-xl border border-danger/30 bg-danger/10 p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
                     <div>
-                        <p className="text-sm font-black text-rose-700 dark:text-rose-200">Falha ao carregar comissões</p>
-                        <p className="text-sm text-rose-600 dark:text-rose-200/80">{loadError}</p>
+                        <p className="text-sm font-bold text-danger">Falha ao carregar comissões</p>
+                        <p className="text-xs text-ink-soft">{loadError}</p>
                     </div>
                     <Button variant="secondary" leftIcon="refresh" onClick={fetchData}>
                         Tentar novamente
                     </Button>
                 </div>
             )}
-
-            <div className="rounded-xl border border-amber-200 bg-amber-50 dark:bg-amber-500/10 dark:border-amber-500/30 p-4">
-                <p className="text-sm font-black text-amber-800 dark:text-amber-200">Regra auditada nesta fase</p>
-                <p className="text-sm text-amber-700 dark:text-amber-100/80 mt-1">
-                    Barber pode receber comissão. Manager e Receptionist não recebem comissão. Comandas fiado em aberto não geram liberação de repasse até a liquidação no Contas a Receber.
-                </p>
-            </div>
 
             <CommissionSummaryCards
                 viewMode={viewMode}

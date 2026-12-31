@@ -323,18 +323,13 @@ export const TimeOffHub: React.FC = () => {
       {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
 
       {/* Cabeçalho */}
-      <header className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 rounded-2xl bg-zinc-950 border border-zinc-800/80 px-5 py-4 shadow-lg">
+      <header className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-lg sm:text-xl font-black text-stone-100 uppercase tracking-wide">
-              Folgas e Fechamentos
-            </h1>
-            <span className="text-[10px] font-black text-[#B88A44] bg-[#B88A44]/15 px-2 py-0.5 rounded border border-[#B88A44]/30">
-              {tenant?.name || 'Barbearia'}
-            </span>
-          </div>
-          <p className="text-xs text-stone-400 mt-1">
-            Gerencie folgas da equipe, férias, feriados e fechamentos com reflexo imediato na Agenda e no Agendamento Online.
+          <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-ink dark:text-white tracking-tight">
+            Folgas e Fechamentos
+          </h1>
+          <p className="text-sm text-ink-soft mt-0.5">
+            Folgas da equipe, férias e feriados com reflexo imediato na Agenda e no Agendamento Online.
           </p>
         </div>
 
@@ -342,9 +337,9 @@ export const TimeOffHub: React.FC = () => {
           <button
             type="button"
             onClick={() => navigate('/schedule')}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-zinc-900 text-stone-200 border border-zinc-800 hover:border-[#B88A44]/40 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-card dark:bg-card-dark text-ink dark:text-white border border-line dark:border-border-dark hover:border-primary/40 cursor-pointer transition-colors"
           >
-            <CalendarDays size={14} className="text-[#B88A44]" />
+            <CalendarDays size={14} className="text-ink-soft" />
             Ver Agenda
           </button>
 
@@ -355,9 +350,9 @@ export const TimeOffHub: React.FC = () => {
                 setSelectedHolidayDates([]);
                 setIsHolidayModalOpen(true);
               }}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-zinc-900 text-stone-200 border border-zinc-800 hover:border-rose-500/40 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-card dark:bg-card-dark text-ink dark:text-white border border-line dark:border-border-dark hover:border-primary/40 cursor-pointer transition-colors"
             >
-              <Flag size={14} className="text-rose-400" />
+              <Flag size={14} className="text-ink-soft" />
               Importar Feriados
             </button>
           )}
@@ -366,63 +361,113 @@ export const TimeOffHub: React.FC = () => {
             <button
               type="button"
               onClick={() => handleOpenCreate()}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-black bg-primary text-night hover:bg-primary-dark shadow-sm cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-sm font-bold bg-primary text-night hover:bg-primary-dark shadow-xs cursor-pointer transition-colors"
             >
-              <Plus size={15} strokeWidth={2.5} />
+              <Plus size={16} strokeWidth={2.5} />
               {isManager ? 'Nova Folga / Fechamento' : 'Solicitar Folga'}
             </button>
           )}
         </div>
       </header>
 
-      {/* KPIs Rápidos */}
-      <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="bg-white dark:bg-surface-dark rounded-2xl border border-slate-200 dark:border-border-dark p-4">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Ausentes Hoje</p>
-          <p className="text-2xl font-black text-slate-900 dark:text-white mt-1 tabular-nums">
-            {todayOffCount}
-            <span className="text-xs font-semibold text-slate-400 ml-1">/ {staffList.length}</span>
-          </p>
-          <p className="text-[11px] text-slate-500 mt-0.5">Profissionais em folga ou férias</p>
-        </div>
+      {/* Bloco Dominante: Conflitos > Solicitações Pendentes > Ausentes Hoje */}
+      {(() => {
+        const hasConflicts = conflicts.length > 0;
+        const hasPending = !hasConflicts && pendingRequests.length > 0;
+        return (
+          <section
+            className={`rounded-xl border p-4 sm:p-6 shadow-xs space-y-4 ${
+              hasConflicts
+                ? 'border-danger/40 bg-danger/[0.04] dark:bg-danger/10'
+                : hasPending
+                  ? 'border-amber-500/40 bg-amber-500/[0.04] dark:bg-amber-500/10'
+                  : 'border-line dark:border-border-dark bg-card dark:bg-card-dark'
+            }`}
+          >
+            <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
+              <div>
+                <span
+                  className={`text-xs font-semibold block ${
+                    hasConflicts ? 'text-danger' : hasPending ? 'text-amber-700 dark:text-amber-400' : 'text-ink-soft'
+                  }`}
+                >
+                  {hasConflicts
+                    ? 'Pendências de Remarcação (clientes impactados)'
+                    : hasPending
+                      ? 'Solicitações de folga aguardando aprovação'
+                      : 'Ausentes Hoje'}
+                </span>
+                <div
+                  className={`mt-1 font-display text-[32px] sm:text-[40px] font-extrabold tabular-nums tracking-tight leading-none ${
+                    hasConflicts
+                      ? 'text-danger'
+                      : hasPending
+                        ? 'text-amber-700 dark:text-amber-400'
+                        : 'text-ink dark:text-white'
+                  }`}
+                >
+                  {hasConflicts ? (
+                    `${conflicts.length} remarcação(ões)`
+                  ) : hasPending ? (
+                    `${pendingRequests.length} pendente(s)`
+                  ) : (
+                    <>
+                      {todayOffCount}
+                      <span className="text-base font-semibold text-ink-soft ml-1.5">/ {staffList.length}</span>
+                    </>
+                  )}
+                </div>
+              </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            setStatusFilter('pending');
-            handleTabChange('requests');
-          }}
-          className="text-left bg-white dark:bg-surface-dark rounded-2xl border border-slate-200 dark:border-border-dark p-4 hover:border-amber-500/50 transition-colors cursor-pointer"
-        >
-          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Solicitações Pendentes</p>
-          <p className={`text-2xl font-black mt-1 tabular-nums ${pendingRequests.length > 0 ? 'text-amber-500' : 'text-slate-900 dark:text-white'}`}>
-            {pendingRequests.length}
-          </p>
-          <p className="text-[11px] text-slate-500 mt-0.5">Pedidos aguardando aprovação</p>
-        </button>
+              {(hasConflicts || hasPending) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (hasConflicts) {
+                      handleTabChange('conflicts');
+                    } else {
+                      setStatusFilter('pending');
+                      handleTabChange('requests');
+                    }
+                  }}
+                  className={`px-3.5 py-2 rounded-xl text-xs font-bold shrink-0 cursor-pointer transition-colors ${
+                    hasConflicts
+                      ? 'bg-danger text-white hover:brightness-110'
+                      : 'bg-primary text-night hover:bg-primary-dark'
+                  }`}
+                >
+                  {hasConflicts ? 'Ver Remarcações' : 'Revisar Pedidos'}
+                </button>
+              )}
+            </div>
 
-        <button
-          type="button"
-          onClick={() => handleTabChange('conflicts')}
-          className="text-left bg-white dark:bg-surface-dark rounded-2xl border border-slate-200 dark:border-border-dark p-4 hover:border-rose-500/50 transition-colors cursor-pointer"
-        >
-          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Pendências de Remarcação</p>
-          <p className={`text-2xl font-black mt-1 tabular-nums ${conflicts.length > 0 ? 'text-rose-500' : 'text-slate-900 dark:text-white'}`}>
-            {conflicts.length}
-          </p>
-          <p className="text-[11px] text-slate-500 mt-0.5">Clientes impactados para ajustar</p>
-        </button>
-
-        <div className="bg-white dark:bg-surface-dark rounded-2xl border border-slate-200 dark:border-border-dark p-4">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Próximo Fechamento Geral</p>
-          <p className="text-sm font-black text-slate-900 dark:text-white mt-1.5 truncate">
-            {nextShopClosure
-              ? `${new Date(`${nextShopClosure.start_date}T12:00:00`).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })} — ${nextShopClosure.reason}`
-              : 'Nenhum agendado'}
-          </p>
-          <p className="text-[11px] text-slate-500 mt-1">Feriados e fechamentos da loja</p>
-        </div>
-      </section>
+            <div className="border-t border-line dark:border-border-dark pt-4 grid grid-cols-2 lg:grid-cols-3 gap-4">
+              <div>
+                <span className="text-xs text-ink-soft block">
+                  {hasConflicts || hasPending ? 'Ausentes hoje' : 'Solicitações pendentes'}
+                </span>
+                <span className="mt-1 block font-display text-lg font-bold tabular-nums text-ink dark:text-white">
+                  {hasConflicts || hasPending ? `${todayOffCount} / ${staffList.length}` : pendingRequests.length}
+                </span>
+              </div>
+              <div>
+                <span className="text-xs text-ink-soft block">Pendências de remarcação</span>
+                <span className={`mt-1 block font-display text-lg font-bold tabular-nums ${conflicts.length > 0 ? 'text-danger' : 'text-ink-soft'}`}>
+                  {conflicts.length}
+                </span>
+              </div>
+              <div className="col-span-2 lg:col-span-1">
+                <span className="text-xs text-ink-soft block">Próximo fechamento geral</span>
+                <span className="mt-1 block text-sm font-bold text-ink dark:text-white truncate">
+                  {nextShopClosure
+                    ? `${new Date(`${nextShopClosure.start_date}T12:00:00`).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })} — ${nextShopClosure.reason}`
+                    : 'Nenhum agendado'}
+                </span>
+              </div>
+            </div>
+          </section>
+        );
+      })()}
 
       {/* Navegação por Abas */}
       <div className="flex flex-wrap items-center justify-between gap-3">

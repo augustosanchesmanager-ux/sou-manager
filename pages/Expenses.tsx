@@ -198,54 +198,50 @@ const Expenses: React.FC = () => {
     });
 
     return (
-        <div className="space-y-6 animate-fade-in relative pb-10">
+        <div className="space-y-6 animate-fade-in relative pb-16">
             {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
 
-            {/* Cabeçalho Unificado Atelier Tech */}
+            {/* Cabeçalho Limpo: Título + Filtro de Escopo + Ação Secundária */}
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
                 <div>
-                    <h2 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight font-display">
-                        Contas a Pagar & Despesas
+                    <h2 className="font-display text-2xl sm:text-3xl font-bold text-ink dark:text-white tracking-tight">
+                        Contas a Pagar
                     </h2>
-                    <p className="text-slate-500 dark:text-slate-400 text-sm mt-0.5">
-                        Gestão inteligente de contas fixas, custos operacionais e baixas financeiras da barbearia.
+                    <p className="text-sm text-ink-soft mt-1">
+                        Contas fixas, despesas operacionais e baixas financeiras da barbearia.
                     </p>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                    <div className="inline-flex items-center gap-1 p-1 rounded-xl border border-line dark:border-border-dark bg-card dark:bg-card-dark">
+                        {([
+                            { key: 'all', label: 'Todas' },
+                            { key: 'operational', label: 'Barbearia' },
+                            { key: 'personal', label: 'Pessoal' },
+                        ] as const).map((item) => (
+                            <button
+                                key={item.key}
+                                type="button"
+                                onClick={() => setScopeFilter(item.key)}
+                                className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors ${
+                                    scopeFilter === item.key
+                                        ? 'bg-primary/15 text-primary-dark dark:text-primary border border-primary/30'
+                                        : 'text-ink-soft hover:text-ink border border-transparent'
+                                }`}
+                            >
+                                {item.label}
+                            </button>
+                        ))}
+                    </div>
                     <button
+                        type="button"
                         onClick={openNewModal}
-                        className="bg-white dark:bg-card-dark hover:bg-slate-50 dark:hover:bg-white/5 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-border-dark px-4 py-2.5 rounded-lg font-bold text-xs flex items-center gap-1.5 shadow-sm transition-all"
+                        className="bg-card dark:bg-card-dark hover:border-primary/40 text-ink-soft hover:text-ink dark:hover:text-white border border-line dark:border-border-dark px-3 py-2 rounded-xl font-semibold text-xs flex items-center gap-1.5 transition-colors"
                         title="Registrar lançamento avulso no livro-caixa"
                     >
                         <span className="material-symbols-outlined text-base">receipt_long</span>
-                        + Saída no Caixa
+                        Saída no Caixa
                     </button>
                 </div>
-            </div>
-
-            {/* Filtro rápido de Escopo: Todas | Barbearia (Operacional) | Pessoal */}
-            <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mr-1">
-                    Visão:
-                </span>
-                {([
-                    { key: 'all', label: 'Todas' },
-                    { key: 'operational', label: 'Barbearia (Operacional)' },
-                    { key: 'personal', label: 'Pessoal' },
-                ] as const).map((item) => (
-                    <button
-                        key={item.key}
-                        type="button"
-                        onClick={() => setScopeFilter(item.key)}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
-                            scopeFilter === item.key
-                                ? 'bg-primary text-night shadow-sm'
-                                : 'bg-white dark:bg-card-dark border border-slate-200 dark:border-border-dark text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-white/5'
-                        }`}
-                    >
-                        {item.label}
-                    </button>
-                ))}
             </div>
 
             {/* Módulo Principal: Contas a Pagar com Competências e Recorrências */}
@@ -256,27 +252,26 @@ const Expenses: React.FC = () => {
             />
 
             {/* Seção Secundária: Histórico Consolidado do Livro-Caixa */}
-            <div className="bg-white dark:bg-card-dark rounded-xl border border-slate-200 dark:border-border-dark overflow-hidden shadow-sm mt-6">
-                <div className="p-4 border-b border-slate-200 dark:border-border-dark flex flex-col md:flex-row gap-4 items-center justify-between">
+            <div className="bg-card dark:bg-card-dark rounded-xl border border-line dark:border-border-dark overflow-hidden shadow-xs">
+                <div className="p-4 border-b border-line dark:border-border-dark flex flex-col md:flex-row gap-4 items-start md:items-center justify-between">
                     <div>
-                        <h3 className="text-sm font-black uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-2">
-                            <span className="material-symbols-outlined text-base text-slate-500">menu_book</span>
-                            Histórico do Livro-Caixa (Despesas Operacionais)
+                        <h3 className="font-display text-sm font-bold text-ink dark:text-white">
+                            Histórico do Livro-Caixa
                         </h3>
-                        <p className="text-xs text-slate-500 mt-0.5">
+                        <p className="text-xs text-ink-soft mt-0.5">
                             Lançamentos de saídas registrados no fluxo financeiro da barbearia.
                         </p>
                     </div>
 
                     <div className="flex flex-col sm:flex-row gap-2 w-full md:w-auto">
                         <div className="relative w-full sm:w-64">
-                            <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm">search</span>
+                            <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-ink-soft text-sm">search</span>
                             <input
                                 type="text"
                                 placeholder="Buscar no histórico..."
                                 value={searchTerm}
                                 onChange={(e) => setSearchTerm(e.target.value)}
-                                className="w-full bg-slate-50 dark:bg-background-dark border border-slate-200 dark:border-border-dark rounded-lg py-2 pl-9 pr-3 text-xs focus:ring-1 focus:ring-primary outline-none"
+                                className="w-full bg-cream dark:bg-surface-dark border border-line dark:border-border-dark rounded-xl py-2 pl-9 pr-3 text-xs text-ink dark:text-white focus:border-primary outline-none"
                             />
                         </div>
                         <div className="flex gap-1">
@@ -285,10 +280,11 @@ const Expenses: React.FC = () => {
                                 return (
                                     <button
                                         key={st}
+                                        type="button"
                                         onClick={() => setFilterStatus(st)}
-                                        className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap ${filterStatus === st
-                                            ? 'bg-primary text-night shadow-sm'
-                                            : 'bg-white dark:bg-transparent border border-slate-200 dark:border-border-dark text-slate-500 hover:text-slate-900 dark:hover:text-white'
+                                        className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap ${filterStatus === st
+                                            ? 'bg-primary/15 text-primary-dark dark:text-primary border border-primary/30'
+                                            : 'bg-card dark:bg-transparent border border-line dark:border-border-dark text-ink-soft hover:text-ink dark:hover:text-white'
                                             }`}
                                     >
                                         {labels[st]}

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Navigate, useNavigate } from 'react-router-dom';
 import { ArrowLeft, FileCheck2, ShieldCheck, CheckCircle2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import Toast from '../components/Toast';
@@ -10,13 +10,21 @@ import {
 } from '../src/lib/legal/documents';
 import { legalRepository, type LegalAcceptanceRecord } from '../domain/legal/repository';
 
-const LegalCenter: React.FC = () => {
+interface LegalCenterProps {
+  embedded?: boolean;
+}
+
+const LegalCenter: React.FC<LegalCenterProps> = ({ embedded = false }) => {
   const navigate = useNavigate();
   const { tenantId, user } = useAuth();
   const [acceptances, setAcceptances] = useState<LegalAcceptanceRecord[]>([]);
   const [loading, setLoading] = useState(false);
   const [submittingDoc, setSubmittingDoc] = useState<string | null>(null);
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' | 'info' } | null>(null);
+
+  if (!embedded && user && tenantId) {
+    return <Navigate to="/legal-center" replace />;
+  }
 
   const loadAcceptances = useCallback(async () => {
     if (!tenantId) {
@@ -59,25 +67,21 @@ const LegalCenter: React.FC = () => {
   };
 
   return (
-    <div className="max-w-5xl mx-auto p-6 space-y-6 animate-fade-in">
+    <div className="max-w-5xl mx-auto space-y-6 animate-fade-in pb-12">
       {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
 
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-200 dark:border-border-dark pb-5">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-line dark:border-border-dark pb-4">
         <div>
-          <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-primary mb-1">
-            <ShieldCheck className="h-4 w-4" />
-            Compliance & LGPD
-          </div>
-          <h1 className="text-3xl font-bold text-slate-900 dark:text-white tracking-tight">
+          <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-ink dark:text-white tracking-tight">
             Centro Jurídico
           </h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Documentos vigentes versionados e trilha imutável de aceite eletrônico da unidade.
+          <p className="text-sm text-ink-soft mt-1">
+            Termos de uso, política de privacidade e histórico de aceite da barbearia.
           </p>
         </div>
         <Button
           variant="secondary"
-          onClick={() => (window.history.length > 1 ? navigate(-1) : navigate('/'))}
+          onClick={() => (window.history.length > 1 ? navigate(-1) : navigate(embedded ? '/dashboard' : '/'))}
           className="self-start md:self-center inline-flex items-center gap-2"
         >
           <ArrowLeft className="h-4 w-4" />

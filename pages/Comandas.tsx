@@ -1241,95 +1241,81 @@ const Comandas: React.FC = () => {
     };
 
     return (
-        <div className="space-y-4 pb-20 animate-fade-in">
+        <div className="space-y-6 pb-16 animate-fade-in">
             {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
 
-            <section className="relative rounded-2xl border border-line dark:border-border-dark bg-card dark:bg-card-dark p-5 sm:p-6 text-ink dark:text-white shadow-xs transition-colors">
-                <div className="flex flex-col gap-5">
-                    {/* Top Row: Identificação + Ações Primárias */}
-                    <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-                        <div className="space-y-1.5 min-w-0">
-                            <div className="flex items-center gap-2 text-xs font-semibold text-ink-soft">
-                                <span className="material-symbols-outlined text-base text-primary">receipt_long</span>
-                                <span>{isEsteticaApp ? 'Atendimentos da clínica' : 'Balcão de Atendimento'}</span>
-                                <span>•</span>
-                                <span className="tabular-nums">{periodLabel}</span>
-                            </div>
-                            <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-ink dark:text-white">
-                                {isEsteticaApp ? orderPluralLabel : 'Comandas do balcão'}
-                            </h1>
-                        </div>
+            {/* Cabeçalho + 1 Ação Primária (Nova Comanda) + Secundária */}
+            <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+                <div>
+                    <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-ink dark:text-white">
+                        {isEsteticaApp ? orderPluralLabel : 'Comandas'}
+                    </h1>
+                    <p className="text-sm text-ink-soft mt-1">
+                        {isEsteticaApp ? 'Atendimentos da clínica' : 'Balcão de atendimento'} · {periodLabel}
+                    </p>
+                </div>
 
-                        <div className="flex items-center gap-2.5 flex-wrap sm:flex-nowrap justify-start lg:justify-end">
-                            <button
-                                type="button"
-                                onClick={openQuickRegisterModal}
-                                className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-primary/40 bg-primary/10 hover:bg-primary/20 px-4 py-2.5 text-xs sm:text-sm font-bold text-primary-dark dark:text-primary-light active:scale-[0.98] transition-all touch-manipulation focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 whitespace-nowrap cursor-pointer"
-                                title="Registrar atendimento, comanda e baixa financeira em um único fluxo"
-                            >
-                                <span className="material-symbols-outlined text-lg">point_of_sale</span>
-                                <span>Lançar + Baixar</span>
-                            </button>
+                <div className="flex items-center gap-2 flex-wrap">
+                    <button
+                        type="button"
+                        onClick={openQuickOpenModal}
+                        className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-primary hover:bg-primary-dark px-4 py-2.5 text-sm font-bold text-night shadow-xs active:scale-[0.98] transition-all touch-manipulation focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 whitespace-nowrap"
+                        title={`${newOrderLabel} — atalho [N]`}
+                    >
+                        <span className="material-symbols-outlined text-lg">bolt</span>
+                        <span>{newOrderLabel}</span>
+                        <span className="rounded bg-black/15 px-1.5 py-0.5 text-[10px] font-mono">N</span>
+                    </button>
 
-                            <button
-                                type="button"
-                                onClick={openQuickOpenModal}
-                                className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-gradient-to-r from-primary to-primary-dark px-4 py-2.5 text-xs sm:text-sm font-bold text-night shadow-sm hover:brightness-105 active:scale-[0.98] transition-all touch-manipulation focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 whitespace-nowrap"
-                                title={`${newOrderLabel} — atalho [N]`}
-                            >
-                                <span className="material-symbols-outlined text-lg">bolt</span>
-                                <span>{newOrderLabel}</span>
-                                <span className="rounded bg-black/15 px-1.5 py-0.5 text-[10px] font-mono">N</span>
-                            </button>
-                        </div>
+                    <button
+                        type="button"
+                        onClick={openQuickRegisterModal}
+                        className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-line dark:border-border-dark bg-card dark:bg-card-dark hover:border-primary/40 px-3 py-2.5 text-xs font-semibold text-ink dark:text-white transition-colors whitespace-nowrap cursor-pointer"
+                        title="Registrar atendimento, comanda e baixa financeira em um único fluxo"
+                    >
+                        <span className="material-symbols-outlined text-base text-ink-soft">point_of_sale</span>
+                        <span>Lançar + Baixar</span>
+                    </button>
+                </div>
+            </div>
+
+            {/* Bloco Dominante: Total Pendente (destaque quando > 0) + Recebido e Ticket Médio subordinados */}
+            <section
+                className={`rounded-xl border p-4 sm:p-6 shadow-xs space-y-4 ${
+                    totalOpen > 0
+                        ? 'border-amber-500/40 bg-amber-500/[0.04] dark:bg-amber-500/10'
+                        : 'border-line dark:border-border-dark bg-card dark:bg-card-dark'
+                }`}
+            >
+                <div>
+                    <span className={`text-xs font-semibold block ${totalOpen > 0 ? 'text-amber-700 dark:text-amber-300' : 'text-ink-soft'}`}>
+                        Total Pendente no Balcão
+                    </span>
+                    <p
+                        className={`mt-1 font-display text-[32px] sm:text-[40px] font-extrabold tabular-nums tracking-tight leading-none ${
+                            totalOpen > 0 ? 'text-amber-700 dark:text-amber-300' : 'text-ink dark:text-white'
+                        }`}
+                    >
+                        {loading ? '...' : formatCurrency(totalOpen)}
+                    </p>
+                    <p className="mt-2 text-xs text-ink-soft">
+                        {openCount} {isEsteticaApp ? 'atendimento(s) aberto(s)' : 'comanda(s) aberta(s)'} aguardando fechamento
+                    </p>
+                </div>
+
+                <div className="border-t border-line dark:border-border-dark pt-4 grid grid-cols-2 gap-4">
+                    <div>
+                        <span className="text-xs text-ink-soft block">Recebido no período</span>
+                        <p className="mt-1 font-display text-lg font-bold tabular-nums text-success">
+                            {loading ? '...' : formatCurrency(totalPaid)}
+                        </p>
                     </div>
 
-                    {/* Resumo Financeiro: só dinheiro. Contagem de status pertence às abas. */}
-                    <div className="grid grid-cols-1 sm:grid-cols-3 rounded-xl border border-line dark:border-border-dark bg-card dark:bg-surface-dark divide-y sm:divide-y-0 sm:divide-x divide-line dark:divide-border-dark overflow-hidden">
-                        <div className="p-3.5 space-y-1">
-                            <div className="flex items-center justify-between">
-                                <span className="text-[10px] font-semibold uppercase tracking-wider text-primary-dark dark:text-primary-light">
-                                    Total Pendente
-                                </span>
-                                <span className="material-symbols-outlined text-base text-primary">schedule</span>
-                            </div>
-                            <p className="font-display text-2xl font-bold tabular-nums tracking-tight whitespace-nowrap text-ink dark:text-white">
-                                {loading ? '...' : formatCurrency(totalOpen)}
-                            </p>
-                            <p className="text-[11px] text-ink-soft">
-                                A receber no período
-                            </p>
-                        </div>
-
-                        <div className="p-3.5 space-y-1">
-                            <div className="flex items-center justify-between">
-                                <span className="text-[10px] font-semibold uppercase tracking-wider text-success">
-                                    Recebido
-                                </span>
-                                <span className="material-symbols-outlined text-base text-success">task_alt</span>
-                            </div>
-                            <p className="font-display text-2xl font-bold tabular-nums tracking-tight whitespace-nowrap text-ink dark:text-white">
-                                {loading ? '...' : formatCurrency(totalPaid)}
-                            </p>
-                            <p className="text-[11px] text-ink-soft">
-                                Baixas confirmadas no período
-                            </p>
-                        </div>
-
-                        <div className="p-3.5 space-y-1">
-                            <div className="flex items-center justify-between">
-                                <span className="text-[10px] font-semibold uppercase tracking-wider text-ink-soft">
-                                    Ticket Médio
-                                </span>
-                                <span className="material-symbols-outlined text-base text-ink-soft">monitoring</span>
-                            </div>
-                            <p className="font-display text-2xl font-bold tabular-nums tracking-tight whitespace-nowrap text-ink dark:text-white">
-                                {loading ? '...' : formatCurrency(avgTicket)}
-                            </p>
-                            <p className="text-[11px] text-ink-soft">
-                                Média por {orderLabelLower} não anulada
-                            </p>
-                        </div>
+                    <div>
+                        <span className="text-xs text-ink-soft block">Ticket médio</span>
+                        <p className="mt-1 font-display text-lg font-bold tabular-nums text-ink dark:text-white">
+                            {loading ? '...' : formatCurrency(avgTicket)}
+                        </p>
                     </div>
                 </div>
             </section>
@@ -1548,25 +1534,26 @@ const Comandas: React.FC = () => {
                             ))}
                         </div>
                     ) : sortedComandas.length === 0 ? (
-                        <div className="p-8 text-center">
-                            <div className="mx-auto mb-3 grid size-12 place-items-center rounded-xl border border-line bg-gold-pale text-primary-dark">
-                                <span className="material-symbols-outlined">receipt_long</span>
+                        <div className="p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                            <div className="min-w-0">
+                                <p className="text-sm font-bold text-ink dark:text-white">
+                                    {hasAnyFilter ? 'Nenhuma comanda com os filtros atuais.' : 'Nenhuma comanda no período selecionado.'}
+                                </p>
+                                <p className="mt-0.5 text-xs text-ink-soft">
+                                    {hasAnyFilter
+                                        ? 'Ajuste status, período ou profissional para ampliar a listagem.'
+                                        : 'Abra uma nova comanda no balcão para iniciar um atendimento.'}
+                                </p>
                             </div>
-                            <p className="text-sm font-black text-ink">
-                                {hasAnyFilter ? 'Nenhum resultado com os filtros atuais.' : 'Nenhum resultado no período selecionado.'}
-                            </p>
-                            <p className="mx-auto mt-2 max-w-xl text-xs text-ink-soft">
-                                {hasAnyFilter
-                                    ? 'Revise status, período, cliente, profissional ou forma de pagamento. Nenhuma regra financeira foi alterada.'
-                                    : `Quando houver movimento no balcão, ${orderPluralLower} aparecerão aqui com referência curta, cliente e status operacional.`}
-                            </p>
-                            <div className="mt-4 flex flex-wrap justify-center gap-2">
+                            <div className="flex items-center gap-2 shrink-0">
                                 {hasAnyFilter && (
-                                    <Button variant="secondary" onClick={clearAllFilters} leftIcon="filter_alt_off">
+                                    <Button variant="secondary" onClick={clearAllFilters}>
                                         Limpar filtros
                                     </Button>
                                 )}
-                                <Button onClick={openQuickOpenModal} leftIcon="add">{newOrderLabel}</Button>
+                                <Button variant="secondary" onClick={openQuickOpenModal} leftIcon="add">
+                                    {newOrderLabel}
+                                </Button>
                             </div>
                         </div>
                     ) : (

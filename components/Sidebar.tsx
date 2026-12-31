@@ -384,7 +384,26 @@ const Sidebar: React.FC<SidebarProps> = ({
     isFeatureAllowed: (feature) => (feature ? can(feature) : true),
   });
 
-  const isPathActive = (path?: string) => isSidebarPathActive(location.pathname, path);
+  const isPathActive = (path?: string) => {
+    if (path === '/commissions' && location.pathname === '/payroll') return true;
+    if (path === '/legal' && location.pathname === '/legal-center') return true;
+    return isSidebarPathActive(location.pathname, path);
+  };
+
+  // Itens técnicos/avançados recolhidos atrás de "Avançado" para não poluir o menu do dono
+  const ADVANCED_PATHS = new Set(['/bi', '/daily-summary', '/ecosystem', '/access-control', '/offline-sync']);
+  // Rotas fundidas em abas (Repasse agora vive em abas dentro de Comissões & Repasses)
+  const MERGED_HIDDEN_PATHS = new Set(['/payroll']);
+
+  const [expandedAdvanced, setExpandedAdvanced] = useState<Record<string, boolean>>(() => {
+    const initial: Record<string, boolean> = {};
+    menuStructure.forEach((entry) => {
+      if (entry.type === 'group' && entry.items?.some((sub) => sub.path && ADVANCED_PATHS.has(sub.path) && isSidebarPathActive(location.pathname, sub.path))) {
+        initial[entry.name] = true;
+      }
+    });
+    return initial;
+  });
 
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(() => {
     const initial: Record<string, boolean> = {
@@ -585,72 +604,109 @@ const Sidebar: React.FC<SidebarProps> = ({
                     </button>
 
                     {/* Sub-items */}
-                    {showLabels && isExpanded && hasItems && (
-                      <div className="mt-1 flex flex-col space-y-1 relative pl-7">
-                        {/* Vertical line connecting sub-items */}
-                        <div className="absolute left-[22px] top-0 bottom-2 w-px bg-[#E3DCB8] dark:bg-[#342B1C]"></div>
+                    {showLabels && isExpanded && hasItems && (() => {
+                      const visibleItems = menuItem.items!.filter((sub) => !(sub.path && MERGED_HIDDEN_PATHS.has(sub.path)));
+                      const primaryItems = visibleItems.filter((sub) => !(sub.path && ADVANCED_PATHS.has(sub.path)));
+                      const advancedItems = visibleItems.filter((sub) => Boolean(sub.path && ADVANCED_PATHS.has(sub.path)));
+                      const isAdvancedOpen = Boolean(expandedAdvanced[menuItem.name]);
 
-                        {menuItem.items!.map((subItem) => {
-                          const SubIcon = subItem.icon;
-                          const isSubActive = isPathActive(subItem.path);
+                      const renderSubItem = (subItem: SubMenuItem) => {
+                        const SubIcon = subItem.icon;
+                        const isSubActive = isPathActive(subItem.path);
+                        const displayName =
+                          subItem.path === '/commissions' && !isEsteticaApp
+                            ? 'Comissões & Repasses'
+                            : subItem.name;
+                        const targetPath = subItem.path === '/legal' ? '/legal-center' : subItem.path;
 
-                          const itemClasses = `flex items-center w-full rounded-lg px-3 py-2 transition-colors relative z-10 cursor-pointer
-                            ${
-                              isSubActive
-                                ? 'bg-[#E7DFC6]/60 dark:bg-[#A96F14]/20 text-[#A96F14] dark:text-[#E2A63B] font-semibold'
-                                : 'text-[#6B6252] dark:text-[#A89D8B] hover:bg-[#EFE9D8]/50 dark:hover:bg-[#262017] hover:text-[#1F1D1A] dark:hover:text-[#F3EEE2]'
-                            }
-                          `;
-
-                          const content = (
-                            <>
-                              <SubIcon
-                                size={18}
-                                className={`shrink-0 mr-3 ${
-                                  isSubActive
-                                    ? 'text-[#A96F14] dark:text-[#E2A63B]'
-                                    : 'text-[#6B6252]/70 dark:text-[#A89D8B]/70'
-                                }`}
-                              />
-                              <span className="text-sm flex-1 text-left truncate">{subItem.name}</span>
-
-                              {subItem.badge !== undefined && (
-                                <span className="bg-[#050505] dark:bg-[#E2A63B] text-[#F7E7C2] dark:text-[#15130F] text-[10px] font-bold px-2 py-0.5 rounded-full">
-                                  {subItem.badge}
-                                </span>
-                              )}
-                              {subItem.dot && (
-                                <span className="size-2 rounded-full bg-[#A96F14] dark:bg-[#E2A63B]" />
-                              )}
-                            </>
-                          );
-
-                          if (subItem.path) {
-                            return (
-                              <Link
-                                key={`${subItem.name}-${subItem.path}`}
-                                to={subItem.path}
-                                onClick={onClose}
-                                className={itemClasses}
-                              >
-                                {content}
-                              </Link>
-                            );
+                        const itemClasses = `flex items-center w-full rounded-lg px-3 py-2 transition-colors relative z-10 cursor-pointer
+                          ${
+                            isSubActive
+                              ? 'bg-[#E7DFC6]/60 dark:bg-[#A96F14]/20 text-[#A96F14] dark:text-[#E2A63B] font-semibold'
+                              : 'text-[#6B6252] dark:text-[#A89D8B] hover:bg-[#EFE9D8]/50 dark:hover:bg-[#262017] hover:text-[#1F1D1A] dark:hover:text-[#F3EEE2]'
                           }
+                        `;
 
+                        const content = (
+                          <>
+                            <SubIcon
+                              size={18}
+                              className={`shrink-0 mr-3 ${
+                                isSubActive
+                                  ? 'text-[#A96F14] dark:text-[#E2A63B]'
+                                  : 'text-[#6B6252]/70 dark:text-[#A89D8B]/70'
+                              }`}
+                            />
+                            <span className="text-sm flex-1 text-left truncate">{displayName}</span>
+
+                            {subItem.badge !== undefined && (
+                              <span className="bg-[#050505] dark:bg-[#E2A63B] text-[#F7E7C2] dark:text-[#15130F] text-[10px] font-bold px-2 py-0.5 rounded-full">
+                                {subItem.badge}
+                              </span>
+                            )}
+                            {subItem.dot && (
+                              <span className="size-2 rounded-full bg-[#A96F14] dark:bg-[#E2A63B]" />
+                            )}
+                          </>
+                        );
+
+                        if (targetPath) {
                           return (
-                            <button
-                              key={subItem.name}
-                              type="button"
-                              onClick={subItem.onClick}
+                            <Link
+                              key={`${subItem.name}-${targetPath}`}
+                              to={targetPath}
+                              onClick={onClose}
                               className={itemClasses}
                             >
                               {content}
-                            </button>
+                            </Link>
                           );
-                        })}
-                      </div>
-                    )}
+                        }
+
+                        return (
+                          <button
+                            key={subItem.name}
+                            type="button"
+                            onClick={subItem.onClick}
+                            className={itemClasses}
+                          >
+                            {content}
+                          </button>
+                        );
+                      };
+
+                      return (
+                        <div className="mt-1 flex flex-col space-y-1 relative pl-7">
+                          {/* Vertical line connecting sub-items */}
+                          <div className="absolute left-[22px] top-0 bottom-2 w-px bg-[#E3DCB8] dark:bg-[#342B1C]"></div>
+
+                          {primaryItems.map(renderSubItem)}
+
+                          {advancedItems.length > 0 && (
+                            <div className="pt-1">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setExpandedAdvanced((prev) => ({
+                                    ...prev,
+                                    [menuItem.name]: !prev[menuItem.name],
+                                  }))
+                                }
+                                className="flex items-center justify-between w-full rounded-lg px-3 py-1.5 text-xs font-semibold text-[#6B6252]/75 dark:text-[#A89D8B]/75 hover:bg-[#EFE9D8]/40 dark:hover:bg-[#262017]/50 transition-colors cursor-pointer"
+                              >
+                                <span>Avançado ({advancedItems.length})</span>
+                                {isAdvancedOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                              </button>
+                              {isAdvancedOpen && (
+                                <div className="mt-1 flex flex-col space-y-1 pl-2">
+                                  {advancedItems.map(renderSubItem)}
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </div>
                 );
               }
@@ -659,32 +715,10 @@ const Sidebar: React.FC<SidebarProps> = ({
             })}
           </nav>
 
-          {/* Bottom Area */}
+          {/* Bottom Area (sem botão duplicado de v1.10.0 — Novidades fica em Sistema) */}
           <div className="border-t border-[#EFE9D8] dark:border-[#262017] flex flex-col bg-[#F1ECE0] dark:bg-[#15130F] shrink-0">
             {/* Bottom Links */}
             <div className="py-2 px-3 flex flex-col gap-1">
-              {onOpenReleaseNotes && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClose();
-                    onOpenReleaseNotes();
-                  }}
-                  title={`Novidades da versão v${CHANGELOG_VERSION}`}
-                  className={`flex items-center w-full rounded-lg text-[#6B6252]/80 dark:text-[#A89D8B]/80 hover:bg-[#EFE9D8] dark:hover:bg-[#262017] hover:text-[#1F1D1A] dark:hover:text-[#F3EEE2] transition-colors cursor-pointer ${
-                    showLabels ? 'px-3 py-2' : 'p-2 justify-center'
-                  }`}
-                >
-                  <Sparkles size={18} className="shrink-0" />
-                  {showLabels && (
-                    <span className="ml-3 text-sm flex-1 text-left">v{CHANGELOG_VERSION}</span>
-                  )}
-                  {releaseNotesUnseen && (
-                    <span className="size-2 rounded-full bg-[#A96F14] dark:bg-[#E2A63B]" />
-                  )}
-                </button>
-              )}
-
               {!isEsteticaApp && (
                 <div className="flex flex-col">
                   <button

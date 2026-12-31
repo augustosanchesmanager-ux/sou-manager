@@ -10,16 +10,21 @@ interface EmptyStateFinanceProps {
 
 const EmptyStateFinance: React.FC<EmptyStateFinanceProps> = ({ title, description, actionLabel, onAction }) => {
   return (
-    <section className="rounded-2xl border border-dashed border-slate-300 dark:border-border-dark bg-white/80 dark:bg-card-dark/70 p-10 text-center">
-      <div className="mx-auto size-14 rounded-2xl bg-slate-100 dark:bg-white/5 grid place-items-center text-slate-500 dark:text-slate-300">
-        <WalletCards size={24} />
+    <section className="rounded-xl border border-line dark:border-border-dark bg-card dark:bg-card-dark p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="flex items-center gap-4 min-w-0">
+        <div className="size-10 shrink-0 rounded-xl border border-line dark:border-border-dark bg-cream dark:bg-surface-dark grid place-items-center text-ink-soft">
+          <WalletCards size={18} />
+        </div>
+        <div className="min-w-0">
+          <h3 className="text-sm font-bold text-ink dark:text-white">{title}</h3>
+          <p className="mt-0.5 text-xs text-ink-soft">{description}</p>
+        </div>
       </div>
-      <h3 className="mt-4 text-lg font-bold text-slate-900 dark:text-white">{title}</h3>
-      <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{description}</p>
       {actionLabel && onAction && (
         <button
+          type="button"
           onClick={onAction}
-          className="mt-4 px-4 py-2 rounded-xl bg-primary text-night text-sm font-bold hover:bg-primary/90 transition-colors"
+          className="px-4 py-2 rounded-xl border border-line dark:border-border-dark bg-cream/60 dark:bg-surface-dark text-ink dark:text-white text-xs font-semibold hover:border-primary/40 transition-colors shrink-0"
         >
           {actionLabel}
         </button>

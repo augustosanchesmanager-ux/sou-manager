@@ -85,53 +85,20 @@ export const BarberChairQueue: React.FC<BarberChairQueueProps> = ({
 
   return (
     <div className="space-y-4 animate-fade-in pb-12">
-      {/* 🧭 Topo de Bancada: Identificação da Cadeira e Encaixe Rápido */}
-      <section className="rounded-2xl border border-line dark:border-border-dark bg-card dark:bg-card-dark p-3.5 shadow-sm space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <div className="min-w-0">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-ink-soft">
-              {isBarberRole ? 'Sua Cadeira Operacional' : 'Fila da Cadeira'}
-            </p>
-            <h2 className="font-display text-base font-bold text-ink dark:text-white truncate">
-              {activeStaff?.name || (selectedStaffId === 'all' ? 'Todas as Cadeiras' : 'Cadeira')}
-            </h2>
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0 flex-wrap justify-end">
-            {onOpenQuickRegisterAndSettle && (
-              <button
-                type="button"
-                onClick={onOpenQuickRegisterAndSettle}
-                aria-label="Lançar e baixar atendimento rápido"
-                className="flex items-center gap-1 rounded-xl border border-primary/40 bg-primary/10 hover:bg-primary/20 text-primary-dark dark:text-primary-light font-bold text-xs px-3 py-2.5 active:scale-[0.98] transition-all shrink-0 touch-manipulation"
-              >
-                <span className="material-symbols-outlined text-base">bolt</span>
-                <span>Lançar + Baixar</span>
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={onOpenQuickWalkIn}
-              aria-label="Adicionar encaixe rápido na cadeira"
-              className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-primary to-primary-dark text-night font-bold text-xs px-3.5 py-2.5 shadow-sm hover:brightness-105 active:scale-[0.98] transition-all shrink-0 touch-manipulation"
-            >
-              <span className="material-symbols-outlined text-base">person_add</span>
-              <span>+ Encaixe Rápido</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Alternância Rápida de Profissional (para gerentes / recepção) */}
-        {!isBarberRole && staffList.length > 1 && (
-          <div className="flex gap-1.5 overflow-x-auto pb-1 pt-1 no-scrollbar">
+      {/* Topo de Bancada: Seleção de Cadeira (sem duplicar Lançar+Baixar / Encaixe do menu superior) */}
+      {!isBarberRole && staffList.length > 1 && (
+        <section className="rounded-xl border border-line dark:border-border-dark bg-card dark:bg-card-dark px-3.5 py-2.5 shadow-xs flex flex-wrap items-center justify-between gap-2">
+          <span className="text-xs font-semibold text-ink-soft">
+            Cadeira: <strong className="text-ink dark:text-white">{activeStaff?.name || 'Todas'}</strong>
+          </span>
+          <div className="flex gap-1.5 overflow-x-auto no-scrollbar">
             <button
               type="button"
               onClick={() => onSelectStaff('all')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all border ${
+              className={`px-3 py-1 rounded-xl text-xs font-semibold whitespace-nowrap transition-all border ${
                 selectedStaffId === 'all'
-                  ? 'bg-primary/20 text-primary-light border-primary/40 shadow-xs'
-                  : 'bg-card dark:bg-surface-dark text-ink-soft hover:text-ink dark:hover:text-white border-line dark:border-border-dark hover:border-primary/30'
+                  ? 'bg-primary/15 text-primary-dark dark:text-primary border-primary/40 font-bold'
+                  : 'bg-cream/60 dark:bg-surface-dark text-ink-soft hover:text-ink border-line dark:border-border-dark'
               }`}
             >
               Todas
@@ -143,10 +110,10 @@ export const BarberChairQueue: React.FC<BarberChairQueueProps> = ({
                   key={staff.id}
                   type="button"
                   onClick={() => onSelectStaff(staff.id)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all border ${
+                  className={`px-3 py-1 rounded-xl text-xs font-semibold whitespace-nowrap transition-all border ${
                     isSelected
-                      ? 'bg-primary/20 text-primary-light border-primary/40 shadow-xs'
-                      : 'bg-card dark:bg-surface-dark text-ink-soft hover:text-ink dark:hover:text-white border-line dark:border-border-dark hover:border-primary/30'
+                      ? 'bg-primary/15 text-primary-dark dark:text-primary border-primary/40 font-bold'
+                      : 'bg-cream/60 dark:bg-surface-dark text-ink-soft hover:text-ink border-line dark:border-border-dark'
                   }`}
                 >
                   {staff.name.split(' ')[0]}
@@ -154,8 +121,8 @@ export const BarberChairQueue: React.FC<BarberChairQueueProps> = ({
               );
             })}
           </div>
-        )}
-      </section>
+        </section>
+      )}
 
       {/* Avisos de Folga, Férias, Pausa ou Fechamento da Unidade no Dia */}
       {activeDayBlocks.length > 0 && (
@@ -279,35 +246,47 @@ export const BarberChairQueue: React.FC<BarberChairQueueProps> = ({
               />
             </div>
 
-            {/* Zona do Polegar: 1 Toque para Finalizar, Fechar Rápido ou Comanda */}
+            {/* Zona do Polegar: 1 Ação Primária clara + Secundárias discretas */}
             <div className="mt-5 pt-3 border-t border-border-dark flex flex-col sm:flex-row gap-2 relative z-10">
-              {onQuickCheckout && (
+              {onQuickCheckout ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => onQuickCheckout(inProgress)}
+                    aria-label={`Finalizar e receber comanda de ${inProgress.client}`}
+                    className="flex-1 h-11 flex items-center justify-center gap-2 rounded-xl bg-primary hover:bg-primary-dark active:scale-[0.98] text-night font-bold text-sm shadow-sm transition-all touch-manipulation focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+                  >
+                    <span className="material-symbols-outlined text-lg">payments</span>
+                    <span>Finalizar e Receber</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => onFinishAppointment(inProgress)}
+                    aria-label={`Só concluir corte de ${inProgress.client} e enviar ao caixa`}
+                    className="h-11 px-4 flex items-center justify-center gap-1.5 rounded-xl bg-surface-dark hover:bg-white/10 text-white font-semibold text-xs border border-border-dark transition-colors touch-manipulation focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+                  >
+                    <span className="material-symbols-outlined text-base text-emerald-400">task_alt</span>
+                    <span>Só concluir corte</span>
+                  </button>
+                </>
+              ) : (
                 <button
                   type="button"
-                  onClick={() => onQuickCheckout(inProgress)}
-                  aria-label={`Fechar rápido comanda de ${inProgress.client}`}
-                  className="flex-1 h-12 flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-primary to-primary-dark hover:brightness-105 active:scale-[0.98] text-night font-black text-sm shadow-md transition-all touch-manipulation focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+                  onClick={() => onFinishAppointment(inProgress)}
+                  aria-label={`Finalizar atendimento de ${inProgress.client}`}
+                  className="flex-1 h-11 flex items-center justify-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-[0.98] text-white font-bold text-sm shadow-sm transition-all touch-manipulation focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
                 >
-                  <span className="material-symbols-outlined text-xl">bolt</span>
-                  <span>Fechar Rápido</span>
+                  <span className="material-symbols-outlined text-lg">task_alt</span>
+                  <span>Finalizar Corte</span>
                 </button>
               )}
 
               <button
                 type="button"
-                onClick={() => onFinishAppointment(inProgress)}
-                aria-label={`Finalizar atendimento de ${inProgress.client}`}
-                className="flex-1 h-12 flex items-center justify-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-[0.98] text-white font-bold text-sm shadow-md transition-all touch-manipulation focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
-              >
-                <span className="material-symbols-outlined text-xl">task_alt</span>
-                <span>Finalizar Atendimento</span>
-              </button>
-
-              <button
-                type="button"
                 onClick={() => onOpenComanda(inProgress)}
                 aria-label={`Abrir ${orderLabel.toLowerCase()} de ${inProgress.client}`}
-                className="h-12 px-4 flex items-center justify-center gap-1.5 rounded-xl bg-surface-dark hover:bg-white/10 text-white font-semibold text-xs border border-border-dark transition-colors touch-manipulation focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+                className="h-11 px-4 flex items-center justify-center gap-1.5 rounded-xl bg-surface-dark hover:bg-white/10 text-white font-semibold text-xs border border-border-dark transition-colors touch-manipulation focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
               >
                 <span className="material-symbols-outlined text-base text-primary">receipt_long</span>
                 <span>{orderLabel}</span>

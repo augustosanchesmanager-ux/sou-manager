@@ -1,5 +1,4 @@
 import React from 'react';
-import { ArrowUpCircle, ArrowDownCircle, RotateCcw, CheckCircle } from 'lucide-react';
 import { formatCurrency } from '../cashCloseUtils';
 
 interface FinancialSummarySectionProps {
@@ -11,60 +10,9 @@ interface FinancialSummarySectionProps {
     saldoAtual: number;
     entradasCount: number;
     saidasCount: number;
+    difference?: number;
+    isValid?: boolean;
 }
-
-const Card: React.FC<{
-    title: string;
-    value: number;
-    count: number;
-    countLabel: string;
-    icon: React.ReactNode;
-    tone: 'positive' | 'negative' | 'neutral';
-    trend: 'up' | 'down';
-    helperText: string;
-}> = ({ title, value, count, countLabel, icon, tone, trend, helperText }) => {
-    const toneStyles = {
-        positive: {
-            value: 'text-emerald-600 dark:text-emerald-400',
-            icon: 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400',
-            badge: 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-200 dark:border-emerald-500/20',
-        },
-        negative: {
-            value: 'text-rose-600 dark:text-rose-400',
-            icon: 'bg-rose-50 dark:bg-rose-500/10 text-rose-600 dark:text-rose-400',
-            badge: 'bg-rose-50 dark:bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-500/20',
-        },
-        neutral: {
-            value: 'text-slate-900 dark:text-white',
-            icon: 'bg-slate-50 dark:bg-white/5 text-slate-500 dark:text-slate-400',
-            badge: 'bg-slate-50 dark:bg-white/5 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-border-dark',
-        },
-    };
-
-    const s = toneStyles[tone];
-
-    return (
-        <div className="rounded-xl border border-slate-200/80 dark:border-border-dark bg-white/95 dark:bg-card-dark/90 p-4 shadow-[0_4px_30px_rgba(0,0,0,0.04)] dark:shadow-[0_8px_30px_rgba(0,0,0,0.35)]">
-            <div className="flex items-start justify-between mb-3">
-                <div className={`size-8 rounded-lg flex items-center justify-center ${s.icon}`}>
-                    {icon}
-                </div>
-                <span className={`inline-flex items-center gap-0.5 rounded-full border px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider ${s.badge}`}>
-                    {trend === 'up' ? '↑' : '↓'} {count} {countLabel}
-                </span>
-            </div>
-            <p className="text-[10px] font-black uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">
-                {title}
-            </p>
-            <p className={`mt-1 text-xl font-extrabold ${s.value}`}>
-                {formatCurrency(value)}
-            </p>
-            <p className="mt-1 text-[10px] font-medium text-slate-400 dark:text-slate-500">
-                {helperText}
-            </p>
-        </div>
-    );
-};
 
 const FinancialSummarySection: React.FC<FinancialSummarySectionProps> = ({
     loading,
@@ -75,60 +23,84 @@ const FinancialSummarySection: React.FC<FinancialSummarySectionProps> = ({
     saldoAtual,
     entradasCount,
     saidasCount,
+    difference = 0,
+    isValid = true,
 }) => {
     if (loading) {
         return (
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
-                {[1, 2, 3, 4].map(i => (
-                    <div key={i} className="rounded-xl border border-slate-200/80 dark:border-border-dark bg-white/95 dark:bg-card-dark/90 p-4 h-28 animate-pulse" />
-                ))}
-            </div>
+            <div className="rounded-xl border border-line dark:border-border-dark bg-card dark:bg-card-dark p-6 h-36 animate-pulse" />
         );
     }
 
+    const hasDivergence = Math.abs(difference) >= 0.01 || !isValid;
+
     return (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
-            <Card
-                title="Entradas"
-                value={totalEntradas}
-                count={entradasCount}
-                countLabel="registros"
-                icon={<ArrowUpCircle size={16} />}
-                tone="positive"
-                trend="up"
-                helperText="Receitas do dia"
-            />
-            <Card
-                title="Saidas"
-                value={totalSaidas}
-                count={saidasCount}
-                countLabel="registros"
-                icon={<ArrowDownCircle size={16} />}
-                tone="negative"
-                trend="down"
-                helperText="Despesas do dia"
-            />
-            <Card
-                title="Estornos"
-                value={totalReversals}
-                count={reversalCount}
-                countLabel="reversoes"
-                icon={<RotateCcw size={16} />}
-                tone={totalReversals > 0 ? 'negative' : 'neutral'}
-                trend="down"
-                helperText="Reversoes auditadas"
-            />
-            <Card
-                title="Saldo Operacional"
-                value={saldoAtual}
-                count={0}
-                countLabel=""
-                icon={<CheckCircle size={16} />}
-                tone={saldoAtual >= 0 ? 'positive' : 'negative'}
-                trend={saldoAtual >= 0 ? 'up' : 'down'}
-                helperText="Entradas menos saidas"
-            />
-        </div>
+        <section
+            className={`rounded-xl border p-4 sm:p-6 shadow-xs space-y-4 ${
+                hasDivergence
+                    ? 'border-danger/40 bg-danger/[0.04] dark:bg-danger/10'
+                    : 'border-line dark:border-border-dark bg-card dark:bg-card-dark'
+            }`}
+        >
+            <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
+                <div>
+                    <span className={`text-xs font-semibold block ${hasDivergence ? 'text-danger' : 'text-ink-soft'}`}>
+                        {hasDivergence ? 'Diferença de Caixa (divergência na conferência)' : 'Saldo Operacional do Dia'}
+                    </span>
+                    <div
+                        className={`mt-1 font-display text-[32px] sm:text-[40px] font-extrabold tabular-nums tracking-tight leading-none ${
+                            hasDivergence
+                                ? 'text-danger'
+                                : saldoAtual >= 0
+                                    ? 'text-ink dark:text-white'
+                                    : 'text-danger'
+                        }`}
+                    >
+                        {formatCurrency(hasDivergence ? difference : saldoAtual)}
+                    </div>
+                    <p className="mt-2 text-xs text-ink-soft">
+                        {hasDivergence
+                            ? `Saldo operacional: ${formatCurrency(saldoAtual)} · confira os valores informados antes de lacrar o turno.`
+                            : 'Caixa conferido sem diferença (entradas menos saídas do dia).'}
+                    </p>
+                </div>
+            </div>
+
+            <div className="border-t border-line dark:border-border-dark pt-4 grid grid-cols-2 lg:grid-cols-4 gap-4">
+                <div>
+                    <span className="text-xs text-ink-soft block">Entradas</span>
+                    <span className="mt-1 block font-display text-lg font-bold tabular-nums text-success">
+                        {formatCurrency(totalEntradas)}
+                    </span>
+                    <span className="text-xs text-ink-soft">{entradasCount} registro(s)</span>
+                </div>
+                <div>
+                    <span className="text-xs text-ink-soft block">Saídas</span>
+                    <span className="mt-1 block font-display text-lg font-bold tabular-nums text-danger">
+                        {formatCurrency(totalSaidas)}
+                    </span>
+                    <span className="text-xs text-ink-soft">{saidasCount} registro(s)</span>
+                </div>
+                <div>
+                    <span className="text-xs text-ink-soft block">Estornos</span>
+                    <span className={`mt-1 block font-display text-lg font-bold tabular-nums ${totalReversals > 0 ? 'text-danger' : 'text-ink-soft'}`}>
+                        {formatCurrency(totalReversals)}
+                    </span>
+                    <span className="text-xs text-ink-soft">{reversalCount} reversão(ões)</span>
+                </div>
+                <div>
+                    <span className="text-xs text-ink-soft block">
+                        {hasDivergence ? 'Saldo Operacional' : 'Diferença de Caixa'}
+                    </span>
+                    <span className={`mt-1 block font-display text-lg font-bold tabular-nums ${hasDivergence ? 'text-ink dark:text-white' : 'text-success'}`}>
+                        {formatCurrency(hasDivergence ? saldoAtual : difference)}
+                    </span>
+                    <span className="text-xs text-ink-soft">
+                        {hasDivergence ? 'Entradas menos saídas' : 'Conferido OK'}
+                    </span>
+                </div>
+            </div>
+        </section>
     );
 };
 

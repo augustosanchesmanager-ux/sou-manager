@@ -71,7 +71,7 @@ export const StaffSelectionModal: React.FC<StaffSelectionModalProps> = ({
               <ArrowLeft size={16} />
             </button>
             <div>
-              <span className="text-[10px] font-bold uppercase tracking-wider text-amber-500 block">Fase 2 de 3</span>
+              <span className="text-[10px] font-bold uppercase tracking-wider text-amber-500 block">Passo 2 de 4</span>
               <h2 id="staff-modal-title" className="text-white font-bold text-base sm:text-lg tracking-tight">
                 Escolha o Profissional
               </h2>

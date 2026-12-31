@@ -1,7 +1,5 @@
 import React from 'react';
 import {
-  Banknote,
-  Crown,
   CheckCircle2,
   Receipt,
   AlertTriangle,
@@ -22,62 +20,48 @@ export const EveningSummaryPanel: React.FC<EveningSummaryPanelProps> = ({
 }) => {
   return (
     <div className="space-y-6 animate-in fade-in duration-200">
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="p-4 rounded-2xl bg-white dark:bg-[#12100E] border border-emerald-500/40 shadow-xs">
-          <div className="flex items-center justify-between text-xs text-[#6B6252] dark:text-[#A69D8E] mb-1.5">
-            <span>Caixa Realizado</span>
-            <Banknote className="w-4 h-4 text-emerald-500" />
-          </div>
-          <div className="text-xl sm:text-2xl font-bold text-[#191611] dark:text-[#F4EFE6] tabular-nums whitespace-nowrap">
+      {/* Bloco Dominante: Caixa Realizado + Subordinados em linha compacta */}
+      <section className="rounded-xl border border-line dark:border-border-dark bg-card dark:bg-card-dark p-4 sm:p-6 shadow-xs space-y-4">
+        <div>
+          <span className="text-xs font-semibold text-ink-soft block">
+            Caixa Realizado no Dia
+          </span>
+          <div className="mt-1 font-display text-[32px] sm:text-[40px] font-extrabold tabular-nums tracking-tight leading-none text-ink dark:text-white">
             {formatCurrency(evening.realizedRevenue)}
           </div>
-          <div className="text-[11px] text-emerald-600 font-mono mt-1">
+          <p className="mt-2 text-xs text-success font-medium">
             {evening.paymentBreakdownLabel}
-          </div>
+          </p>
         </div>
 
-        <div className="p-4 rounded-2xl bg-white dark:bg-[#12100E] border border-[#E8DFC9] dark:border-[#29241D] shadow-xs">
-          <div className="flex items-center justify-between text-xs text-[#6B6252] dark:text-[#A69D8E] mb-1.5">
-            <span>Consumo Clube</span>
-            <Crown className="w-4 h-4 text-amber-600 dark:text-[#D4A95E]" />
-          </div>
-          <div className="text-2xl font-bold text-amber-600 dark:text-[#D4A95E] tabular-nums">
-            {evening.clubCreditsCount} créd.
-          </div>
-          <div className="text-[11px] text-[#6B6252] dark:text-stone-400 font-mono mt-1">
-            R$ 0 impacto caixa
-          </div>
-        </div>
-
-        <div className="p-4 rounded-2xl bg-white dark:bg-[#12100E] border border-[#E8DFC9] dark:border-[#29241D] shadow-xs">
-          <div className="flex items-center justify-between text-xs text-[#6B6252] dark:text-[#A69D8E] mb-1.5">
-            <span>Concluídos</span>
-            <CheckCircle2 className="w-4 h-4 text-emerald-500" />
-          </div>
-          <div className="text-2xl font-bold text-[#191611] dark:text-[#F4EFE6] tabular-nums">
-            {evening.completedCount}{' '}
-            <span className="text-sm font-normal text-[#6B6252] dark:text-stone-400">
-              / {evening.totalAppointments}
+        <div className="border-t border-line dark:border-border-dark pt-4 grid grid-cols-3 gap-4">
+          <div>
+            <span className="text-xs text-ink-soft block">Concluídos</span>
+            <span className="mt-1 block font-display text-lg font-bold tabular-nums text-ink dark:text-white">
+              {evening.completedCount} <span className="text-xs font-normal text-ink-soft">/ {evening.totalAppointments}</span>
+            </span>
+            <span className="text-xs text-ink-soft">
+              {evening.cancelledCount} canc. · {evening.openCount} aberto(s)
             </span>
           </div>
-          <div className="text-[11px] text-red-500 font-mono mt-1">
-            {evening.cancelledCount} Cancelado(s) • {evening.openCount} Aberto(s)
-          </div>
-        </div>
 
-        <div className="p-4 rounded-2xl bg-white dark:bg-[#12100E] border border-[#E8DFC9] dark:border-[#29241D] shadow-xs">
-          <div className="flex items-center justify-between text-xs text-[#6B6252] dark:text-[#A69D8E] mb-1.5">
-            <span>Ticket Médio</span>
-            <Receipt className="w-4 h-4 text-amber-600 dark:text-[#D4A95E]" />
+          <div>
+            <span className="text-xs text-ink-soft block">Ticket médio</span>
+            <span className="mt-1 block font-display text-lg font-bold tabular-nums text-ink dark:text-white">
+              {formatCurrency(evening.ticketMedio)}
+            </span>
+            <span className="text-xs text-success">{evening.ticketMedioDeltaLabel}</span>
           </div>
-          <div className="text-xl sm:text-2xl font-bold text-[#191611] dark:text-[#F4EFE6] tabular-nums whitespace-nowrap">
-            {formatCurrency(evening.ticketMedio)}
-          </div>
-          <div className="text-[11px] text-emerald-600 font-mono mt-1">
-            {evening.ticketMedioDeltaLabel}
+
+          <div>
+            <span className="text-xs text-ink-soft block">Consumo Clube</span>
+            <span className="mt-1 block font-display text-lg font-bold tabular-nums text-primary-dark dark:text-primary">
+              {evening.clubCreditsCount} créd.
+            </span>
+            <span className="text-xs text-ink-soft">Sem impacto no caixa</span>
           </div>
         </div>
-      </div>
+      </section>
 
       {evening.openComandas.length === 0 ? (
         <div className="rounded-2xl bg-white dark:bg-[#12100E] border border-emerald-500/40 p-4 flex items-center justify-between gap-3 shadow-xs">

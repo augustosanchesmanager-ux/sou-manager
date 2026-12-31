@@ -281,49 +281,63 @@ const ChefClubPlans: React.FC = () => {
     };
 
     return (
-        <div className="space-y-6 max-w-7xl mx-auto w-full animate-fade-in p-4 md:p-6">
-            <div className="relative overflow-hidden rounded-2xl border border-line bg-[linear-gradient(135deg,#FFFDF6_0%,#FAF4E7_58%,#F7F2EA_100%)] p-6 shadow-sm dark:border-white/10 dark:bg-[linear-gradient(135deg,#0E0C07_0%,#1A150F_58%,#14100A_100%)]">
-                <div className="absolute inset-x-0 top-0 h-1 bg-[linear-gradient(90deg,#A96F14,#D99A2B,#F3D9A4)]" />
-                <div className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
-                    <div className="max-w-2xl">
-                        <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-[#B88A44]/30 bg-white/75 px-3 py-1 text-[11px] font-black text-[#7A5528] shadow-sm dark:bg-white/10 dark:text-[#E3C382]">
-                            <span className="material-symbols-outlined text-sm">workspace_premium</span>
-                            SMG recorrência da barbearia
-                        </div>
-                        <h2 className="text-2xl font-black text-slate-950 dark:text-white md:text-3xl">Club dos Chefes</h2>
-                        <p className="mt-2 text-sm leading-6 text-slate-600 dark:text-slate-300">
-                            Planos mensais com créditos por serviço, prioridade de agenda e benefícios pensados para manter clientes bons voltando à cadeira.
-                        </p>
-                    </div>
-                    <button
-                        onClick={() => {
-                            resetFormState();
-                            setShowModal(true);
-                        }}
-                        className="flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-primary to-primary-dark px-5 py-3 text-sm font-bold text-night shadow-sm shadow-primary/20 transition-all hover:brightness-105"
-                    >
-                        <span className="material-symbols-outlined">add_circle</span>
-                        Novo plano
-                    </button>
+        <div className="space-y-6 max-w-7xl mx-auto w-full animate-fade-in pb-16">
+            {/* Cabeçalho + 1 Ação Principal */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                    <h2 className="font-display text-2xl sm:text-3xl font-bold text-ink dark:text-white tracking-tight">
+                        Club dos Chefes · Planos
+                    </h2>
+                    <p className="text-sm text-ink-soft mt-1">
+                        Planos mensais com créditos por serviço, prioridade de agenda e benefícios recorrentes.
+                    </p>
                 </div>
+                <button
+                    type="button"
+                    onClick={() => {
+                        resetFormState();
+                        setShowModal(true);
+                    }}
+                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary hover:bg-primary-dark px-4 py-2.5 text-sm font-bold text-night shadow-xs transition-colors shrink-0"
+                >
+                    <span className="material-symbols-outlined text-lg">add_circle</span>
+                    Novo Plano
+                </button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                {[
-                    { label: 'Planos ativos', value: String(planSummary.activePlans), icon: 'verified', tone: 'text-primary-dark', bg: 'bg-primary/10 border-primary/25' },
-                    { label: 'Recorrência potencial', value: `R$ ${planSummary.potentialMonthlyRevenue.toFixed(2)}`, icon: 'payments', tone: 'text-emerald-600 dark:text-emerald-300', bg: 'bg-emerald-500/10 border-emerald-500/20' },
-                    { label: 'Créditos planejados', value: String(planSummary.plannedCredits), icon: 'local_activity', tone: 'text-[#9A6F2D] dark:text-[#E3C382]', bg: 'bg-[#B88A44]/15 border-[#B88A44]/30' },
-                    { label: 'Serviços no catálogo', value: String(planSummary.serviceCatalog), icon: 'content_cut', tone: 'text-slate-600 dark:text-slate-300', bg: 'bg-slate-100 dark:bg-white/5 border-slate-200 dark:border-white/10' },
-                ].map((item) => (
-                    <div key={item.label} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-card-dark">
-                        <div className={`mb-3 flex size-10 items-center justify-center rounded-xl border ${item.bg}`}>
-                            <span className={`material-symbols-outlined text-xl ${item.tone}`}>{item.icon}</span>
-                        </div>
-                        <p className="text-[11px] font-bold text-slate-500">{item.label}</p>
-                        <p className="mt-1 text-2xl font-black text-slate-950 dark:text-white">{item.value}</p>
+            {/* Bloco Dominante: Planos Ativos + Subordinados */}
+            <section className="rounded-xl border border-line dark:border-border-dark bg-card dark:bg-card-dark p-4 sm:p-6 shadow-xs space-y-4">
+                <div>
+                    <span className="text-xs font-semibold text-ink-soft block">Planos ativos</span>
+                    <p className="mt-1 font-display text-[32px] sm:text-[40px] font-extrabold tabular-nums tracking-tight leading-none text-ink dark:text-white">
+                        {planSummary.activePlans}
+                    </p>
+                    <p className="mt-2 text-xs text-ink-soft">
+                        Pacotes disponíveis para assinatura mensal na barbearia.
+                    </p>
+                </div>
+
+                <div className="border-t border-line dark:border-border-dark pt-4 grid grid-cols-3 gap-4">
+                    <div>
+                        <span className="text-xs text-ink-soft block">Soma das mensalidades</span>
+                        <p className="mt-1 font-display text-lg font-bold tabular-nums text-success">
+                            {formatCurrency(planSummary.potentialMonthlyRevenue)}
+                        </p>
                     </div>
-                ))}
-            </div>
+                    <div>
+                        <span className="text-xs text-ink-soft block">Créditos planejados</span>
+                        <p className="mt-1 font-display text-lg font-bold tabular-nums text-ink dark:text-white">
+                            {planSummary.plannedCredits}
+                        </p>
+                    </div>
+                    <div>
+                        <span className="text-xs text-ink-soft block">Serviços no catálogo</span>
+                        <p className="mt-1 font-display text-lg font-bold tabular-nums text-ink dark:text-white">
+                            {planSummary.serviceCatalog}
+                        </p>
+                    </div>
+                </div>
+            </section>
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
                 {plans.map((plan) => {
@@ -428,10 +442,21 @@ const ChefClubPlans: React.FC = () => {
             </div>
 
             {plans.length === 0 && !loading && (
-                <div className="flex flex-col items-center justify-center p-12 md:p-20 bg-slate-50 dark:bg-white/5 rounded-2xl border border-dashed border-slate-200 dark:border-white/10 text-center">
-                    <span className="material-symbols-outlined text-5xl text-[#B88A44] mb-4">loyalty</span>
-                    <h3 className="text-xl font-bold text-slate-700 dark:text-slate-200">Nenhum plano criado ainda</h3>
-                    <p className="text-slate-500 max-w-sm mt-2">Monte o primeiro pacote mensal com créditos por serviço e benefícios da barbearia.</p>
+                <div className="rounded-xl border border-dashed border-line dark:border-border-dark bg-card dark:bg-card-dark p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                    <div className="min-w-0">
+                        <h3 className="text-sm font-bold text-ink dark:text-white">Nenhum plano criado ainda</h3>
+                        <p className="text-xs text-ink-soft mt-0.5">Monte o primeiro pacote mensal com créditos por serviço e benefícios da barbearia.</p>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={() => {
+                            resetFormState();
+                            setShowModal(true);
+                        }}
+                        className="px-4 py-2 rounded-xl border border-line dark:border-border-dark bg-cream/60 dark:bg-surface-dark text-xs font-semibold text-ink dark:text-white hover:border-primary/40 shrink-0"
+                    >
+                        Criar primeiro plano
+                    </button>
                 </div>
             )}
 

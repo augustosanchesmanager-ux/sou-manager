@@ -5,14 +5,14 @@ import { BasePage } from './BasePage';
  * Page Object for ChefClub Subscriptions page
  *
  * Route: /#/chef-club-subscriptions
- * Heading: "Assinaturas do Clube" (h1)
+ * Heading: "Club dos Chefes · Assinaturas" (h1)
  */
 export class ChefClubPage extends BasePage {
   readonly heading;
 
   constructor(page: Page) {
     super(page);
-    this.heading = page.locator('h1:has-text("Assinaturas do Clube")');
+    this.heading = page.locator('h1:has-text("Club dos Chefes · Assinaturas")');
   }
 
   async goto(): Promise<void> {

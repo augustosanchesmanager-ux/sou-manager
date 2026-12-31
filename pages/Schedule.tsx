@@ -206,6 +206,7 @@ const Schedule: React.FC = () => {
   });
   const [viewMode, setViewMode] = useState<'day' | 'week'>('day');
   const [isHeaderExpanded, setIsHeaderExpanded] = useState(true);
+  const [isMoreActionsOpen, setIsMoreActionsOpen] = useState(false);
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' | 'info'; action?: { label: string; onClick: () => void } } | null>(null);
 
   const isBarberRole = accessRole === 'barber';
@@ -3073,22 +3074,37 @@ Podemos confirmar? 😄`;
 
   return (
     <div className="min-h-[calc(100vh-8rem)] pb-24 animate-fade-in relative">
-      <header className="flex flex-col w-full rounded-2xl bg-zinc-950 dark:bg-zinc-950 border border-zinc-800/80 overflow-hidden shadow-xl mb-4 transition-all duration-200">
-        {/* LINHA 1: Barra de Controle Compacta (Altura ~52px) */}
-        <div className="flex flex-wrap items-center justify-between px-4 sm:px-6 py-2.5 gap-3 border-b border-zinc-800/60 bg-zinc-950/90">
-          {/* Esquerda: Identidade & Data */}
-          <div className="flex items-center gap-3">
-            <div className="flex items-center gap-2">
-              <h1 className="text-base sm:text-lg font-black text-stone-100 tracking-wider uppercase font-sans">
+      <header className="flex flex-col w-full rounded-xl bg-card dark:bg-card-dark border border-line dark:border-border-dark overflow-visible shadow-xs mb-4 transition-all duration-200">
+        {/* LINHA 1: Identidade + Resumo natural + 3 Ações visíveis (resto em Mais) */}
+        <div className="flex flex-wrap items-center justify-between px-4 py-3 gap-3 border-b border-line dark:border-border-dark">
+          {/* Esquerda: Título + Contagem natural sem abreviação nem plural quebrado */}
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex items-baseline gap-2.5 flex-wrap">
+              <h1 className="font-display text-lg font-bold text-ink dark:text-white tracking-tight">
                 Agenda
               </h1>
-              <span className="text-[10px] font-black text-[#B88A44] bg-[#B88A44]/15 px-2 py-0.5 rounded border border-[#B88A44]/30 hidden sm:inline-block truncate max-w-[160px]" title={tenant?.name || undefined}>
-                {isEsteticaApp ? 'Estética' : (tenant?.name || 'Barber')}
+              <span className="font-display text-2xl sm:text-[28px] font-extrabold tabular-nums leading-none text-ink dark:text-white">
+                {loading ? '—' : visibleAppointments.length}
+              </span>
+              <span className="text-xs text-ink-soft">
+                {loading
+                  ? 'carregando'
+                  : [
+                      visibleAppointments.length === 1 ? 'agendamento' : 'agendamentos',
+                      visiblePendingCount > 0
+                        ? `${visiblePendingCount} ${visiblePendingCount === 1 ? 'pendente' : 'pendentes'}`
+                        : null,
+                      visibleOpenComandasCount > 0
+                        ? `${visibleOpenComandasCount} ${visibleOpenComandasCount === 1 ? `${orderLabel.toLowerCase()} aberta` : `${orderPluralLabel.toLowerCase()} abertas`}`
+                        : null,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
               </span>
             </div>
 
             {/* Navegador de Data Compacto */}
-            <div className="flex items-center gap-1 bg-zinc-900 border border-zinc-800 rounded-lg px-1.5 py-1 text-xs">
+            <div className="flex items-center gap-1 bg-cream dark:bg-surface-dark border border-line dark:border-border-dark rounded-xl px-1.5 py-1 text-xs">
               <button
                 type="button"
                 onClick={() => {
@@ -3096,13 +3112,13 @@ Podemos confirmar? 😄`;
                   newDate.setDate(selectedDate.getDate() - 1);
                   setSelectedDate(newDate);
                 }}
-                className="text-stone-400 hover:text-[#B88A44] p-1 rounded hover:bg-zinc-800 cursor-pointer"
+                className="text-ink-soft hover:text-ink p-1 rounded-xl cursor-pointer"
                 title="Dia anterior"
               >
                 <ChevronLeft size={16} />
               </button>
 
-              <span className="font-bold uppercase tracking-wide text-[11px] sm:text-xs text-stone-200 px-1.5 whitespace-nowrap">
+              <span className="font-bold uppercase tracking-wide text-xs text-ink dark:text-white px-1.5 whitespace-nowrap">
                 {selectedDate.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' }).replace('.', '')}
               </span>
 
@@ -3113,7 +3129,7 @@ Podemos confirmar? 😄`;
                   newDate.setDate(selectedDate.getDate() + 1);
                   setSelectedDate(newDate);
                 }}
-                className="text-stone-400 hover:text-[#B88A44] p-1 rounded hover:bg-zinc-800 cursor-pointer"
+                className="text-ink-soft hover:text-ink p-1 rounded-xl cursor-pointer"
                 title="Próximo dia"
               >
                 <ChevronRight size={16} />
@@ -3128,174 +3144,15 @@ Podemos confirmar? 😄`;
                   }}
                   className="sr-only"
                   containerClassName="relative"
-                  buttonClassName="text-stone-400 hover:text-[#B88A44] p-1 rounded hover:bg-zinc-800 flex items-center cursor-pointer"
+                  buttonClassName="text-ink-soft hover:text-ink p-1 rounded-xl flex items-center cursor-pointer"
                   icon={<CalendarDays size={14} />}
                 />
               </div>
             </div>
           </div>
 
-          {/* Centro: Alternadores Combinados (Dia/Semana • Cadeiras/Grade/Lista) */}
-          <div className="flex items-center gap-2">
-            {/* View Mode: Dia / Semana */}
-            <div className="flex bg-zinc-900 rounded-lg p-0.5 border border-zinc-800 text-xs font-semibold">
-              <button
-                type="button"
-                onClick={() => setViewMode('day')}
-                className={`px-3 py-1 rounded-md transition-all cursor-pointer ${
-                  viewMode === 'day'
-                    ? 'bg-zinc-800 text-[#B88A44] font-bold shadow-xs'
-                    : 'text-stone-400 hover:text-stone-200'
-                }`}
-              >
-                Dia
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode('week')}
-                className={`px-3 py-1 rounded-md transition-all cursor-pointer ${
-                  viewMode === 'week'
-                    ? 'bg-zinc-800 text-[#B88A44] font-bold shadow-xs'
-                    : 'text-stone-400 hover:text-stone-200'
-                }`}
-              >
-                Semana
-              </button>
-            </div>
-
-            {/* Display Mode: Cadeiras / Grade / Lista */}
-            <div className="flex bg-zinc-900 rounded-lg p-0.5 border border-zinc-800 text-xs font-semibold">
-              {[
-                { key: 'chair', label: 'Cadeiras' },
-                { key: 'calendar', label: 'Grade' },
-                { key: 'list', label: 'Lista' },
-              ].map((tab) => (
-                <button
-                  key={tab.key}
-                  type="button"
-                  onClick={() => setDisplayMode(tab.key as DisplayMode)}
-                  className={`px-2.5 py-1 rounded-md transition-all cursor-pointer ${
-                    displayMode === tab.key
-                      ? 'bg-zinc-800 text-[#B88A44] font-bold shadow-xs'
-                      : 'text-stone-400 hover:text-stone-200'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Direita: Filtro de Profissional, Ações Rápidas & Toggle de Modo Foco */}
+          {/* Direita: Máximo 3 ações visíveis (Novo Agendamento, Buscar, Mais) */}
           <div className="flex flex-wrap items-center gap-2 min-w-0">
-            {/* Select de Profissional */}
-            <div className="relative hidden md:block">
-              <select
-                value={listFilters.professional}
-                onChange={(e) => setListFilters((prev) => ({ ...prev, professional: e.target.value }))}
-                className="appearance-none pl-7 pr-6 py-1.5 text-xs font-medium bg-zinc-900 border border-zinc-800 text-stone-300 rounded-lg hover:border-[#B88A44]/50 cursor-pointer outline-none"
-              >
-                <option value="all">Todos os Barbeiros</option>
-                {staffList.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
-              </select>
-              <User size={13} className="text-[#B88A44] absolute left-2 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <ChevronDown size={12} className="text-stone-500 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
-            </div>
-
-            {/* Ação: Buscar Cliente (Cockpit Etapa 1) */}
-            <button
-              type="button"
-              onClick={() => setIsClientSearchOpen(true)}
-              className="px-2.5 py-1.5 text-xs font-semibold bg-zinc-900 border border-zinc-800 text-stone-200 rounded-lg hover:border-[#B88A44] hover:text-[#B88A44] transition-all cursor-pointer flex items-center gap-1.5"
-              title="Buscar cliente e conferir agendamento"
-              aria-label="Buscar cliente"
-            >
-              <Search size={14} className="text-[#B88A44]" />
-              <span>Buscar</span>
-            </button>
-
-            {/* Ação: Lançar + Baixar (PDV Rápido Simultâneo) */}
-            <button
-              type="button"
-              onClick={() => {
-                setQuickRegisterPrefillClient(null);
-                setShowQuickRegisterModal(true);
-              }}
-              className="px-2.5 py-1.5 text-xs font-bold bg-[#B88A44]/15 border border-[#B88A44]/40 text-[#B88A44] rounded-lg hover:bg-[#B88A44]/25 transition-all cursor-pointer hidden sm:inline-flex items-center gap-1"
-              title="Lançar agendamento, comanda e baixa financeira em um fluxo rápido"
-            >
-              <span className="material-symbols-outlined text-[14px]">bolt</span>
-              <span>Lançar + Baixar</span>
-            </button>
-
-            {/* Ação: Encaixe */}
-            <button
-              type="button"
-              onClick={() => setShowQuickWalkInModal(true)}
-              className="px-2.5 py-1.5 text-xs font-semibold bg-zinc-900 border border-zinc-800 text-stone-300 rounded-lg hover:border-[#B88A44] hover:text-[#B88A44] transition-all cursor-pointer hidden sm:inline-flex items-center gap-1"
-              title="Encaixe rápido na cadeira"
-            >
-              Encaixe
-            </button>
-
-            {/* Ação: Folgas e Fechamentos */}
-            <button
-              type="button"
-              onClick={() => navigate('/time-off')}
-              className="px-2.5 py-1.5 text-xs font-semibold bg-zinc-900 border border-zinc-800 text-stone-300 rounded-lg hover:border-[#B88A44] hover:text-[#B88A44] transition-all cursor-pointer flex items-center gap-1.5"
-              title="Central de Folgas, Férias e Fechamentos"
-            >
-              <CalendarOff size={14} className="text-[#B88A44]" />
-              <span className="hidden sm:inline">Folgas</span>
-              {(pendingBlockRequestCount + pendingBlockConflictCount) > 0 && (
-                <span className="rounded-full bg-amber-400 px-1.5 py-0.2 text-[9px] font-black text-slate-950">
-                  {pendingBlockRequestCount + pendingBlockConflictCount}
-                </span>
-              )}
-            </button>
-
-            {/* Ação: Fila de Espera */}
-            <button
-              type="button"
-              onClick={() => setIsWaitlistModalOpen(true)}
-              className="px-2.5 py-1.5 text-xs font-semibold bg-zinc-900 border border-[#B88A44]/40 text-[#B88A44] rounded-lg hover:bg-[#B88A44]/10 transition-all cursor-pointer flex items-center gap-1.5"
-              title="Fila de Espera"
-            >
-              <span>Fila</span>
-              {waitlistWaitingCount > 0 && (
-                <span className="rounded-full bg-amber-400 px-1.5 py-0.2 text-[9px] font-black text-slate-950">
-                  {waitlistWaitingCount}
-                </span>
-              )}
-            </button>
-
-            {/* Ação: Horários Fixos (Cadeira Cativa Etapa 1) */}
-            <button
-              type="button"
-              onClick={() => setIsFixedSchedulesDrawerOpen(true)}
-              className="px-2.5 py-1.5 text-xs font-semibold bg-zinc-900 border border-amber-500/40 text-amber-400 rounded-lg hover:bg-amber-500/10 transition-all cursor-pointer flex items-center gap-1.5"
-              title="Gerenciar Horários Fixos / Cadeira Cativa"
-            >
-              <span className="material-symbols-outlined text-[14px]">event_repeat</span>
-              <span className="hidden sm:inline">Fixos</span>
-            </button>
-
-            {/* Ação: QR Code Agendamento Online */}
-            <button
-              type="button"
-              onClick={() => setIsBookingQrModalOpen(true)}
-              className="px-2.5 py-1.5 text-xs font-semibold bg-zinc-900 border border-zinc-800 text-stone-300 rounded-lg hover:border-[#B88A44] hover:text-[#B88A44] transition-all cursor-pointer flex items-center gap-1.5"
-              title="QR Code de Agendamento Online da Barbearia"
-            >
-              <QrCode size={14} className="text-[#B88A44]" />
-              <span className="hidden sm:inline">QR Code</span>
-            </button>
-
-            {/* Botão Principal: Novo Agendamento */}
             <button
               type="button"
               onClick={() => {
@@ -3305,28 +3162,150 @@ Podemos confirmar? 😄`;
                 setChefClubInfo(null);
                 setIsModalOpen(true);
               }}
-              className="px-3.5 py-1.5 text-xs font-bold bg-[#B88A44] text-zinc-950 rounded-lg hover:bg-[#c99a53] shadow-md shadow-[#B88A44]/20 transition-all flex items-center gap-1.5 cursor-pointer"
+              className="px-4 py-2 text-xs sm:text-sm font-bold bg-primary hover:bg-primary-dark text-night rounded-xl shadow-xs transition-all flex items-center gap-1.5 cursor-pointer"
             >
               <Plus size={15} strokeWidth={3} />
-              <span>Novo</span>
+              <span>Novo Agendamento</span>
             </button>
 
-            {/* Toggle de Modo Foco */}
+            <button
+              type="button"
+              onClick={() => setIsClientSearchOpen(true)}
+              className="px-3 py-2 text-xs font-semibold bg-card dark:bg-surface-dark border border-line dark:border-border-dark text-ink-soft hover:text-ink rounded-xl hover:border-primary/40 transition-colors cursor-pointer flex items-center gap-1.5"
+              title="Buscar cliente e conferir agendamento"
+              aria-label="Buscar cliente"
+            >
+              <Search size={14} />
+              <span>Buscar</span>
+            </button>
+
+            {/* Menu Mais (agrupa ações secundárias sem poluir o topo) */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setIsMoreActionsOpen((prev) => !prev)}
+                aria-expanded={isMoreActionsOpen}
+                className="px-3 py-2 text-xs font-semibold bg-card dark:bg-surface-dark border border-line dark:border-border-dark text-ink dark:text-white rounded-xl hover:border-primary/40 transition-colors cursor-pointer flex items-center gap-1.5"
+              >
+                <span>Mais</span>
+                {(pendingBlockRequestCount + pendingBlockConflictCount + waitlistWaitingCount) > 0 && (
+                  <span className="rounded-full bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-300 tabular-nums">
+                    {pendingBlockRequestCount + pendingBlockConflictCount + waitlistWaitingCount}
+                  </span>
+                )}
+                <ChevronDown size={14} className="text-ink-soft" />
+              </button>
+
+              {isMoreActionsOpen && (
+                <>
+                  <div
+                    className="fixed inset-0 z-30"
+                    onClick={() => setIsMoreActionsOpen(false)}
+                    aria-hidden="true"
+                  />
+                  <div className="absolute right-0 mt-1.5 w-52 rounded-xl border border-line dark:border-border-dark bg-card dark:bg-card-dark shadow-lg py-1.5 z-40">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsMoreActionsOpen(false);
+                        setShowQuickWalkInModal(true);
+                      }}
+                      className="w-full px-3.5 py-2 text-left text-xs font-semibold text-ink dark:text-white hover:bg-cream dark:hover:bg-surface-dark flex items-center gap-2 cursor-pointer"
+                    >
+                      <Plus size={14} className="text-primary-dark dark:text-primary" />
+                      <span>Encaixe Rápido</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsMoreActionsOpen(false);
+                        setQuickRegisterPrefillClient(null);
+                        setShowQuickRegisterModal(true);
+                      }}
+                      className="w-full px-3.5 py-2 text-left text-xs font-semibold text-ink dark:text-white hover:bg-cream dark:hover:bg-surface-dark flex items-center gap-2 cursor-pointer"
+                    >
+                      <Receipt size={14} className="text-primary-dark dark:text-primary" />
+                      <span>Lançar + Baixar</span>
+                    </button>
+                    <div className="my-1 border-t border-line dark:border-border-dark" />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsMoreActionsOpen(false);
+                        navigate('/time-off');
+                      }}
+                      className="w-full px-3.5 py-2 text-left text-xs font-semibold text-ink dark:text-white hover:bg-cream dark:hover:bg-surface-dark flex items-center justify-between cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2">
+                        <CalendarOff size={14} className="text-ink-soft" />
+                        Folgas e Fechamentos
+                      </span>
+                      {(pendingBlockRequestCount + pendingBlockConflictCount) > 0 && (
+                        <span className="rounded-full bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-300">
+                          {pendingBlockRequestCount + pendingBlockConflictCount}
+                        </span>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsMoreActionsOpen(false);
+                        setIsWaitlistModalOpen(true);
+                      }}
+                      className="w-full px-3.5 py-2 text-left text-xs font-semibold text-ink dark:text-white hover:bg-cream dark:hover:bg-surface-dark flex items-center justify-between cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2">
+                        <Clock size={14} className="text-ink-soft" />
+                        Fila de Espera
+                      </span>
+                      {waitlistWaitingCount > 0 && (
+                        <span className="rounded-full bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-300">
+                          {waitlistWaitingCount}
+                        </span>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsMoreActionsOpen(false);
+                        setIsFixedSchedulesDrawerOpen(true);
+                      }}
+                      className="w-full px-3.5 py-2 text-left text-xs font-semibold text-ink dark:text-white hover:bg-cream dark:hover:bg-surface-dark flex items-center gap-2 cursor-pointer"
+                    >
+                      <span className="material-symbols-outlined text-[14px] text-ink-soft">event_repeat</span>
+                      <span>Horários Fixos</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsMoreActionsOpen(false);
+                        setIsBookingQrModalOpen(true);
+                      }}
+                      className="w-full px-3.5 py-2 text-left text-xs font-semibold text-ink dark:text-white hover:bg-cream dark:hover:bg-surface-dark flex items-center gap-2 cursor-pointer"
+                    >
+                      <QrCode size={14} className="text-ink-soft" />
+                      <span>QR Code de Agendamento</span>
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+
             <button
               type="button"
               onClick={() => setIsHeaderExpanded(!isHeaderExpanded)}
-              className="p-1.5 text-stone-400 bg-zinc-900 border border-zinc-800 rounded-lg hover:text-[#B88A44] transition-colors cursor-pointer"
-              title={isHeaderExpanded ? 'Ocultar detalhes (Modo Foco Máximo)' : 'Exibir dias e métricas'}
+              className="p-2 text-ink-soft bg-card dark:bg-surface-dark border border-line dark:border-border-dark rounded-xl hover:text-ink transition-colors cursor-pointer"
+              title={isHeaderExpanded ? 'Ocultar barra de dias' : 'Exibir barra de dias'}
             >
               {isHeaderExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
             </button>
           </div>
         </div>
 
-        {/* LINHA 2: Régua Slim dos Dias da Semana & Métricas em Linha Única */}
+        {/* LINHA 2: Dias da Semana + Visualização enxuta */}
         {isHeaderExpanded && (
-          <div className="flex flex-wrap items-center justify-between px-4 sm:px-6 py-2.5 gap-x-4 gap-y-2 bg-zinc-950/70 animate-in fade-in duration-150">
-            {/* Dias da Semana (Chips Compactos) */}
+          <div className="flex flex-wrap items-center justify-between px-4 py-2.5 gap-3 bg-cream/40 dark:bg-surface-dark rounded-b-xl animate-in fade-in duration-150">
+            {/* Dias da Semana */}
             <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden py-0.5 min-w-0">
               {weekDays.map((day) => {
                 const dayKey = toDateKey(day);
@@ -3340,36 +3319,87 @@ Podemos confirmar? 😄`;
                     key={dayKey}
                     type="button"
                     onClick={() => setSelectedDate(day)}
-                    className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs transition-all cursor-pointer whitespace-nowrap ${
+                    className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs transition-all cursor-pointer whitespace-nowrap ${
                       isActive
-                        ? 'bg-[#B88A44] border-[#B88A44] text-zinc-950 font-black shadow-sm'
-                        : 'bg-zinc-900 border-zinc-800 text-stone-400 hover:text-stone-200 hover:border-zinc-700'
+                        ? 'bg-primary border-primary text-night font-bold shadow-xs'
+                        : 'bg-card dark:bg-card-dark border-line dark:border-border-dark text-ink-soft hover:text-ink'
                     }`}
                   >
                     <span className="text-[10px] font-semibold uppercase">{weekdayLabel}</span>
-                    <span className="font-extrabold">{dayNum}</span>
+                    <span className="font-bold tabular-nums">{dayNum}</span>
                   </button>
                 );
               })}
             </div>
 
-            {/* Indicadores Minimalistas em Linha Única */}
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-stone-400 tabular-nums py-0.5 min-w-0">
-              <span className="whitespace-nowrap">
-                <strong className="text-stone-100 font-bold">{loading ? '...' : String(visibleAppointments.length).padStart(2, '0')}</strong> atendi.
-              </span>
-              <span className="text-zinc-700">•</span>
-              <span className="whitespace-nowrap">
-                <strong className="text-stone-100 font-bold">{loading ? '...' : String(visiblePendingCount).padStart(2, '0')}</strong> pend.
-              </span>
-              <span className="text-zinc-700">•</span>
-              <span className="whitespace-nowrap">
-                <strong className="text-stone-100 font-bold">{loading ? '...' : String(visibleOpenComandasCount).padStart(2, '0')}</strong> {orderPluralLabel}
-              </span>
-              <span className="text-zinc-700">•</span>
-              <span className="whitespace-nowrap">
-                <strong className="text-stone-100 font-extrabold">{loading ? '...' : formatScheduleCurrency(visibleExpectedRevenue)}</strong>
-              </span>
+            {/* Seletor único de visualização + barbeiro (Dia/Semana só aparece na Grade) */}
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex bg-card dark:bg-card-dark rounded-xl p-0.5 border border-line dark:border-border-dark text-xs font-semibold">
+                {[
+                  { key: 'chair', label: 'Cadeiras' },
+                  { key: 'calendar', label: 'Grade' },
+                  { key: 'list', label: 'Lista' },
+                ].map((tab) => (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    onClick={() => setDisplayMode(tab.key as DisplayMode)}
+                    className={`px-2.5 py-1 rounded-xl transition-all cursor-pointer ${
+                      displayMode === tab.key
+                        ? 'bg-primary/15 text-primary-dark dark:text-primary font-bold'
+                        : 'text-ink-soft hover:text-ink'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+
+              {displayMode === 'calendar' && (
+                <div className="flex bg-card dark:bg-card-dark rounded-xl p-0.5 border border-line dark:border-border-dark text-xs font-semibold">
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('day')}
+                    className={`px-2.5 py-1 rounded-xl transition-all cursor-pointer ${
+                      viewMode === 'day'
+                        ? 'bg-primary/15 text-primary-dark dark:text-primary font-bold'
+                        : 'text-ink-soft hover:text-ink'
+                    }`}
+                  >
+                    Dia
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('week')}
+                    className={`px-2.5 py-1 rounded-xl transition-all cursor-pointer ${
+                      viewMode === 'week'
+                        ? 'bg-primary/15 text-primary-dark dark:text-primary font-bold'
+                        : 'text-ink-soft hover:text-ink'
+                    }`}
+                  >
+                    Semana
+                  </button>
+                </div>
+              )}
+
+              {displayMode !== 'chair' && (
+                <div className="relative hidden md:block">
+                  <select
+                    value={listFilters.professional}
+                    onChange={(e) => setListFilters((prev) => ({ ...prev, professional: e.target.value }))}
+                    className="appearance-none pl-7 pr-6 py-1.5 text-xs font-semibold bg-card dark:bg-card-dark border border-line dark:border-border-dark text-ink dark:text-white rounded-xl hover:border-primary/40 cursor-pointer outline-none"
+                  >
+                    <option value="all">Todos os Barbeiros</option>
+                    {staffList.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </select>
+                  <User size={13} className="text-ink-soft absolute left-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <ChevronDown size={12} className="text-ink-soft absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+                </div>
+              )}
             </div>
           </div>
         )}

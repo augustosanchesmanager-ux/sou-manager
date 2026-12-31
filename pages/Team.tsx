@@ -801,30 +801,70 @@ const Team: React.FC = () => {
         }
     };
 
+    const activeTeamCount = team.filter((m) => m.status === 'active').length;
+    const inactiveTeamCount = team.length - activeTeamCount;
+
     return (
-        <div className="space-y-6 max-w-7xl mx-auto w-full animate-fade-in">
-            {/* Header */}
+        <div className="space-y-6 max-w-7xl mx-auto w-full animate-fade-in pb-16">
+            {/* Header + 1 Ação Principal */}
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div>
-                    <h2 className="text-3xl font-bold text-slate-900 dark:text-white tracking-tight display-font">{memberPluralLabel}</h2>
-                    <p className="text-slate-500 text-sm">{team.filter(m => m.status === 'active').length} {memberPluralLower} ativo(s)</p>
+                    <h2 className="font-display text-2xl sm:text-3xl font-bold text-ink dark:text-white tracking-tight">
+                        {memberPluralLabel}
+                    </h2>
+                    <p className="text-ink-soft text-sm mt-1">
+                        Equipe, comissões, acessos e convites da barbearia.
+                    </p>
                 </div>
-                <div className="flex flex-wrap items-center gap-2.5">
+                <div className="flex flex-wrap items-center gap-2">
                     <button
                         type="button"
-                        onClick={() => navigate('/goals?tab=team')}
-                        className="flex items-center gap-2 px-4 py-2.5 bg-white dark:bg-[#141210] border border-slate-200 dark:border-[#2D2A26] text-slate-800 dark:text-[#F5F5F0] rounded-xl text-sm font-bold hover:border-[#B88A44] transition-all"
+                        onClick={openNewModal}
+                        className="flex items-center gap-2 px-4 py-2.5 bg-primary hover:bg-primary-dark text-night rounded-xl text-sm font-bold shadow-xs transition-colors"
                     >
-                        <span className="material-symbols-outlined text-lg text-[#B88A44]">emoji_events</span>
-                        Gerenciar Metas
-                    </button>
-                    <button onClick={openNewModal}
-                        className="flex items-center gap-2 px-5 py-2.5 bg-primary text-night rounded-xl text-sm font-bold hover:bg-primary-dark shadow-lg shadow-primary/20 transition-all">
                         <span className="material-symbols-outlined text-lg">person_add</span>
                         {isEsteticaApp ? `Novo ${labels.professional}` : 'Novo Colaborador'}
                     </button>
+                    <button
+                        type="button"
+                        onClick={() => navigate('/goals?tab=team')}
+                        className="flex items-center gap-1.5 px-3 py-2.5 bg-card dark:bg-card-dark border border-line dark:border-border-dark text-ink dark:text-white rounded-xl text-xs font-semibold hover:border-primary/40 transition-colors"
+                    >
+                        <span className="material-symbols-outlined text-base text-ink-soft">emoji_events</span>
+                        Gerenciar Metas
+                    </button>
                 </div>
             </div>
+
+            {/* Bloco Dominante: Profissionais Ativos + Subordinados */}
+            <section className="rounded-xl border border-line dark:border-border-dark bg-card dark:bg-card-dark p-4 sm:p-6 shadow-xs space-y-4">
+                <div>
+                    <span className="text-xs font-semibold text-ink-soft block">Profissionais ativos</span>
+                    <p className="mt-1 font-display text-[32px] sm:text-[40px] font-extrabold tabular-nums tracking-tight leading-none text-ink dark:text-white">
+                        {activeTeamCount}
+                    </p>
+                    <p className="mt-2 text-xs text-ink-soft">
+                        {team.length} cadastrado(s) na equipe
+                    </p>
+                </div>
+
+                <div className="border-t border-line dark:border-border-dark pt-4 grid grid-cols-3 gap-4">
+                    <div>
+                        <span className="text-xs text-ink-soft block">Total cadastrados</span>
+                        <p className="mt-1 font-display text-lg font-bold tabular-nums text-ink dark:text-white">{team.length}</p>
+                    </div>
+                    <div>
+                        <span className="text-xs text-ink-soft block">Inativos</span>
+                        <p className="mt-1 font-display text-lg font-bold tabular-nums text-ink-soft">{inactiveTeamCount}</p>
+                    </div>
+                    <div>
+                        <span className="text-xs text-ink-soft block">Convites pendentes</span>
+                        <p className={`mt-1 font-display text-lg font-bold tabular-nums ${invitations.length > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-ink-soft'}`}>
+                            {invitations.length}
+                        </p>
+                    </div>
+                </div>
+            </section>
 
             {/* Link compartilhável do convite recém-criado/reenviado */}
             {shareableInvite && (
@@ -1006,12 +1046,26 @@ const Team: React.FC = () => {
                     <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto"></div>
                 </div>
             ) : filtered.length === 0 ? (
-                <div className="text-center py-10 text-slate-500">
-                    {search || statusFilter !== 'all'
-                        ? `Nenhum ${memberLabelLower} encontrado com os filtros aplicados.`
-                        : isEsteticaApp
-                            ? 'Cadastre profissionais para organizar agenda e atendimentos.'
-                            : 'Nenhum membro encontrado.'}
+                <div className="rounded-xl border border-line dark:border-border-dark bg-card dark:bg-card-dark p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                    <p className="text-sm text-ink-soft">
+                        {search || statusFilter !== 'all'
+                            ? `Nenhum ${memberLabelLower} encontrado com os filtros aplicados.`
+                            : `Nenhum ${memberLabelLower} cadastrado ainda.`}
+                    </p>
+                    <button
+                        type="button"
+                        onClick={() => {
+                            if (search || statusFilter !== 'all') {
+                                setSearch('');
+                                setStatusFilter('all');
+                            } else {
+                                openNewModal();
+                            }
+                        }}
+                        className="px-3 py-2 rounded-xl border border-line dark:border-border-dark bg-cream/60 dark:bg-surface-dark text-xs font-semibold text-ink dark:text-white hover:border-primary/40 shrink-0"
+                    >
+                        {search || statusFilter !== 'all' ? 'Limpar filtros' : 'Adicionar colaborador'}
+                    </button>
                 </div>
             ) : viewMode === 'table' ? (
                 <div className="bg-white dark:bg-card-dark rounded-xl border border-slate-200 dark:border-border-dark overflow-hidden shadow-sm">
