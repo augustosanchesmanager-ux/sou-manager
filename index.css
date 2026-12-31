@@ -169,8 +169,11 @@
   --color-holiday-crimson-text: #F6A8AD;
   --color-holiday-pine: #4EA874;
   --color-holiday-glow: rgba(201, 58, 67, 0.18);
+}
 
-  /* Liquid Glass Chrome Tokens (Dark Mode Preserved) */
+/* Liquid Glass Chrome Tokens (Dark Mode — global :root.dark or local .dark subtree) */
+:root.dark,
+.dark {
   --glass-fallback-header-bg: var(--color-surface-dark);
   --glass-fallback-surface-bg: var(--color-card-dark);
   --glass-fallback-border: var(--color-border-dark);
