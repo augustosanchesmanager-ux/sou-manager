@@ -128,15 +128,24 @@ const Suppliers: React.FC = () => {
     <div className="space-y-6 animate-fade-in">
       {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
 
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+      <header className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
-          <h2 className="text-3xl font-bold text-slate-900 dark:text-white tracking-tight">Fornecedores</h2>
-          <p className="text-slate-500 mt-1">Gerencie parceiros e contatos de compras.</p>
+          <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-ink dark:text-white tracking-tight">
+            Fornecedores
+          </h1>
+          <p className="text-sm text-ink-soft mt-0.5">Parceiros e contatos de compras da barbearia.</p>
         </div>
         <Button onClick={openNewModal} leftIcon="add_business">
           Novo Fornecedor
         </Button>
-      </div>
+      </header>
+
+      <section className="rounded-xl border border-line dark:border-border-dark bg-card dark:bg-card-dark p-4 sm:p-6 shadow-xs">
+        <span className="text-xs font-semibold text-ink-soft block">Fornecedores cadastrados</span>
+        <div className="mt-1 font-display text-[32px] sm:text-[40px] font-extrabold tabular-nums tracking-tight leading-none text-ink dark:text-white">
+          {suppliers.length}
+        </div>
+      </section>
 
       <div className="bg-white dark:bg-card-dark rounded-xl border border-slate-200 dark:border-border-dark shadow-sm overflow-hidden">
         <div className="p-4 border-b border-slate-200 dark:border-border-dark">
@@ -170,7 +179,12 @@ const Suppliers: React.FC = () => {
                 </tr>
               ) : filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="px-6 py-12 text-center text-slate-500">Nenhum fornecedor encontrado.</td>
+                  <td colSpan={5} className="px-6 py-6">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <span className="text-sm text-ink-soft">Nenhum fornecedor encontrado.</span>
+                      <Button size="sm" onClick={openNewModal}>+ Novo Fornecedor</Button>
+                    </div>
+                  </td>
                 </tr>
               ) : (
                 filtered.map((supplier) => (

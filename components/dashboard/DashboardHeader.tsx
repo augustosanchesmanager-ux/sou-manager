@@ -150,7 +150,15 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
     );
   };
 
-  const displayedKpis = useMemo(() => {
+  const dominantRevenue = period === 'today'
+    ? (todayKpis?.faturamento ?? metrics?.revenue ?? 0)
+    : (metrics?.revenue ?? 0);
+
+  const dominantLabel = period === 'today'
+    ? 'Faturamento do dia'
+    : `Faturamento · ${PERIOD_LABELS[period]}`;
+
+  const subordinateKpis = useMemo(() => {
     if (period === 'today') {
       if (!todayKpis && !metrics) return null;
       return [
@@ -158,50 +166,36 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
           key: 'totalToday',
           label: 'Hoje',
           value: String(todayKpis?.totalToday ?? metrics?.todayAppointments ?? 0),
-          icon: 'event',
           tone: 'text-ink dark:text-white',
           delta: metrics?.appointmentsGrowth,
         },
         {
-          key: 'faturamento',
-          label: 'Faturamento',
-          value: formatCurrency(todayKpis?.faturamento ?? metrics?.revenue ?? 0),
-          icon: 'payments',
-          tone: 'text-primary-dark dark:text-primary-light font-semibold',
-          delta: metrics?.revenueGrowth,
-        },
-        {
           key: 'emAtendimento',
-          label: 'Na Cadeira',
+          label: 'Na cadeira',
           value: String(todayKpis?.emAtendimento ?? 0),
-          icon: 'content_cut',
-          tone: 'text-amber-500',
+          tone: 'text-primary-dark dark:text-primary',
         },
         {
           key: 'pendentes',
           label: 'Pendentes',
           value: String(todayKpis?.pendentes ?? 0),
-          icon: 'schedule',
-          tone: 'text-primary',
-        },
-        {
-          key: 'cancelados',
-          label: 'Cancelados',
-          value: String(todayKpis?.cancelados ?? 0),
-          icon: 'cancel',
-          tone: 'text-danger',
+          tone: (todayKpis?.pendentes ?? 0) > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-ink dark:text-white',
         },
         {
           key: 'concluidos',
           label: 'Concluídos',
           value: String(todayKpis?.concluidos ?? 0),
-          icon: 'task_alt',
           tone: 'text-success',
+        },
+        {
+          key: 'cancelados',
+          label: 'Cancelados',
+          value: String(todayKpis?.cancelados ?? 0),
+          tone: (todayKpis?.cancelados ?? 0) > 0 ? 'text-danger' : 'text-ink-soft',
         },
       ];
     }
 
-    // Períodos comparativos: yesterday, week, month
     if (!metrics && !todayKpis) return null;
 
     const labelPeriodMap: Record<DashboardPeriod, string> = {
@@ -216,272 +210,250 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
         key: 'totalToday',
         label: labelPeriodMap[period] || 'Atendimentos',
         value: String(metrics?.todayAppointments ?? 0),
-        icon: 'event',
         tone: 'text-ink dark:text-white',
         delta: metrics?.appointmentsGrowth,
-      },
-      {
-        key: 'faturamento',
-        label: 'Faturamento',
-        value: formatCurrency(metrics?.revenue ?? 0),
-        icon: 'payments',
-        tone: 'text-primary-dark dark:text-primary-light font-semibold',
-        delta: metrics?.revenueGrowth,
       },
       {
         key: 'avgTicket',
         label: 'Ticket Médio',
         value: formatCurrency(metrics?.avgTicket ?? 0),
-        icon: 'receipt_long',
-        tone: 'text-amber-500',
+        tone: 'text-ink dark:text-white',
         delta: metrics?.avgTicketGrowth,
       },
       {
         key: 'netRevenue',
         label: 'Receita Líq.',
         value: formatCurrency(metrics?.netRevenue ?? 0),
-        icon: 'account_balance',
-        tone: 'text-primary',
+        tone: 'text-ink dark:text-white',
       },
       {
         key: 'retentionRate',
         label: 'Retenção',
         value: `${Math.round(metrics?.retentionRate ?? 0)}%`,
-        icon: 'person_search',
-        tone: 'text-emerald-500',
+        tone: 'text-success',
       },
       {
         key: 'activeStaffPercent',
         label: 'Equipe Ativa',
         value: `${Math.round(metrics?.activeStaffPercent ?? 0)}%`,
-        icon: 'groups',
-        tone: 'text-primary',
+        tone: 'text-ink dark:text-white',
       },
     ];
   }, [period, todayKpis, metrics]);
 
   return (
-    <section
-      className={`relative rounded-2xl border border-line dark:border-border-dark bg-card dark:bg-card-dark p-5 sm:p-6 shadow-sm transition-colors ${
-        isHolidaySeason ? 'holiday-dashboard-card' : ''
-      }`}
-    >
-      <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
-        {/* Identificação e Saudação (Zero Slop) */}
-        <div className="space-y-2 min-w-0">
-          <h1 className="font-display text-xl sm:text-2xl xl:text-[28px] font-medium tracking-tight text-ink dark:text-white flex flex-wrap items-center gap-x-2.5 gap-y-1 leading-snug">
-            <span className="material-symbols-outlined text-2xl sm:text-[28px] text-primary shrink-0">
-              {greeting.icon}
-            </span>
-            <span>{greeting.text}, {displayName}</span>
-            <span aria-hidden="true" className="text-ink-soft/60 font-normal">•</span>
-            <span className="capitalize text-ink/85 dark:text-white/85 font-normal">
-              {todayFormatted}
-            </span>
+    <section className="relative rounded-xl border border-line dark:border-border-dark bg-card dark:bg-card-dark p-4 sm:p-6 shadow-xs transition-colors space-y-4">
+      {/* Linha 1: Contexto compacto + Ação principal única */}
+      <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
+        <div className="min-w-0">
+          <h1 className="font-display text-lg font-bold tracking-tight text-ink dark:text-white leading-snug">
+            {greeting.text}, {displayName}
           </h1>
+          <p className="capitalize text-xs text-ink-soft mt-0.5">
+            {todayFormatted}
+          </p>
+        </div>
 
-          {isHolidaySeason && (
-            <div className="flex flex-wrap items-center gap-2">
-              <span
-                data-testid="dashboard-holiday-badge"
-                className="holiday-badge inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold tracking-tight shrink-0"
-              >
-                <span className="material-symbols-outlined text-[13px] leading-none">celebration</span>
-                <span>Boas Festas!</span>
-              </span>
-              <p
-                data-testid="dashboard-holiday-message"
-                className="text-xs sm:text-sm text-ink-soft"
-              >
-                {isEsteticaApp
-                  ? 'Desejamos um fim de ano brilhante e uma agenda cheia para a clínica.'
-                  : 'Desejamos um Natal iluminado e ótimos atendimentos nesta reta final do ano.'}
-              </p>
-            </div>
-          )}
+        {/* Uma ação primária + ações secundárias discretas */}
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={onNewAppointment}
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary hover:bg-primary-dark px-4 py-2.5 text-sm font-bold text-night shadow-xs active:scale-[0.98] transition-all touch-manipulation focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+          >
+            <span className="material-symbols-outlined text-lg">calendar_add_on</span>
+            {isEsteticaApp ? 'Novo Atendimento' : 'Novo Agendamento'}
+          </button>
 
-          {/* Ações Rápidas: 1 Primário Dourado + 1 Menu Secundário Consolidado */}
-          <div className="flex flex-wrap items-center gap-2.5 pt-2">
+          {/* Menu Dropdown Consolidado: Operações de Caixa & PDV */}
+          <div className="relative inline-block text-left" ref={cashMenuRef}>
             <button
               type="button"
-              onClick={onNewAppointment}
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-primary to-primary-dark px-4 py-2.5 text-xs sm:text-sm font-bold text-night shadow-sm hover:brightness-105 active:scale-[0.98] transition-all touch-manipulation focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+              onClick={() => setIsCashMenuOpen((prev) => !prev)}
+              aria-expanded={isCashMenuOpen}
+              aria-haspopup="menu"
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-line dark:border-border-dark bg-cream/60 dark:bg-surface-dark px-3 py-2.5 text-xs font-semibold text-ink dark:text-white hover:border-primary/40 transition-all touch-manipulation"
             >
-              <span className="material-symbols-outlined text-lg">calendar_add_on</span>
-              {isEsteticaApp ? 'Novo Atendimento' : 'Novo Agendamento'}
+              <span className="material-symbols-outlined text-base text-ink-soft">point_of_sale</span>
+              <span>PDV &amp; Caixa</span>
+              <span className={`material-symbols-outlined text-sm text-ink-soft transition-transform duration-200 ${isCashMenuOpen ? 'rotate-180' : ''}`}>
+                expand_more
+              </span>
             </button>
 
-            {/* Menu Dropdown Consolidado: Operações de Caixa & PDV */}
-            <div className="relative inline-block text-left" ref={cashMenuRef}>
-              <button
-                type="button"
-                onClick={() => setIsCashMenuOpen((prev) => !prev)}
-                aria-expanded={isCashMenuOpen}
-                aria-haspopup="menu"
-                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-line dark:border-border-dark bg-card dark:bg-surface-dark px-3.5 py-2.5 text-xs sm:text-sm font-semibold text-ink dark:text-white hover:border-primary/40 transition-all touch-manipulation active:scale-[0.98]"
+            {isCashMenuOpen && (
+              <div
+                role="menu"
+                className="absolute right-0 lg:left-0 mt-2 w-52 rounded-xl border border-line dark:border-border-dark bg-card dark:bg-[#1A1610] p-1.5 shadow-xl z-50 animate-fade-in focus:outline-none"
               >
-                <span className="material-symbols-outlined text-base text-primary">point_of_sale</span>
-                <span>PDV & Caixa</span>
-                <span className={`material-symbols-outlined text-sm text-ink-soft transition-transform duration-200 ${isCashMenuOpen ? 'rotate-180' : ''}`}>
-                  expand_more
-                </span>
-              </button>
-
-              {isCashMenuOpen && (
-                <div
-                  role="menu"
-                  className="absolute left-0 mt-1.5 w-52 rounded-xl border border-line dark:border-border-dark bg-card dark:bg-[#1A1610] p-1.5 shadow-2xl z-50 animate-fade-in focus:outline-none"
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setIsCashMenuOpen(false);
+                    onOpenCheckout();
+                  }}
+                  className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-ink dark:text-slate-200 hover:bg-gold-pale dark:hover:bg-white/5 transition-colors text-left"
                 >
+                  <span className="material-symbols-outlined text-base text-primary">point_of_sale</span>
+                  {isEsteticaApp ? labels.checkout : 'Abrir PDV / Balcão'}
+                </button>
+
+                {onOpenCash && (
                   <button
                     type="button"
                     role="menuitem"
+                    data-testid="dashboard-open-cash-btn"
                     onClick={() => {
                       setIsCashMenuOpen(false);
-                      onOpenCheckout();
+                      onOpenCash();
                     }}
-                    className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold text-ink dark:text-slate-200 hover:bg-gold-pale dark:hover:bg-white/5 transition-colors text-left"
+                    className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-ink dark:text-slate-200 hover:bg-gold-pale dark:hover:bg-white/5 transition-colors text-left"
                   >
-                    <span className="material-symbols-outlined text-base text-primary">point_of_sale</span>
-                    {isEsteticaApp ? labels.checkout : 'Abrir PDV / Balcão'}
+                    <span className="material-symbols-outlined text-base text-success">payments</span>
+                    Abrir Caixa do Dia
                   </button>
+                )}
 
-                  {onOpenCash && (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      data-testid="dashboard-open-cash-btn"
-                      onClick={() => {
-                        setIsCashMenuOpen(false);
-                        onOpenCash();
-                      }}
-                      className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold text-ink dark:text-slate-200 hover:bg-gold-pale dark:hover:bg-white/5 transition-colors text-left"
-                    >
-                      <span className="material-symbols-outlined text-base text-success">payments</span>
-                      Abrir Caixa do Dia
-                    </button>
-                  )}
-
-                  {onCloseCash && (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      data-testid="dashboard-close-cash-btn"
-                      onClick={() => {
-                        setIsCashMenuOpen(false);
-                        onCloseCash();
-                      }}
-                      className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold text-ink dark:text-slate-200 hover:bg-gold-pale dark:hover:bg-white/5 transition-colors text-left"
-                    >
-                      <span className="material-symbols-outlined text-base text-amber-400">lock_clock</span>
-                      Fechar Caixa do Dia
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
-
-            {/* Seletor de Período Compacto */}
-            <div className="relative inline-block text-left" ref={periodMenuRef}>
-              <button
-                type="button"
-                onClick={() => setIsPeriodOpen((prev) => !prev)}
-                aria-expanded={isPeriodOpen}
-                aria-haspopup="listbox"
-                className="inline-flex items-center gap-1.5 rounded-xl border border-line dark:border-border-dark bg-card dark:bg-surface-dark px-3 py-2.5 text-xs font-semibold text-ink-soft hover:text-ink dark:hover:text-white transition-colors"
-              >
-                <span className="material-symbols-outlined text-base text-primary">calendar_month</span>
-                <span>{PERIOD_LABELS[period]}</span>
-                <span className="text-[10px] px-1.5 py-0.5 rounded bg-primary/10 text-primary-dark dark:text-primary font-medium">
-                  {PERIOD_HINTS[period]}
-                </span>
-                <span className={`material-symbols-outlined text-sm transition-transform duration-200 ${isPeriodOpen ? 'rotate-180' : ''}`}>
-                  expand_more
-                </span>
-              </button>
-
-              {isPeriodOpen && (
-                <div
-                  role="listbox"
-                  className="absolute left-0 mt-1.5 w-56 rounded-xl border border-line dark:border-border-dark bg-card dark:bg-[#1A1610] p-1.5 shadow-2xl z-50 animate-fade-in"
-                >
-                  {(Object.entries(PERIOD_LABELS) as Array<[DashboardPeriod, string]>).map(([key, label]) => (
-                    <button
-                      key={key}
-                      type="button"
-                      role="option"
-                      aria-selected={period === key}
-                      onClick={() => {
-                        onPeriodChange(key);
-                        setIsPeriodOpen(false);
-                      }}
-                      className={`flex w-full items-center justify-between px-3 py-2 rounded-lg text-xs font-semibold transition-colors ${
-                        period === key
-                          ? 'bg-primary/20 text-primary-light font-bold'
-                          : 'text-ink-soft hover:bg-gold-pale dark:hover:bg-white/5 hover:text-ink dark:hover:text-white'
-                      }`}
-                    >
-                      <div className="flex items-center gap-1.5">
-                        <span>{label}</span>
-                        <span className="text-[10px] opacity-70">({PERIOD_HINTS[key]})</span>
-                      </div>
-                      {period === key && <span className="material-symbols-outlined text-sm text-primary">check</span>}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {/* Botão de Histórico de Atividades / Timeline do Sistema */}
-            {onOpenActivityTimeline && (
-              <button
-                type="button"
-                onClick={onOpenActivityTimeline}
-                title="Histórico de atividades e registros do sistema"
-                aria-label="Abrir histórico de atividades"
-                className="inline-flex items-center gap-1.5 rounded-xl border border-line dark:border-border-dark bg-card dark:bg-surface-dark px-3 py-2.5 text-xs font-semibold text-ink-soft hover:text-primary dark:hover:text-primary transition-colors touch-manipulation active:scale-[0.98]"
-              >
-                <span className="material-symbols-outlined text-base text-primary">history</span>
-                <span className="hidden sm:inline">Atividades</span>
-              </button>
-            )}
-
-            {/* Botão de Extrato de Comissões e Produtividade */}
-            {onOpenBarberStatement && (
-              <button
-                type="button"
-                onClick={onOpenBarberStatement}
-                title="Extrato de comissões e produtividade do profissional"
-                aria-label="Abrir extrato de comissões"
-                className="inline-flex items-center gap-1.5 rounded-xl border border-line dark:border-border-dark bg-card dark:bg-surface-dark px-3 py-2.5 text-xs font-semibold text-ink-soft hover:text-primary dark:hover:text-primary transition-colors touch-manipulation active:scale-[0.98]"
-              >
-                <span className="material-symbols-outlined text-base text-primary">account_balance_wallet</span>
-                <span className="hidden sm:inline">Meu Extrato</span>
-              </button>
+                {onCloseCash && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    data-testid="dashboard-close-cash-btn"
+                    onClick={() => {
+                      setIsCashMenuOpen(false);
+                      onCloseCash();
+                    }}
+                    className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-ink dark:text-slate-200 hover:bg-gold-pale dark:hover:bg-white/5 transition-colors text-left"
+                  >
+                    <span className="material-symbols-outlined text-base text-amber-500">lock_clock</span>
+                    Fechar Caixa do Dia
+                  </button>
+                )}
+              </div>
             )}
           </div>
-        </div>
 
-        {/* Métricas de Operação do Período — Ocultadas no Mobile para evitar duplicação com o Resumo Executivo */}
-        {displayedKpis ? (
-          <div className="hidden lg:grid grid-cols-3 gap-2 sm:gap-2.5 w-full lg:w-auto shrink-0">
-            {displayedKpis.map((kpi) => (
+          {/* Seletor de Período Compacto */}
+          <div className="relative inline-block text-left" ref={periodMenuRef}>
+            <button
+              type="button"
+              onClick={() => setIsPeriodOpen((prev) => !prev)}
+              aria-expanded={isPeriodOpen}
+              aria-haspopup="listbox"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-line dark:border-border-dark bg-cream/60 dark:bg-surface-dark px-3 py-2.5 text-xs font-semibold text-ink-soft hover:text-ink dark:hover:text-white transition-colors"
+            >
+              <span className="material-symbols-outlined text-base text-ink-soft">calendar_month</span>
+              <span>{PERIOD_LABELS[period]}</span>
+              <span className={`material-symbols-outlined text-sm transition-transform duration-200 ${isPeriodOpen ? 'rotate-180' : ''}`}>
+                expand_more
+              </span>
+            </button>
+
+            {isPeriodOpen && (
+              <div
+                role="listbox"
+                className="absolute right-0 mt-2 w-52 rounded-xl border border-line dark:border-border-dark bg-card dark:bg-[#1A1610] p-1.5 shadow-xl z-50 animate-fade-in"
+              >
+                {(Object.entries(PERIOD_LABELS) as Array<[DashboardPeriod, string]>).map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    role="option"
+                    aria-selected={period === key}
+                    onClick={() => {
+                      onPeriodChange(key);
+                      setIsPeriodOpen(false);
+                    }}
+                    className={`flex w-full items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-colors ${
+                      period === key
+                        ? 'bg-primary/15 text-primary-dark dark:text-primary-light font-bold'
+                        : 'text-ink-soft hover:bg-gold-pale dark:hover:bg-white/5 hover:text-ink dark:hover:text-white'
+                    }`}
+                  >
+                    <div className="flex items-center gap-1.5">
+                      <span>{label}</span>
+                      <span className="text-[11px] opacity-70">({PERIOD_HINTS[key]})</span>
+                    </div>
+                    {period === key && <span className="material-symbols-outlined text-sm text-primary">check</span>}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {onOpenActivityTimeline && (
+            <button
+              type="button"
+              onClick={onOpenActivityTimeline}
+              title="Histórico de atividades e registros do sistema"
+              aria-label="Abrir histórico de atividades"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-line dark:border-border-dark bg-card dark:bg-surface-dark px-3 py-2.5 text-xs font-semibold text-ink-soft hover:text-ink dark:hover:text-white transition-colors touch-manipulation"
+            >
+              <span className="material-symbols-outlined text-base">history</span>
+              <span className="hidden sm:inline">Atividades</span>
+            </button>
+          )}
+
+          {onOpenBarberStatement && (
+            <button
+              type="button"
+              onClick={onOpenBarberStatement}
+              title="Extrato de comissões e produtividade do profissional"
+              aria-label="Abrir extrato de comissões"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-line dark:border-border-dark bg-card dark:bg-surface-dark px-3 py-2.5 text-xs font-semibold text-ink-soft hover:text-ink dark:hover:text-white transition-colors touch-manipulation"
+            >
+              <span className="material-symbols-outlined text-base">account_balance_wallet</span>
+              <span className="hidden sm:inline">Meu Extrato</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Linha 2: Número Dominante (Faturamento) + Faixa Operacional Subordinada */}
+      <div className="border-t border-line dark:border-border-dark pt-4 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+        <button
+          type="button"
+          onClick={() => onKpiClick?.('faturamento')}
+          className="text-left group focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 rounded-xl"
+        >
+          <span className="text-xs font-semibold text-ink-soft block">
+            {dominantLabel}
+          </span>
+          <div className="mt-1 flex items-baseline gap-2 flex-wrap">
+            <span className="font-display text-[32px] sm:text-[40px] font-extrabold tabular-nums tracking-tight leading-none text-ink dark:text-white group-hover:text-primary-dark dark:group-hover:text-primary transition-colors">
+              {formatCurrency(dominantRevenue)}
+            </span>
+            {metrics?.revenueGrowth !== undefined && (
+              <span className="inline-flex items-center gap-1 text-xs font-semibold text-ink-soft">
+                {renderDeltaBadge(metrics.revenueGrowth)}
+                <span className="text-xs text-ink-soft">{PERIOD_HINTS[period]}</span>
+              </span>
+            )}
+          </div>
+        </button>
+
+        {/* Subordinados em linha compacta (visível em desktop e mobile) */}
+        {subordinateKpis ? (
+          <div
+            className="grid grid-cols-3 sm:grid-cols-5 gap-2 sm:gap-4 w-full lg:w-auto"
+            role="list"
+            aria-label="Indicadores operacionais do período"
+          >
+            {subordinateKpis.map((kpi) => (
               <button
                 key={kpi.key}
                 type="button"
+                role="listitem"
                 onClick={() => onKpiClick?.(kpi.key)}
-                className="flex flex-col items-center justify-center rounded-xl border border-line dark:border-border-dark bg-card dark:bg-surface-dark px-3 py-2 min-w-[96px] sm:min-w-[104px] transition-all hover:border-primary/40 active:scale-95 touch-manipulation group text-center"
+                className="flex flex-col items-start rounded-xl border border-line/80 dark:border-border-dark bg-cream/60 dark:bg-surface-dark px-3 py-2 text-left transition-colors hover:border-primary/40 touch-manipulation"
               >
-                <div className="flex items-center gap-1">
-                  <span className="material-symbols-outlined text-sm text-ink-soft group-hover:text-primary transition-colors">
-                    {kpi.icon}
-                  </span>
-                  <span className={`font-sans text-sm sm:text-base font-medium tabular-nums tracking-tight whitespace-nowrap ${kpi.tone}`}>
+                <span className="text-xs text-ink-soft leading-tight truncate w-full">
+                  {kpi.label}
+                </span>
+                <div className="mt-1 flex items-center gap-1.5">
+                  <span className={`font-display text-sm sm:text-base font-bold tabular-nums leading-none ${kpi.tone}`}>
                     {kpi.value}
-                  </span>
-                </div>
-                <div className="flex items-center justify-center gap-1 mt-0.5">
-                  <span className="text-[10px] font-normal text-ink-soft leading-tight truncate max-w-[80px]">
-                    {kpi.label}
                   </span>
                   {kpi.delta !== undefined && renderDeltaBadge(kpi.delta)}
                 </div>
@@ -489,30 +461,43 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
             ))}
           </div>
         ) : (
-          /* Fallback caso KPIs ainda estejam carregando */
-          <div className="hidden lg:grid grid-cols-3 gap-2.5 sm:gap-3 w-full lg:w-auto shrink-0">
+          <div className="flex flex-wrap items-center gap-2">
             {focusMetrics.map((item) => (
               <button
                 key={item.label}
                 type="button"
                 onClick={item.onClick}
                 aria-label={item.ariaLabel}
-                className="flex flex-col items-center justify-center rounded-2xl border border-line dark:border-border-dark bg-card dark:bg-surface-dark/60 p-4 min-w-[115px] sm:min-w-[130px] transition-all hover:border-primary/40 active:scale-95 touch-manipulation group text-center"
+                className="inline-flex items-center gap-2 rounded-xl border border-line dark:border-border-dark bg-cream/60 dark:bg-surface-dark px-3 py-2 text-xs font-semibold text-ink dark:text-white hover:border-primary/40 transition-colors"
               >
-                <span className={`material-symbols-outlined text-xl sm:text-2xl ${item.tone} mb-1 group-hover:scale-110 transition-transform`}>
-                  {item.icon}
-                </span>
-                <span className="font-sans text-lg sm:text-xl font-bold text-ink dark:text-white tabular-nums">
-                  {item.value}
-                </span>
-                <span className="text-[11px] font-medium text-ink-soft dark:text-muted-dark leading-tight mt-0.5">
-                  {item.label}
-                </span>
+                <span className="font-bold tabular-nums">{item.value}</span>
+                <span className="text-ink-soft">{item.label}</span>
               </button>
             ))}
           </div>
         )}
       </div>
+
+      {/* Nota sazonal discreta fora da área de dado/ação principal */}
+      {isHolidaySeason && (
+        <div className="border-t border-line/60 dark:border-border-dark/60 pt-3 flex flex-wrap items-center gap-2 text-xs text-ink-soft">
+          <span
+            data-testid="dashboard-holiday-badge"
+            className="inline-flex items-center gap-1 rounded-xl border border-line dark:border-border-dark bg-cream/60 dark:bg-surface-dark px-2 py-0.5 text-xs font-semibold text-ink-soft shrink-0"
+          >
+            <span className="material-symbols-outlined text-xs leading-none">celebration</span>
+            <span>Boas Festas!</span>
+          </span>
+          <p
+            data-testid="dashboard-holiday-message"
+            className="text-xs text-ink-soft"
+          >
+            {isEsteticaApp
+              ? 'Desejamos um fim de ano brilhante e uma agenda cheia para a clínica.'
+              : 'Desejamos um Natal iluminado e ótimos atendimentos nesta reta final do ano.'}
+          </p>
+        </div>
+      )}
     </section>
   );
 };

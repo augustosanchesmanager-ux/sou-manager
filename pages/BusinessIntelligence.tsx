@@ -351,25 +351,21 @@ const BusinessIntelligence: React.FC = () => {
     };
 
     return (
-        <div className="min-h-screen bg-cream space-y-6 animate-fade-in pb-12 p-6 max-w-7xl mx-auto">
-            {/* Header Executivo & Filtros */}
-            <div className="rounded-2xl border border-line bg-card p-6 shadow-sm">
-                <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+        <div className="min-h-screen bg-cream space-y-6 animate-fade-in pb-12 p-4 sm:p-6 max-w-7xl mx-auto">
+            {/* Header & Filtros (sem jargão dev/IA) */}
+            <div className="rounded-xl border border-line bg-card p-4 sm:p-6 shadow-xs">
+                <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
                     <div className="max-w-3xl">
-                        <div className="mb-2 inline-flex items-center gap-2 rounded-full bg-gold-soft px-3 py-1 text-[11px] font-bold text-gold-deep">
-                            <span className="material-symbols-outlined text-sm">monitoring</span>
-                            SMG BARBER • BUSINESS INTELLIGENCE
-                        </div>
-                        <h1 className="text-2xl font-black text-ink">
-                            Painel de Decisão Estratégica
+                        <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-ink tracking-tight">
+                            Análise Gerencial
                         </h1>
-                        <p className="mt-1 max-w-2xl text-xs sm:text-sm text-ink-soft">
-                            DRE gerencial de liquidez, produtividade da equipe e mapas de calor de ociosidade da grade da {unitName}.
+                        <p className="mt-0.5 max-w-2xl text-sm text-ink-soft">
+                            Resultado financeiro, produtividade da equipe e ocupação da grade da {unitName}.
                         </p>
                     </div>
 
                     {/* Filtros de Período */}
-                    <div className="flex items-center gap-1.5 rounded-xl border border-line bg-card p-1 shadow-sm">
+                    <div className="flex items-center gap-1.5 rounded-xl border border-line bg-card p-1 shadow-xs">
                         {(['today', '7d', '30d', '90d'] as const).map((p) => (
                             <button
                                 key={p}
@@ -386,15 +382,15 @@ const BusinessIntelligence: React.FC = () => {
                     </div>
                 </div>
 
-                {/* Abas de Navegação Analítica */}
-                <div className="flex items-center gap-2 mt-6 pt-4 border-t border-line overflow-x-auto scrollbar-none [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+                {/* Abas de Navegação */}
+                <div className="flex items-center gap-2 mt-4 pt-4 border-t border-line overflow-x-auto scrollbar-none [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
                     {[
-                        { key: 'cockpit', label: '1. Cockpit Executivo', icon: 'dashboard' },
-                        { key: 'forecast', label: '2. Previsão Estratégica', icon: 'trending_up' },
-                        { key: 'executive', label: '3. Liquidez & DRE', icon: 'payments' },
-                        { key: 'staff', label: '4. Produtividade da Equipe', icon: 'badge' },
-                        { key: 'heatmap', label: '5. Mapa de Ocupação', icon: 'calendar_month' },
-                        { key: 'legacy_charts', label: '6. Visão Operacional', icon: 'insights' },
+                        { key: 'cockpit', label: 'Resumo Gerencial', icon: 'dashboard' },
+                        { key: 'forecast', label: 'Previsão', icon: 'trending_up' },
+                        { key: 'executive', label: 'Lucro & Despesas', icon: 'payments' },
+                        { key: 'staff', label: 'Equipe', icon: 'badge' },
+                        { key: 'heatmap', label: 'Horários', icon: 'calendar_month' },
+                        { key: 'legacy_charts', label: 'Evolução', icon: 'show_chart' },
                     ].map((tab) => (
                         <button
                             key={tab.key}

@@ -23,7 +23,6 @@ import {
   DashboardWidgets,
   TodayCashCard,
   DayTimeline,
-  DailySummaryExecutiveCard,
 } from '../components/dashboard';
 import ActivityTimelineModal from '../components/dashboard/ActivityTimelineModal';
 import BarberCommissionStatementModal from '../components/commissions/BarberCommissionStatementModal';
@@ -238,14 +237,47 @@ const Dashboard: React.FC = () => {
   const canViewGlobalFinance = !isBarberRole && !isReceptionistRole;
 
   const isInitialLoading = loading && data.staffList.length === 0;
+  const openComandasCount = data.openComandasCount ?? 0;
+
+  const attentionItems = useMemo(() => {
+    const items: Array<{ key: string; label: string; count: number; route: string; tone: string }> = [];
+    if (openComandasCount > 0) {
+      items.push({
+        key: 'comandas',
+        label: isEsteticaApp ? `${labels.orderPlural} abertos` : 'comanda(s) aberta(s)',
+        count: openComandasCount,
+        route: '/comandas',
+        tone: 'text-amber-700 dark:text-amber-300 border-amber-500/30 bg-amber-500/10',
+      });
+    }
+    if (pendingAppointmentsCount > 0) {
+      items.push({
+        key: 'pendentes',
+        label: isEsteticaApp ? 'atendimento(s) pendente(s)' : 'agendamento(s) pendente(s)',
+        count: pendingAppointmentsCount,
+        route: '/schedule',
+        tone: 'text-primary-dark dark:text-primary border-primary/30 bg-primary/10',
+      });
+    }
+    if (returningClients.length > 0) {
+      items.push({
+        key: 'retornos',
+        label: 'retorno(s) sugerido(s)',
+        count: returningClients.length,
+        route: '/smart-return',
+        tone: 'text-success border-success/30 bg-success/10',
+      });
+    }
+    return items;
+  }, [openComandasCount, pendingAppointmentsCount, returningClients.length, isEsteticaApp, labels.orderPlural]);
 
   return (
-    <div className="space-y-6 animate-fade-in pb-20 bg-background-light dark:bg-background-dark min-h-screen">
+    <div className="space-y-6 animate-fade-in pb-16 bg-background-light dark:bg-background-dark min-h-screen">
       <DashboardHeader
         appSlug={appSlug}
         period={period}
         onPeriodChange={setPeriod}
-        openComandasCount={data.openComandasCount ?? 0}
+        openComandasCount={openComandasCount}
         pendingAppointmentsCount={pendingAppointmentsCount}
         returningClientsCount={returningClients.length}
         todayKpis={todayData?.kpis ?? null}
@@ -268,16 +300,41 @@ const Dashboard: React.FC = () => {
 
       {appSlug === 'barber' && tenantId && <OnboardingChecklist tenantId={tenantId} />}
 
-      {/* Central de Resumo Diário Executivo (restrito a gestores) */}
-      {canViewGlobalFinance && (
-        <DailySummaryExecutiveCard
-          todayData={todayData}
-          loading={todayLoading && !todayData}
-          tenantName={tenantName}
-        />
+      {/* Precisa de atenção — exibido apenas quando houver pendência ou valor */}
+      {attentionItems.length > 0 && (
+        <section
+          aria-label="Precisa de atenção"
+          className="rounded-xl border border-line dark:border-border-dark bg-card dark:bg-card-dark px-4 py-3 flex flex-wrap items-center justify-between gap-4"
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-bold text-ink dark:text-white mr-1">
+              Precisa de atenção
+            </span>
+            {attentionItems.map((item) => (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => navigate(item.route)}
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-opacity hover:opacity-85 ${item.tone}`}
+              >
+                <span className="font-bold tabular-nums">{item.count}</span>
+                <span>{item.label}</span>
+              </button>
+            ))}
+          </div>
+          {canViewGlobalFinance && (
+            <button
+              type="button"
+              onClick={() => navigate('/cash-closing')}
+              className="text-xs font-semibold text-primary-dark dark:text-primary hover:underline"
+            >
+              Fechamento de Caixa →
+            </button>
+          )}
+        </section>
       )}
 
-      {/* Row 2: Operação Focada (Agenda do Dia Mais Longa + Movimento Financeiro com Mini-Timeline) */}
+      {/* Row 2: Operação Focada (Agenda do Dia + Movimento Financeiro) */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Coluna 1 & 2: Timeline da Agenda do Dia */}
         <div className={`${canViewGlobalFinance ? 'lg:col-span-2' : 'lg:col-span-3'} space-y-4`}>
@@ -293,11 +350,11 @@ const Dashboard: React.FC = () => {
               }}
             />
           ) : (
-            <div className="rounded-2xl border border-line dark:border-border-dark bg-card dark:bg-card-dark p-5">
-              <div className="animate-pulse space-y-3">
-                {[1, 2, 3, 4, 5].map((i) => (
-                  <div key={i} className="flex items-center gap-3 rounded-lg bg-gold-pale dark:bg-white/5 p-3">
-                    <div className="h-12 w-12 rounded-lg bg-line dark:bg-border-dark" />
+            <div className="rounded-xl border border-line dark:border-border-dark bg-card dark:bg-card-dark p-4">
+              <div className="animate-pulse space-y-4">
+                {[1, 2, 3].map((i) => (
+                  <div key={i} className="flex items-center gap-4 rounded-xl bg-gold-pale dark:bg-white/5 p-3">
+                    <div className="h-10 w-10 rounded-xl bg-line dark:bg-border-dark" />
                     <div className="flex-1 space-y-2">
                       <div className="h-3 w-3/4 rounded bg-line dark:bg-border-dark" />
                       <div className="h-2 w-1/2 rounded bg-line dark:bg-border-dark" />

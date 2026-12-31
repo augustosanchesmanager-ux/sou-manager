@@ -181,155 +181,101 @@ const SmartReturn: React.FC = () => {
     }, [selectedClient, whatsappMessage]);
 
     return (
-        <div className="space-y-8 animate-fade-in pb-12">
-            {/* Header */}
-            <div className="relative overflow-hidden rounded-2xl border border-line bg-[linear-gradient(135deg,#FFFDF6_0%,#FAF4E7_58%,#F7F2EA_100%)] p-6 shadow-sm dark:border-white/10 dark:bg-[linear-gradient(135deg,#0E0C07_0%,#1A150F_58%,#14100A_100%)]">
-                <div className="absolute inset-x-0 top-0 h-1 bg-[linear-gradient(90deg,#A96F14,#D99A2B,#F3D9A4)]" />
-                <div className="relative z-10 flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
+        <div className="space-y-6 animate-fade-in pb-12">
+            {/* Cabeçalho */}
+            <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                    <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-ink dark:text-white">
+                        Motor de Retorno
+                    </h1>
+                    <p className="text-sm text-ink-soft mt-0.5">
+                        Clientes no ciclo ideal de retorno e ausentes para reativação via WhatsApp.
+                    </p>
+                </div>
+                <button
+                    type="button"
+                    onClick={loadSmartReturn}
+                    disabled={loading}
+                    className="inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl border border-line dark:border-border-dark bg-card dark:bg-card-dark hover:border-primary/40 text-sm font-semibold text-ink dark:text-white transition-colors disabled:opacity-50 self-start sm:self-auto"
+                >
+                    <span className={`material-symbols-outlined text-base text-ink-soft ${loading ? 'animate-spin' : ''}`}>
+                        refresh
+                    </span>
+                    Atualizar
+                </button>
+            </header>
+
+            {/* Bloco Dominante: Receita em Risco (ou Clientes para Chamar) + 4 faixas subordinadas clicáveis */}
+            <section
+                className={`rounded-xl border p-4 sm:p-6 shadow-xs space-y-4 ${
+                    data.kpis.atRiskRevenue > 0
+                        ? 'border-amber-500/40 bg-amber-500/[0.04] dark:bg-amber-500/10'
+                        : 'border-line dark:border-border-dark bg-card dark:bg-card-dark'
+                }`}
+            >
+                <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
                     <div>
-                        <div className="flex items-center gap-3 mb-3">
-                            <div className="size-10 rounded-xl bg-primary/10 border border-primary/30 flex items-center justify-center">
-                                <span className="material-symbols-outlined text-primary-dark text-xl">psychology</span>
-                            </div>
-                            <span className="px-3 py-1 bg-white/75 dark:bg-white/10 border border-primary/20 dark:border-primary/30 text-ink text-[11px] font-black rounded-full">
-                                SMG Retenção &amp; Recall
-                            </span>
-                            {data.publicBookingUrl && (
-                                <span className="hidden sm:inline-flex items-center gap-1 px-2.5 py-0.5 bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-[10px] font-bold rounded-full">
-                                    <span className="material-symbols-outlined text-xs">link</span>
-                                    Agendamento Online Ativo
-                                </span>
-                            )}
-                        </div>
-                        <h2 className="text-2xl md:text-3xl font-black text-slate-950 dark:text-white">Motor de Retorno Inteligente</h2>
-                        <p className="text-slate-600 dark:text-slate-300 mt-2 max-w-2xl leading-6 text-sm">
-                            Inteligência preditiva para identificar clientes no ciclo ideal de retorno, evitar abandono e reativar clientes ausentes com links diretos de WhatsApp.
+                        <span className={`text-xs font-semibold block ${data.kpis.atRiskRevenue > 0 ? 'text-amber-700 dark:text-amber-300' : 'text-ink-soft'}`}>
+                            {data.kpis.atRiskRevenue > 0 ? 'Receita em risco de retorno' : 'Clientes na janela de retorno'}
+                        </span>
+                        <p className="mt-1 font-display text-[32px] sm:text-[40px] font-extrabold tabular-nums tracking-tight leading-none text-ink dark:text-white">
+                            {data.kpis.atRiskRevenue > 0
+                                ? formatCurrency(data.kpis.atRiskRevenue)
+                                : String(data.kpis.attention + data.kpis.risk)}
+                        </p>
+                        <p className="mt-2 text-xs text-ink-soft">
+                            {data.kpis.attention + data.kpis.risk} cliente(s) prioritário(s) para acionar · {data.kpis.championsCount} VIP(s) na base
                         </p>
                     </div>
-                    <button
-                        onClick={loadSmartReturn}
-                        disabled={loading}
-                        className="flex items-center justify-center gap-2 px-5 py-3 bg-gradient-to-r from-primary to-primary-dark hover:brightness-105 text-night rounded-xl text-sm font-bold transition-all group shadow-sm shadow-primary/20 disabled:opacity-50"
-                    >
-                        <span className={`material-symbols-outlined text-sm ${loading ? 'animate-spin' : 'group-hover:rotate-180 transition-transform duration-500'}`}>
-                            refresh
-                        </span>
-                        Atualizar
-                    </button>
-                </div>
-            </div>
 
-            {/* Executive Intelligence Cards (RFM & Receita em Risco) */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="card-boutique p-5 border border-[#B88A44]/30 bg-[linear-gradient(135deg,rgba(184,138,68,0.06)_0%,transparent_100%)] flex items-center justify-between">
-                    <div className="flex items-center gap-4">
-                        <div className="size-12 rounded-2xl bg-[#B88A44]/15 border border-[#B88A44]/30 flex items-center justify-center shrink-0">
-                            <span className="material-symbols-outlined text-[#9A6F2D] dark:text-[#E3C382] text-2xl">trending_down</span>
-                        </div>
-                        <div>
-                            <p className="text-[11px] font-black uppercase tracking-wider text-[#9A6F2D] dark:text-[#E3C382]">
-                                Receita Estimada em Risco
-                            </p>
-                            <p className="text-2xl font-black text-slate-900 dark:text-white mt-0.5">
-                                {formatCurrency(data.kpis.atRiskRevenue)}
-                            </p>
-                            <p className="text-xs text-slate-500 mt-0.5">
-                                Soma histórica de clientes em risco ou inativos que podem entrar em churn
-                            </p>
-                        </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setActiveTab(data.kpis.risk > 0 ? 'risk' : 'attention');
+                                setSelectedRfm('all');
+                            }}
+                            className="inline-flex items-center gap-1.5 px-4 py-2.5 text-sm font-bold text-night bg-primary hover:bg-primary-dark rounded-xl shadow-xs transition-colors"
+                        >
+                            {data.kpis.risk > 0 ? `Resgatar Em Risco (${data.kpis.risk})` : 'Ver Janela de Retorno'}
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setActiveTab('all');
+                                setSelectedRfm('champion');
+                            }}
+                            className="inline-flex items-center gap-1.5 px-3 py-2.5 text-xs font-semibold text-ink dark:text-white bg-cream/60 dark:bg-surface-dark border border-line dark:border-border-dark hover:border-primary/40 rounded-xl transition-colors"
+                        >
+                            VIPs ({data.kpis.championsCount})
+                        </button>
                     </div>
-                    <button
-                        onClick={() => {
-                            setActiveTab('risk');
-                            setSelectedRfm('all');
-                        }}
-                        className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-[#9A6F2D] dark:text-[#E3C382] bg-[#B88A44]/10 hover:bg-[#B88A44]/20 border border-[#B88A44]/25 rounded-xl transition-all"
-                    >
-                        Ver Clientes
-                        <span className="material-symbols-outlined text-sm">arrow_forward</span>
-                    </button>
                 </div>
 
-                <div className="card-boutique p-5 border border-primary/30 bg-[linear-gradient(135deg,rgba(217,154,43,0.06)_0%,transparent_100%)] flex items-center justify-between">
-                    <div className="flex items-center gap-4">
-                        <div className="size-12 rounded-2xl bg-primary/15 border border-primary/30 flex items-center justify-center shrink-0">
-                            <span className="material-symbols-outlined text-primary-dark text-2xl">hotel_class</span>
-                        </div>
-                        <div>
-                            <p className="text-[11px] font-black uppercase tracking-wider text-primary-dark">
-                                Clientes VIP / Campeões (RFM)
-                            </p>
-                            <p className="text-2xl font-black text-slate-900 dark:text-white mt-0.5">
-                                {data.kpis.championsCount}
-                            </p>
-                            <p className="text-xs text-slate-500 mt-0.5">
-                                Clientes com maior frequência e faturamento acumulado na barbearia
-                            </p>
-                        </div>
-                    </div>
-                    <button
-                        onClick={() => {
-                            setActiveTab('all');
-                            setSelectedRfm('champion');
-                        }}
-                        className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-night bg-primary hover:brightness-105 rounded-xl transition-all"
-                    >
-                        Filtrar VIPs
-                        <span className="material-symbols-outlined text-sm">star</span>
-                    </button>
+                <div className="border-t border-line dark:border-border-dark pt-4 grid grid-cols-2 md:grid-cols-4 gap-4">
+                    {[
+                        { key: 'attention' as SmartReturnFilterTab, label: 'Janela de retorno', value: data.kpis.attention, sub: '20 a 35 dias', tone: 'text-primary-dark dark:text-primary' },
+                        { key: 'risk' as SmartReturnFilterTab, label: 'Em risco', value: data.kpis.risk, sub: '36 a 60 dias', tone: data.kpis.risk > 0 ? 'text-amber-700 dark:text-amber-300' : 'text-ink dark:text-white' },
+                        { key: 'inactive' as SmartReturnFilterTab, label: 'Inativos', value: data.kpis.inactive, sub: '> 60 dias', tone: data.kpis.inactive > 0 ? 'text-danger' : 'text-ink-soft' },
+                        { key: 'up_to_date' as SmartReturnFilterTab, label: 'No prazo', value: data.kpis.upToDate, sub: '< 20 dias', tone: 'text-success' },
+                    ].map((item) => (
+                        <button
+                            key={item.key}
+                            type="button"
+                            onClick={() => setActiveTab(item.key)}
+                            className={`text-left rounded-xl p-2 -m-2 transition-colors hover:bg-cream/60 dark:hover:bg-white/5 ${
+                                activeTab === item.key ? 'ring-1 ring-primary/40 bg-primary/5' : ''
+                            }`}
+                        >
+                            <span className="text-xs text-ink-soft block">{item.label}</span>
+                            <span className={`mt-1 block font-display text-lg font-bold tabular-nums ${item.tone}`}>
+                                {item.value}
+                            </span>
+                            <span className="text-xs text-ink-soft">{item.sub}</span>
+                        </button>
+                    ))}
                 </div>
-            </div>
-
-            {/* KPI Cards (4 tiers of inactivity) */}
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                <div
-                    onClick={() => setActiveTab('up_to_date')}
-                    className={`card-boutique p-5 cursor-pointer transition-all hover:scale-[1.01] ${activeTab === 'up_to_date' ? 'ring-2 ring-emerald-500/50' : ''}`}
-                >
-                    <div className="size-11 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center mb-3">
-                        <span className="material-symbols-outlined text-emerald-600 dark:text-emerald-400">check_circle</span>
-                    </div>
-                    <p className="text-[11px] font-black text-slate-500 mb-1">No Prazo</p>
-                    <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400">{data.kpis.upToDate}</p>
-                    <p className="text-[10px] text-slate-500 mt-0.5">&lt; 20 dias da última visita</p>
-                </div>
-
-                <div
-                    onClick={() => setActiveTab('attention')}
-                    className={`card-boutique p-5 cursor-pointer transition-all hover:scale-[1.01] ${activeTab === 'attention' ? 'ring-2 ring-teal-500/50' : ''}`}
-                >
-                    <div className="size-11 rounded-xl bg-teal-500/10 border border-teal-500/25 flex items-center justify-center mb-3">
-                        <span className="material-symbols-outlined text-teal-700 dark:text-teal-400">schedule</span>
-                    </div>
-                    <p className="text-[11px] font-black text-slate-500 mb-1">Janela de Retorno</p>
-                    <p className="text-2xl font-black text-teal-700 dark:text-teal-400">{data.kpis.attention}</p>
-                    <p className="text-[10px] text-slate-500 mt-0.5">20 a 35 dias (Momento Ideal)</p>
-                </div>
-
-                <div
-                    onClick={() => setActiveTab('risk')}
-                    className={`card-boutique p-5 cursor-pointer transition-all hover:scale-[1.01] ${activeTab === 'risk' ? 'ring-2 ring-[#B88A44]/50' : ''}`}
-                >
-                    <div className="size-11 rounded-xl bg-[#B88A44]/15 border border-[#B88A44]/30 flex items-center justify-center mb-3">
-                        <span className="material-symbols-outlined text-[#9A6F2D] dark:text-[#E3C382]">warning</span>
-                    </div>
-                    <p className="text-[11px] font-black text-slate-500 mb-1">Em Risco</p>
-                    <p className="text-2xl font-black text-[#9A6F2D] dark:text-[#E3C382]">{data.kpis.risk}</p>
-                    <p className="text-[10px] text-slate-500 mt-0.5">36 a 60 dias (Atenção / Churn)</p>
-                </div>
-
-                <div
-                    onClick={() => setActiveTab('inactive')}
-                    className={`card-boutique p-5 cursor-pointer transition-all hover:scale-[1.01] ${activeTab === 'inactive' ? 'ring-2 ring-rose-500/50' : ''}`}
-                >
-                    <div className="size-11 rounded-xl bg-rose-500/10 border border-rose-500/20 flex items-center justify-center mb-3">
-                        <span className="material-symbols-outlined text-rose-600 dark:text-rose-300">person_off</span>
-                    </div>
-                    <p className="text-[11px] font-black text-slate-500 mb-1">Inativo</p>
-                    <p className="text-2xl font-black text-rose-600 dark:text-rose-300">{data.kpis.inactive}</p>
-                    <p className="text-[10px] text-slate-500 mt-0.5">&gt; 60 dias (Resgate)</p>
-                </div>
-            </div>
+            </section>
 
             {/* Filter Tabs + RFM Selector + Sort + Search */}
             <div className="card-boutique p-5 space-y-4">
@@ -428,12 +374,23 @@ const SmartReturn: React.FC = () => {
                         <p className="text-sm text-slate-500 font-medium">Analisando ciclo de retorno e histórico de atendimentos...</p>
                     </div>
                 ) : filteredRecords.length === 0 ? (
-                    <div className="flex flex-col items-center justify-center py-20 gap-3 text-slate-400">
-                        <span className="material-symbols-outlined text-5xl text-slate-300 dark:text-slate-700">person_search</span>
-                        <p className="text-base font-bold text-slate-700 dark:text-white">Nenhum cliente encontrado</p>
-                        <p className="text-sm text-slate-500">
-                            {search ? 'Nenhum resultado corresponde à sua busca.' : 'Não há clientes nesta categoria de inatividade no momento.'}
+                    <div className="p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                        <p className="text-sm text-ink-soft">
+                            <strong className="text-ink dark:text-white">Nenhum cliente encontrado</strong> — {search ? 'nenhum resultado corresponde à busca.' : 'não há clientes nesta faixa de retorno.'}
                         </p>
+                        {(activeTab !== 'all' || selectedRfm !== 'all' || search) && (
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setActiveTab('all');
+                                    setSelectedRfm('all');
+                                    setSearch('');
+                                }}
+                                className="px-3 py-1.5 rounded-xl border border-line dark:border-border-dark bg-cream/60 dark:bg-surface-dark text-xs font-semibold text-ink dark:text-white hover:border-primary/40 shrink-0"
+                            >
+                                Ver todos os clientes
+                            </button>
+                        )}
                     </div>
                 ) : (
                     <div className="overflow-x-auto">

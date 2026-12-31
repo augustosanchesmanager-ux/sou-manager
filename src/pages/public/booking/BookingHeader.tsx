@@ -8,19 +8,17 @@
 import type React from 'react';
 import {
   Calendar as CalendarIcon,
-  Scissors,
   Info,
   MessageCircle,
   MapPin,
   Instagram,
   ExternalLink,
-  Sparkles,
   Camera,
   UserCheck,
   Star,
 } from 'lucide-react';
 import type { PublicTenantProfile } from './hooks/types';
-import { buildPublicFeedbackHref, resolveRatingDisplayData } from './ratingHelpers';
+import { resolveRatingDisplayData } from './ratingHelpers';
 import { useThemeOptional } from '../../../../context/ThemeContext';
 import { isHolidaySeason as checkHolidaySeason } from '../../../lib/theme/seasonalTheme';
 
@@ -126,70 +124,28 @@ const BookingHeader: React.FC<BookingHeaderProps> = ({
   const monogram = getMonogram(displayName);
   const coverImage = tenant.cover_banner_url || tenant.cover_url || DEFAULT_BARBER_COVER;
   const ratingDisplay = resolveRatingDisplayData(tenant.rating_summary);
-  const feedbackHref = buildPublicFeedbackHref(tenant.slug);
 
   return (
     <header className={`bg-neutral-950 border-b border-neutral-800 flex-shrink-0 ${isHolidaySeason ? 'holiday-header-surface' : ''}`}>
-      {/* 1. Background Superior (Cover/Hero responsivo) */}
-      <div className="relative h-40 sm:h-52 lg:h-60 w-full overflow-hidden bg-neutral-950">
+      {/* 1. Capa compacta de alto contraste (sem texto ou botões sobre a foto) */}
+      <div className="relative h-20 sm:h-24 lg:h-28 w-full overflow-hidden bg-neutral-950">
         <img
           src={coverImage}
           alt={`Capa ${displayName}`}
-          className="w-full h-full object-cover"
+          className="w-full h-full object-cover opacity-75"
           width={1200}
-          height={480}
+          height={280}
         />
-        {/* Soft dark gradient overlay for seamless merge to page background */}
-        <div className="absolute inset-0 bg-gradient-to-b from-black/45 via-neutral-950/60 to-neutral-950" />
-
-        {/* Top Badges & Social Links */}
-        <div className="absolute top-3 left-3 right-3 sm:top-4 sm:left-6 sm:right-6 flex items-center justify-between">
-          <span
-            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-black/65 backdrop-blur-md border border-neutral-700/80 text-[11px] font-bold tracking-wider uppercase"
-            style={{ color: primaryColor }}
-          >
-            <Sparkles size={12} style={{ color: primaryColor }} />
-            Agendamento Online
-          </span>
-
-          {/* Social Quick Shortcuts */}
-          <div className="flex items-center gap-2">
-            {whatsappUrl && (
-              <a
-                href={whatsappUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                title="Conversar no WhatsApp"
-                aria-label="Conversar no WhatsApp"
-                className="size-9 rounded-full bg-black/65 backdrop-blur-md border border-emerald-500/50 text-emerald-400 flex items-center justify-center hover:bg-emerald-600 hover:text-white transition-all active:scale-95 shadow-md"
-              >
-                <MessageCircle size={16} />
-              </a>
-            )}
-
-            {instagramUrl && (
-              <a
-                href={instagramUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                title="Visitar Instagram"
-                aria-label="Visitar Instagram"
-                className="size-9 rounded-full bg-black/65 backdrop-blur-md border border-pink-500/50 text-pink-400 flex items-center justify-center hover:bg-gradient-to-tr hover:from-amber-500 hover:to-pink-600 hover:text-white transition-all active:scale-95 shadow-md"
-              >
-                <Instagram size={16} />
-              </a>
-            )}
-          </div>
-        </div>
+        <div className="absolute inset-0 bg-gradient-to-b from-black/60 via-neutral-950/75 to-neutral-950" />
       </div>
 
-      {/* 2. Overlapping Profile Area */}
-      <div className="px-4 sm:px-6 lg:px-8 pb-4 -mt-12 sm:-mt-14 relative z-10">
+      {/* 2. Identidade da Barbearia em superfície sólida de alto contraste */}
+      <div className="px-4 sm:px-6 lg:px-8 pb-4 -mt-8 sm:-mt-10 relative z-10">
         <div className="flex items-end justify-between gap-4">
-          <div className="flex items-end gap-3.5 sm:gap-4 min-w-0 flex-1">
-            {/* Logo / Avatar with Primary Brand Ring */}
+          <div className="flex items-center gap-3.5 sm:gap-4 min-w-0 flex-1">
+            {/* Logo / Avatar */}
             <div
-              className="size-18 sm:size-22 lg:size-24 rounded-full border-2 p-0.5 flex-shrink-0 overflow-hidden bg-neutral-950 flex items-center justify-center shadow-xl ring-4 ring-neutral-950"
+              className="size-16 sm:size-20 rounded-full border-2 p-0.5 flex-shrink-0 overflow-hidden bg-neutral-950 flex items-center justify-center shadow-xl ring-4 ring-neutral-950"
               style={{ borderColor: primaryColor }}
             >
               {tenant.logo_url ? (
@@ -198,12 +154,12 @@ const BookingHeader: React.FC<BookingHeaderProps> = ({
                   alt={displayName}
                   className="w-full h-full object-cover rounded-full"
                   loading="lazy"
-                  width={96}
-                  height={96}
+                  width={80}
+                  height={80}
                 />
               ) : (
                 <div
-                  className="size-full rounded-full flex items-center justify-center text-neutral-950 font-display font-black text-xl shadow-sm"
+                  className="size-full rounded-full flex items-center justify-center text-neutral-950 font-display font-black text-lg shadow-sm"
                   style={{ backgroundColor: primaryColor }}
                 >
                   {monogram}
@@ -211,22 +167,30 @@ const BookingHeader: React.FC<BookingHeaderProps> = ({
               )}
             </div>
 
-            {/* Identity & Location */}
-            <div className="min-w-0 flex-1 pb-1">
-              <h1 className="text-white font-extrabold text-lg sm:text-2xl tracking-tight leading-tight truncate drop-shadow-sm">
-                {displayName}
-              </h1>
+            {/* Nome, endereço e nota única */}
+            <div className="min-w-0 flex-1 pt-8 sm:pt-10">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-white font-extrabold text-lg sm:text-2xl tracking-tight leading-tight truncate">
+                  {displayName}
+                </h1>
+                {ratingDisplay.hasReviews && (
+                  <button
+                    type="button"
+                    onClick={onViewReviews}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-neutral-900 border border-amber-500/35 hover:border-amber-400 text-xs transition-colors cursor-pointer shrink-0"
+                    title="Ver avaliações dos clientes"
+                  >
+                    <Star size={12} className="fill-amber-400 text-amber-400 shrink-0" />
+                    <span className="font-extrabold text-white tabular-nums">
+                      {ratingDisplay.formattedAvg}
+                    </span>
+                    <span className="text-neutral-400 text-[11px] tabular-nums">
+                      ({ratingDisplay.reviewsCount})
+                    </span>
+                  </button>
+                )}
+              </div>
 
-              {tenant.slogan && (
-                <p
-                  className="text-xs sm:text-sm font-semibold line-clamp-2 sm:line-clamp-none mt-0.5 leading-snug"
-                  style={{ color: primaryColor }}
-                >
-                  {tenant.slogan}
-                </p>
-              )}
-
-              {/* Address with Google Maps link */}
               {displayAddress && (
                 <div className="flex items-center gap-1.5 text-xs text-neutral-300 mt-1">
                   <MapPin size={13} className="flex-shrink-0" style={{ color: primaryColor }} />
@@ -246,85 +210,65 @@ const BookingHeader: React.FC<BookingHeaderProps> = ({
                   )}
                 </div>
               )}
-
-              {/* Nota real da barbearia + destaque rápido para avaliação */}
-              <div className="flex flex-wrap items-center gap-2 mt-2.5">
-                {ratingDisplay.hasReviews ? (
-                  <button
-                    type="button"
-                    onClick={onViewReviews}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-neutral-900/95 border border-amber-500/35 hover:border-amber-400 text-xs transition-colors cursor-pointer"
-                    title="Ver avaliações dos clientes"
-                  >
-                    <Star size={13} className="fill-amber-400 text-amber-400 shrink-0" />
-                    <span className="font-extrabold text-white tabular-nums">
-                      {ratingDisplay.formattedAvg}
-                    </span>
-                    <span className="text-neutral-300 text-[11px] tabular-nums">
-                      ({ratingDisplay.countLabel})
-                    </span>
-                  </button>
-                ) : (
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-neutral-900/90 border border-neutral-800 text-[11px] font-medium text-neutral-400">
-                    <Star size={12} className="text-amber-400/80 shrink-0" />
-                    <span>Sem avaliações ainda</span>
-                  </span>
-                )}
-
-                {feedbackHref && (
-                  <a
-                    href={feedbackHref}
-                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/15 hover:bg-amber-500 border border-amber-400/50 text-amber-200 hover:text-neutral-950 text-[11px] font-extrabold transition-all shadow-sm active:scale-95"
-                  >
-                    <Star size={11} className="fill-current shrink-0" />
-                    <span>Avaliar</span>
-                  </a>
-                )}
-              </div>
             </div>
           </div>
 
-          {/* Desktop Quick Button for Client Area */}
-          <button
-            type="button"
-            onClick={() => onTabChange('minha_conta')}
-            className={`hidden md:inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-extrabold border transition-all cursor-pointer shrink-0 ${
-              activeTab === 'minha_conta'
-                ? 'bg-amber-500 text-neutral-950 border-amber-400 shadow-lg shadow-amber-500/20'
-                : 'bg-neutral-900/90 text-white border-neutral-700 hover:border-amber-500/60 hover:text-amber-300'
-            }`}
-          >
-            <UserCheck size={15} />
-            <span>Área do Cliente</span>
-          </button>
+          {/* Atalho único de contato (WhatsApp + Instagram) */}
+          <div className="hidden sm:flex items-center gap-2 shrink-0 pt-8 sm:pt-10">
+            {instagramUrl && (
+              <a
+                href={instagramUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Visitar Instagram"
+                aria-label="Visitar Instagram"
+                className="size-9 rounded-xl bg-neutral-900 border border-neutral-800 text-neutral-300 hover:text-white hover:border-neutral-700 flex items-center justify-center transition-colors"
+              >
+                <Instagram size={16} />
+              </a>
+            )}
+            {whatsappUrl && (
+              <a
+                href={whatsappUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-neutral-900 border border-neutral-800 hover:border-emerald-500/50 text-xs font-semibold text-neutral-200 hover:text-emerald-400 transition-colors"
+              >
+                <MessageCircle size={15} className="text-emerald-400" />
+                <span>WhatsApp</span>
+              </a>
+            )}
+          </div>
         </div>
       </div>
 
-      {/* 3. Navigation Tabs Bar (Accessible pure tablist + external contact shortcut separated) */}
+      {/* 3. Navegação enxuta (4 abas sem sobreposição) */}
       <div className="bg-neutral-950 border-t border-neutral-800 px-2 sm:px-6 lg:px-8 flex items-center justify-between gap-2">
         <div
           role="tablist"
-          className="flex-1 grid grid-cols-5 sm:flex sm:items-center sm:gap-2 py-1.5"
+          className="flex-1 grid grid-cols-4 sm:flex sm:items-center sm:gap-2 py-1.5"
           aria-label="Menu da Barbearia"
         >
-          {/* Agendamento */}
           <button
             type="button"
             role="tab"
-            aria-selected={activeTab === 'agendamento'}
+            aria-selected={activeTab === 'agendamento' || activeTab === 'servicos'}
             onClick={() => onTabChange('agendamento')}
             className={`flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 py-2 px-1.5 sm:px-3.5 rounded-xl transition-all cursor-pointer ${
-              activeTab === 'agendamento'
+              activeTab === 'agendamento' || activeTab === 'servicos'
                 ? 'font-extrabold bg-amber-500/10'
                 : 'text-neutral-400 hover:text-white font-semibold'
             }`}
-            style={activeTab === 'agendamento' ? { color: primaryColor } : undefined}
+            style={
+              activeTab === 'agendamento' || activeTab === 'servicos'
+                ? { color: primaryColor }
+                : undefined
+            }
           >
             <CalendarIcon size={16} />
             <span className="text-[11px] sm:text-xs tracking-tight">Agendar</span>
           </button>
 
-          {/* Portfólio de Cortes */}
           <button
             type="button"
             role="tab"
@@ -341,24 +285,6 @@ const BookingHeader: React.FC<BookingHeaderProps> = ({
             <span className="text-[11px] sm:text-xs tracking-tight">Cortes</span>
           </button>
 
-          {/* Serviços */}
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'servicos'}
-            onClick={() => onTabChange('servicos')}
-            className={`flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 py-2 px-1.5 sm:px-3.5 rounded-xl transition-all cursor-pointer ${
-              activeTab === 'servicos'
-                ? 'font-extrabold bg-amber-500/10'
-                : 'text-neutral-400 hover:text-white font-semibold'
-            }`}
-            style={activeTab === 'servicos' ? { color: primaryColor } : undefined}
-          >
-            <Scissors size={16} />
-            <span className="text-[11px] sm:text-xs tracking-tight">Serviços</span>
-          </button>
-
-          {/* Área do Cliente */}
           <button
             type="button"
             role="tab"
@@ -375,7 +301,6 @@ const BookingHeader: React.FC<BookingHeaderProps> = ({
             <span className="text-[11px] sm:text-xs tracking-tight">Minha Área</span>
           </button>
 
-          {/* Sobre nós */}
           <button
             type="button"
             role="tab"
@@ -393,16 +318,16 @@ const BookingHeader: React.FC<BookingHeaderProps> = ({
           </button>
         </div>
 
-        {/* External WhatsApp contact shortcut outside role="tablist" */}
+        {/* Mobile WhatsApp único (desktop já está no topo) */}
         {whatsappUrl && (
           <a
             href={whatsappUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-neutral-300 hover:text-emerald-400 hover:bg-emerald-500/10 transition-colors shrink-0"
+            aria-label="Conversar no WhatsApp"
+            className="sm:hidden size-9 rounded-xl bg-neutral-900 border border-neutral-800 text-emerald-400 flex items-center justify-center shrink-0"
           >
-            <MessageCircle size={15} />
-            <span>Fale conosco</span>
+            <MessageCircle size={16} />
           </a>
         )}
       </div>

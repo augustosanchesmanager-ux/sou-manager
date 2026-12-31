@@ -189,34 +189,32 @@ export const DailySummary: React.FC = () => {
       )}
 
       <main className="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 pt-6">
-        <div className="mb-6 rounded-2xl bg-card border border-line p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+        <div className="mb-6 rounded-xl bg-card dark:bg-card-dark border border-line dark:border-border-dark p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
           <div className="flex items-start sm:items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-primary/20 border border-primary/30 flex items-center justify-center text-primary-dark shrink-0">
+            <div className="w-9 h-9 rounded-xl bg-primary/15 border border-primary/30 flex items-center justify-center text-primary-dark dark:text-primary shrink-0">
               {activeShift === 'morning' ? <Sunrise className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
             </div>
             <div>
-              <div className="flex items-center gap-2">
-                <span className="text-sm font-semibold text-[#191611] dark:text-[#F4EFE6]">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-sm font-bold text-ink dark:text-white">
                   {activeShift === 'morning'
-                    ? 'Briefing da Manhã (Previsão, Ocupação e Alertas do Dia)'
-                    : 'Fechamento da Noite (Caixa Realizado, Comissões e Auditoria)'}
+                    ? 'Briefing da Manhã'
+                    : 'Fechamento da Noite'}
                 </span>
-                <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-primary/20 text-primary-dark border border-primary/30">
+                <span className="text-xs px-2 py-0.5 rounded-xl bg-cream dark:bg-surface-dark text-ink-soft border border-line dark:border-border-dark">
                   {activeShift === 'morning' ? `Disparo ${settings.morningTime}` : `Disparo ${settings.eveningTime}`}
                 </span>
               </div>
               <p className="text-xs text-ink-soft mt-0.5">
                 {activeShift === 'morning'
-                  ? 'Mostra a previsão real da agenda, janelas livres por profissional, clientes do Clube dos Chefes e despesas vencendo na data.'
-                  : 'Separa dinheiro real no caixa de créditos do Clube dos Chefes e destaca comandas em aberto antes de encerrar o turno.'}
+                  ? 'Previsão da agenda, janelas livres por profissional e assinantes do Clube.'
+                  : 'Caixa realizado separado de créditos do Clube e alertas de comandas em aberto.'}
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2 shrink-0 text-xs font-mono text-[#6B6252] dark:text-stone-400">
-            <span className="px-2.5 py-1 rounded-lg bg-surface-dark border border-border-dark">
-              Data: <strong className="text-primary-dark">{selectedDate}</strong>
-            </span>
-          </div>
+          <span className="px-3 py-1 rounded-xl bg-cream dark:bg-surface-dark border border-line dark:border-border-dark text-xs font-semibold text-ink-soft shrink-0">
+            Data: <strong className="text-ink dark:text-white">{selectedDate}</strong>
+          </span>
         </div>
 
         {error && (

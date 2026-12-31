@@ -105,11 +105,11 @@ export const ReportsProductsByStaffView: React.FC<ReportsProductsByStaffViewProp
       </div>
 
       {loading ? (
-        <div className="p-8 text-center text-xs text-ink-soft">
+        <div className="px-4 py-3 text-sm text-ink-soft">
           Carregando vendas por profissional...
         </div>
       ) : filteredRows.length === 0 ? (
-        <div className="p-8 text-center text-xs text-ink-soft">
+        <div className="px-4 py-3 text-sm text-ink-soft">
           Nenhuma venda de produto ou meta encontrada para os filtros selecionados.
         </div>
       ) : (

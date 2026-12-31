@@ -1,5 +1,4 @@
 import React from 'react';
-import { Award, Users, CreditCard, Sparkles } from 'lucide-react';
 
 interface ChefClubStats {
   activeSubscriptions: number;
@@ -14,77 +13,56 @@ interface ReportsChefClubTabProps {
 }
 
 export const ReportsChefClubTab: React.FC<ReportsChefClubTabProps> = ({ stats, loading }) => {
+  if (loading) {
+    return (
+      <div className="rounded-xl border border-line dark:border-border-dark bg-card dark:bg-card-dark px-4 py-3 text-sm text-ink-soft">
+        Carregando indicadores do Clube dos Chefes...
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
-      <div className="bg-card border border-line rounded-xl p-5 flex items-center justify-between">
+      <section className="rounded-xl border border-line dark:border-border-dark bg-card dark:bg-card-dark p-4 sm:p-6 shadow-xs space-y-4">
         <div>
-          <h3 className="text-sm font-semibold text-ink">
-            Indicadores do Clube dos Chefes
-          </h3>
-          <p className="text-xs text-ink-soft mt-0.5">
-            Consolidado de assinaturas ativas, consumo de créditos e plano mais popular da unidade.
+          <span className="text-xs font-semibold text-ink-soft block">
+            Assinaturas Ativas · Clube dos Chefes
+          </span>
+          <div className="mt-1 font-display text-[32px] sm:text-[40px] font-extrabold tabular-nums tracking-tight leading-none text-ink dark:text-white">
+            {stats.activeSubscriptions}
+          </div>
+          <p className="mt-2 text-xs text-ink-soft">
+            Consolidado de clientes recorrentes ativos e saldo real de créditos.
           </p>
         </div>
-        <Award className="w-6 h-6 text-primary-dark dark:text-primary" />
-      </div>
 
-      {loading ? (
-        <div className="p-8 text-center text-xs text-ink-soft">
-          Carregando indicadores do Clube...
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-          <div className="bg-card border border-primary/50 rounded-xl p-5 flex flex-col justify-between">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-primary-dark dark:text-primary">
-                Assinaturas Ativas
-              </span>
-              <Users className="w-4 h-4 text-primary-dark dark:text-primary" />
-            </div>
-            <div className="mt-3 text-2xl font-bold text-ink">
-              {stats.activeSubscriptions}
-            </div>
-            <div className="mt-1 text-xs text-ink-soft">Clientes recorrentes ativos</div>
-          </div>
-
-          <div className="bg-card border border-line rounded-xl p-5 flex flex-col justify-between">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-soft">
-                Créditos Disponíveis
-              </span>
-              <CreditCard className="w-4 h-4 text-emerald-400" />
-            </div>
-            <div className="mt-3 text-2xl font-bold text-emerald-400">
+        <div className="border-t border-line dark:border-border-dark pt-4 grid grid-cols-3 gap-4">
+          <div>
+            <span className="text-xs text-ink-soft block">Créditos disponíveis</span>
+            <span className="mt-1 block font-display text-lg font-bold tabular-nums text-success">
               {stats.totalCreditsAvailable}
-            </div>
-            <div className="mt-1 text-xs text-ink-soft">Saldo atual de serviços em aberto</div>
+            </span>
           </div>
 
-          <div className="bg-card border border-line rounded-xl p-5 flex flex-col justify-between">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-soft">
-                Créditos Utilizados
-              </span>
-              <Award className="w-4 h-4 text-ink-soft" />
-            </div>
-            <div className="mt-3 text-2xl font-bold text-ink">
+          <div>
+            <span className="text-xs text-ink-soft block">Créditos utilizados</span>
+            <span className="mt-1 block font-display text-lg font-bold tabular-nums text-ink dark:text-white">
               {stats.totalCreditsUsed}
-            </div>
-            <div className="mt-1 text-xs text-ink-soft">Total consumido pelos assinantes</div>
+            </span>
           </div>
 
-          <div className="bg-card border border-line rounded-xl p-5 flex flex-col justify-between">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-soft">
-                Plano Mais Popular
-              </span>
-              <Sparkles className="w-4 h-4 text-primary-dark dark:text-primary" />
-            </div>
-            <div className="mt-3 text-lg font-bold text-ink truncate">
-              {stats.popularPlan || 'Nenhum plano'}
-            </div>
-            <div className="mt-1 text-xs text-ink-soft">Maior base de assinantes ativos</div>
+          <div>
+            <span className="text-xs text-ink-soft block">Plano mais popular</span>
+            <span className="mt-1 block font-display text-lg font-bold text-ink dark:text-white truncate">
+              {stats.popularPlan || 'Nenhum'}
+            </span>
           </div>
+        </div>
+      </section>
+
+      {stats.activeSubscriptions === 0 && (
+        <div className="rounded-xl border border-line dark:border-border-dark bg-card dark:bg-card-dark px-4 py-3 text-sm text-ink-soft">
+          Nenhuma assinatura ativa no Clube dos Chefes neste momento.
         </div>
       )}
     </div>

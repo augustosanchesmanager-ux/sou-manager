@@ -10,8 +10,8 @@
  * - Strict 2-way sync with selectedServiceIds
  */
 
-import React, { useMemo } from 'react';
-import { Clock, Check, Scissors, Flame, Star } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { Clock, Check, Scissors, Flame, Star, Search, X } from 'lucide-react';
 import type { PublicService } from '../hooks/types';
 import { getPopularServices } from '../utils/upsellRecommendation';
 
@@ -28,16 +28,53 @@ export const ServicesGridSelector: React.FC<ServicesGridSelectorProps> = ({
   onToggleService,
   formatPriceBRL,
 }) => {
-  // Identifica os 2 serviços mais populares/essenciais (ex: Corte e Barba)
-  const popularServices = useMemo(() => {
-    if (services.length < 3) return [];
-    return getPopularServices(services, 2);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
+
+  const categories = useMemo(() => {
+    const set = new Set<string>();
+    services.forEach((s) => {
+      if (s.category && s.category.trim()) {
+        set.add(s.category.trim());
+      }
+    });
+    return Array.from(set);
   }, [services]);
+
+  const showFilterBar = services.length >= 6 || categories.length >= 2;
+  const isFiltering = searchQuery.trim().length > 0 || selectedCategory !== 'ALL';
+
+  const filteredServices = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return services.filter((s) => {
+      if (selectedCategory !== 'ALL' && (s.category || '').trim() !== selectedCategory) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        s.name.toLowerCase().includes(q) ||
+        (s.category || '').toLowerCase().includes(q) ||
+        (s.description || '').toLowerCase().includes(q)
+      );
+    });
+  }, [services, searchQuery, selectedCategory]);
+
+  // Identifica os 2 mais pedidos apenas sem filtro ativo — e remove da lista abaixo (zero duplicação)
+  const popularServices = useMemo(() => {
+    if (isFiltering || services.length < 4) return [];
+    return getPopularServices(services, 2);
+  }, [services, isFiltering]);
+
+  const remainingServices = useMemo(() => {
+    if (popularServices.length === 0) return filteredServices;
+    const popularIds = new Set(popularServices.map((s) => s.id));
+    return filteredServices.filter((s) => !popularIds.has(s.id));
+  }, [filteredServices, popularServices]);
 
   if (services.length === 0) {
     return (
-      <div className="p-8 text-center bg-neutral-950 border border-neutral-800 rounded-2xl space-y-2">
-        <Scissors className="w-8 h-8 text-neutral-600 mx-auto" />
+      <div className="p-4 text-center bg-neutral-950 border border-neutral-800 rounded-xl flex items-center justify-center gap-2">
+        <Scissors className="w-4 h-4 text-neutral-500" />
         <p className="text-xs text-neutral-400">Nenhum serviço disponível no momento.</p>
       </div>
     );
@@ -48,16 +85,16 @@ export const ServicesGridSelector: React.FC<ServicesGridSelectorProps> = ({
 
     return (
       <button
-        key={isPopularHighlight ? `popular-${service.id}` : service.id}
+        key={service.id}
         type="button"
         onClick={() => onToggleService(service)}
         aria-pressed={isSelected}
-        className={`w-full text-left p-3 sm:p-3.5 rounded-2xl border transition-all duration-150 cursor-pointer flex flex-col justify-between min-h-[128px] active:scale-[0.98] relative ${
+        className={`w-full text-left p-3 sm:p-3.5 rounded-xl border transition-all duration-150 cursor-pointer flex flex-col justify-between min-h-[120px] active:scale-[0.98] relative ${
           isSelected
             ? 'bg-amber-500/15 border-amber-500 ring-1 ring-amber-500 shadow-md'
             : isPopularHighlight
-            ? 'bg-gradient-to-b from-neutral-900 via-neutral-900/95 to-neutral-950 border-amber-500/30 hover:border-amber-500/60 shadow-sm'
-            : 'bg-neutral-900/90 border-neutral-800 hover:border-neutral-700'
+            ? 'bg-neutral-950 border-amber-500/35 hover:border-amber-500/65'
+            : 'bg-neutral-950/80 border-neutral-800 hover:border-neutral-700'
         }`}
       >
         {/* Top row: Category / Mais Pedido Badge & Selection Checkbox Indicator */}
@@ -92,7 +129,7 @@ export const ServicesGridSelector: React.FC<ServicesGridSelectorProps> = ({
 
         {/* Service illustrative photo */}
         {service.image_url && (
-          <div className="my-2 relative overflow-hidden rounded-xl bg-neutral-800/50 aspect-[16/10] w-full">
+          <div className="my-2 relative overflow-hidden rounded-lg bg-neutral-800/50 aspect-[16/10] w-full">
             <img
               src={service.image_url}
               alt={service.name}
@@ -113,7 +150,7 @@ export const ServicesGridSelector: React.FC<ServicesGridSelectorProps> = ({
         </div>
 
         {/* Bottom Row: Duration and Price */}
-        <div className="flex items-center justify-between gap-1 pt-1 border-t border-neutral-800/60 w-full text-xs">
+        <div className="flex items-center justify-between gap-1 pt-1.5 border-t border-neutral-800/60 w-full text-xs">
           <span className="flex items-center gap-1 text-[11px] text-neutral-300 font-medium">
             <Clock size={11} className="text-amber-400 flex-shrink-0" />
             <span>{service.duration} min</span>
@@ -129,16 +166,70 @@ export const ServicesGridSelector: React.FC<ServicesGridSelectorProps> = ({
 
   return (
     <fieldset className="space-y-4 border-0 p-0 m-0 min-w-0 w-full" aria-label="Seleção de serviços">
-      {/* 1. Destaque dos Mais Pedidos (se houver catálogo com 3+ itens) */}
+      {/* Busca e filtro por categoria (essencial para catálogos com 6+ serviços) */}
+      {showFilterBar && (
+        <div className="space-y-2.5">
+          <div className="relative">
+            <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 pointer-events-none" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Buscar serviço (ex: corte, barba, progressiva)..."
+              aria-label="Buscar serviço"
+              className="w-full pl-9 pr-9 py-2.5 rounded-xl bg-neutral-950 border border-neutral-800 focus:border-amber-500 text-xs sm:text-sm text-white placeholder:text-neutral-500 outline-none transition-colors"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label="Limpar busca"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-neutral-400 hover:text-white cursor-pointer"
+              >
+                <X size={14} />
+              </button>
+            )}
+          </div>
+
+          {categories.length >= 2 && (
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+              <button
+                type="button"
+                onClick={() => setSelectedCategory('ALL')}
+                className={`px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ${
+                  selectedCategory === 'ALL'
+                    ? 'bg-amber-500 text-neutral-950'
+                    : 'bg-neutral-950 border border-neutral-800 text-neutral-300 hover:border-neutral-700'
+                }`}
+              >
+                Todos ({services.length})
+              </button>
+              {categories.map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setSelectedCategory(cat)}
+                  className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                    selectedCategory === cat
+                      ? 'bg-amber-500 text-neutral-950 font-bold'
+                      : 'bg-neutral-950 border border-neutral-800 text-neutral-300 hover:border-neutral-700'
+                  }`}
+                >
+                  {cat}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* 1. Destaque dos Mais Pedidos (sem repetir abaixo) */}
       {popularServices.length > 0 && (
         <div className="space-y-2 min-w-0">
-          <div className="flex items-center justify-between">
-            <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-amber-400">
-              <Flame size={14} className="text-amber-400 fill-amber-400/20" />
-              Favoritos dos Clientes
-            </span>
-            <span className="text-[11px] text-neutral-400">Mais escolhidos</span>
-          </div>
+          <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-amber-400">
+            <Flame size={14} className="text-amber-400 fill-amber-400/20" />
+            Mais Pedidos
+          </span>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 w-full min-w-0">
             {popularServices.map((service) => renderServiceCard(service, true))}
@@ -146,20 +237,38 @@ export const ServicesGridSelector: React.FC<ServicesGridSelectorProps> = ({
         </div>
       )}
 
-      {/* 2. Divisor de Categoria / Catálogo Geral */}
-      {popularServices.length > 0 && (
+      {/* 2. Divisor */}
+      {popularServices.length > 0 && remainingServices.length > 0 && (
         <div className="flex items-center gap-2 pt-1 pb-0.5">
           <span className="text-[11px] font-bold uppercase tracking-wider text-neutral-400">
-            Todos os Serviços
+            Outros Serviços
           </span>
           <div className="h-px flex-1 bg-neutral-800/80" />
         </div>
       )}
 
-      {/* 3. Grade Responsiva com Todos os Serviços (sem corte horizontal em desktop/tablet) */}
-      <div className="grid grid-cols-2 md:grid-cols-3 gap-2.5 sm:gap-3 w-full">
-        {services.map((service) => renderServiceCard(service, false))}
-      </div>
+      {/* 3. Grade com os demais serviços (ou resultado filtrado) */}
+      {remainingServices.length === 0 && popularServices.length === 0 ? (
+        <div className="p-4 rounded-xl bg-neutral-950 border border-neutral-800 flex items-center justify-between gap-3">
+          <p className="text-xs text-neutral-300">
+            Nenhum serviço encontrado para este filtro.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setSearchQuery('');
+              setSelectedCategory('ALL');
+            }}
+            className="px-3 py-1.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-xs font-bold text-white shrink-0 cursor-pointer"
+          >
+            Ver todos
+          </button>
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 md:grid-cols-3 gap-2.5 sm:gap-3 w-full">
+          {remainingServices.map((service) => renderServiceCard(service, false))}
+        </div>
+      )}
     </fieldset>
   );
 };

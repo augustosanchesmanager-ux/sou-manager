@@ -45,36 +45,35 @@ const AccountsReceivableFilters: React.FC<AccountsReceivableFiltersProps> = ({
     onResetFilters,
 }) => {
     return (
-        <section className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm dark:border-border-dark dark:bg-card-dark">
+        <section className="rounded-xl border border-line dark:border-border-dark bg-card dark:bg-card-dark p-4 shadow-xs">
             <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
                 <div className="min-w-0">
-                    <p className="text-[11px] font-black uppercase tracking-[0.16em] text-slate-400">Lista operacional</p>
-                    <h3 className="text-base font-black text-slate-950 dark:text-white">
+                    <h3 className="font-display text-sm font-bold text-ink dark:text-white">
                         {listScopeLabel}
                     </h3>
-                    <p className="mt-1 text-xs font-semibold text-slate-500 dark:text-slate-400">
+                    <p className="mt-0.5 text-xs text-ink-soft">
                         {dateScopeLabel} · Ordenado por {selectedSortLabel.toLowerCase()}
                     </p>
                 </div>
 
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-                    <label className="inline-flex items-center gap-2 rounded-xl border border-slate-200 dark:border-border-dark bg-white dark:bg-card-dark px-3 py-2 text-xs font-bold text-slate-700 dark:text-slate-200">
-                        <CalendarRange className="h-4 w-4 text-slate-400" />
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                    <label className="inline-flex items-center gap-2 rounded-xl border border-line dark:border-border-dark bg-cream/60 dark:bg-surface-dark px-3 py-2 text-xs font-semibold text-ink dark:text-white">
+                        <CalendarRange className="h-4 w-4 text-ink-soft" />
                         <input
                             type="month"
                             value={filterMonth}
                             onChange={(event) => onFilterMonthChange(event.target.value)}
-                            className="bg-transparent text-xs font-bold text-slate-700 dark:text-slate-200 outline-none [color-scheme:light] dark:[color-scheme:dark]"
+                            className="bg-transparent text-xs font-semibold text-ink dark:text-white outline-none [color-scheme:light] dark:[color-scheme:dark]"
                         />
                     </label>
 
-                    <label className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-black text-slate-600 dark:border-white/10 dark:bg-white/5 dark:text-slate-300">
-                        <ArrowUpDown className="size-4 text-slate-400" />
+                    <label className="inline-flex items-center gap-2 rounded-xl border border-line dark:border-border-dark bg-cream/60 dark:bg-surface-dark px-3 py-2 text-xs font-semibold text-ink-soft">
+                        <ArrowUpDown className="size-4 text-ink-soft" />
                         Ordenar
                         <select
                             value={sortKey}
                             onChange={(event) => onSortKeyChange(event.target.value as SortKey)}
-                            className="min-w-[9.5rem] bg-transparent text-xs font-black text-slate-800 outline-none dark:text-white"
+                            className="min-w-[9.5rem] bg-transparent text-xs font-semibold text-ink outline-none dark:text-white"
                         >
                             {SORT_OPTIONS.map((option) => (
                                 <option key={option.key} value={option.key}>{option.label}</option>
@@ -85,12 +84,12 @@ const AccountsReceivableFilters: React.FC<AccountsReceivableFiltersProps> = ({
                     <button
                         type="button"
                         onClick={onToggleShowFilters}
-                        className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-black text-slate-700 shadow-sm transition hover:bg-slate-50 dark:border-white/10 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10"
+                        className="inline-flex items-center justify-center gap-2 rounded-xl border border-line dark:border-border-dark bg-card dark:bg-surface-dark px-3 py-2 text-xs font-semibold text-ink dark:text-white hover:border-primary/40 transition-colors"
                     >
-                        <SlidersHorizontal className="size-4" />
+                        <SlidersHorizontal className="size-4 text-ink-soft" />
                         Filtros
                         {activeFilterCount > 0 && (
-                            <span className="rounded-full bg-primary px-2 py-0.5 text-[10px] text-night">
+                            <span className="rounded-xl bg-primary px-2 py-0.5 text-[11px] font-bold text-night">
                                 {activeFilterCount}
                             </span>
                         )}

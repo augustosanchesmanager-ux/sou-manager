@@ -48,6 +48,11 @@ const SupportWidget: React.FC<{ avoidBottomNav?: boolean }> = ({ avoidBottomNav 
     const canAccessWhatsApp = isWhatsAppInboxAccessRole(accessRole) && can('whatsapp');
     const isOnWhatsAppInbox = location.pathname.startsWith('/whatsapp-inbox');
     const isOnSchedulePage = location.pathname === '/schedule';
+    const isOnPublicOrAuthRoute =
+        location.pathname === '/' ||
+        location.pathname.startsWith('/login') ||
+        location.pathname.startsWith('/register') ||
+        location.pathname.startsWith('/support');
     const isEsteticaApp = appSlug === 'estetica';
     const assistantProductName = isEsteticaApp ? 'Sou.Manager | Estética' : 'Sou.Manager | Barber';
     const assistantTitle = `Assistente SMG | ${assistantProductName}`;
@@ -139,6 +144,10 @@ const SupportWidget: React.FC<{ avoidBottomNav?: boolean }> = ({ avoidBottomNav 
             );
         });
     };
+
+    if (!isOnPublicOrAuthRoute) {
+        return null;
+    }
 
     return (
         <>

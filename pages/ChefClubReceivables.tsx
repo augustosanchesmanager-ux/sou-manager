@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Ban, CalendarRange, CheckCircle2, CreditCard, Search, WalletCards } from 'lucide-react';
+import { Ban, CalendarRange, CheckCircle2, CreditCard, Search } from 'lucide-react';
 import Toast from '../components/Toast';
 import Modal from '../components/ui/Modal';
 import { useAuth } from '../context/AuthContext';
@@ -249,61 +249,83 @@ const ChefClubReceivables: React.FC = () => {
     const selectedCancelSubStatus = selectedCancel ? subscriptions[selectedCancel.subscription_id]?.status : undefined;
     const isCancelSubscriptionSelectable = selectedCancel ? selectedCancelSubStatus !== 'canceled' : false;
 
+    const hasOverdueClub = totals.statusCounts.overdue > 0;
+
     return (
-        <div className="mx-auto w-full max-w-7xl space-y-6 p-4 pb-20 md:p-6">
+        <div className="mx-auto w-full max-w-7xl space-y-6 pb-16">
             {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
 
-            <section className="overflow-hidden rounded-2xl border border-white/10 bg-night text-white shadow-sm">
-                <div className="grid gap-5 p-5 md:grid-cols-[1fr_auto] md:items-end md:p-6">
-                    <div className="max-w-3xl">
-                        <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs font-semibold text-primary-light">
-                            <WalletCards className="h-4 w-4" />
-                            Caixa recorrente do Club dos Chefes
-                        </div>
-                        <h1 className="mt-4 text-2xl font-black leading-tight md:text-3xl">Recebimentos do Clube</h1>
-                        <p className="mt-2 max-w-2xl text-sm font-medium leading-6 text-slate-200">
-                            Baixe mensalidades, libere créditos do ciclo e mantenha a receita recorrente conectada ao financeiro real da barbearia.
-                        </p>
-                    </div>
-
-                    <div className="flex flex-col gap-2 sm:flex-row">
-                        <button
-                            onClick={() => navigate('/chef-club-subscriptions')}
-                            className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/10 px-4 py-3 text-sm font-bold text-white transition-colors hover:bg-white/15 focus:outline-none focus:ring-2 focus:ring-primary/40"
-                        >
-                            <span className="material-symbols-outlined text-base">group</span>
-                            Assinaturas
-                        </button>
-                        <button
-                            onClick={fetchReceivables}
-                            disabled={loading}
-                            className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#E5A158] px-4 py-3 text-sm font-bold text-[#171717] transition-colors hover:bg-[#D97706] focus:outline-none focus:ring-2 focus:ring-[#E5A158]/40 disabled:cursor-not-allowed disabled:opacity-70"
-                        >
-                            <span className="material-symbols-outlined text-base">{loading ? 'progress_activity' : 'sync'}</span>
-                            Atualizar
-                        </button>
-                    </div>
+            {/* Cabeçalho + 1 Ação Principal */}
+            <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                <div>
+                    <h1 className="font-display text-2xl sm:text-3xl font-bold text-ink dark:text-white tracking-tight">
+                        Club dos Chefes · Recebimentos
+                    </h1>
+                    <p className="mt-1 text-sm text-ink-soft">
+                        Baixa de mensalidades e liberação de créditos do ciclo conectados ao caixa.
+                    </p>
                 </div>
-            </section>
 
-            <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-                {metricCards.map((metric) => (
-                    <div
-                        key={metric.label}
-                        className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-card-dark"
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                        type="button"
+                        onClick={() => navigate('/chef-club-subscriptions')}
+                        className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary hover:bg-primary-dark px-4 py-2.5 text-sm font-bold text-night shadow-xs transition-colors"
                     >
-                        <div className="flex items-start justify-between gap-3">
-                            <div>
-                                <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">{metric.label}</p>
-                                <p className={`mt-2 text-xl font-black ${metric.tone}`}>{metric.value}</p>
+                        <span className="material-symbols-outlined text-base">group</span>
+                        Assinaturas
+                    </button>
+                    <button
+                        type="button"
+                        onClick={fetchReceivables}
+                        disabled={loading}
+                        className="inline-flex items-center justify-center gap-2 rounded-xl border border-line dark:border-border-dark bg-card dark:bg-card-dark px-3 py-2.5 text-xs font-semibold text-ink-soft hover:text-ink transition-colors disabled:opacity-50"
+                    >
+                        <span className="material-symbols-outlined text-base">{loading ? 'progress_activity' : 'sync'}</span>
+                        Atualizar
+                    </button>
+                </div>
+            </header>
+
+            {/* Bloco Dominante: Vencido grita quando > 0; senão primeiro card lidera */}
+            <section
+                className={`rounded-xl border p-4 sm:p-6 shadow-xs space-y-4 ${
+                    hasOverdueClub
+                        ? 'border-danger/40 bg-danger/[0.04] dark:bg-danger/10'
+                        : 'border-line dark:border-border-dark bg-card dark:bg-card-dark'
+                }`}
+            >
+                {(() => {
+                    const overdueCard = metricCards.find((m) => m.label.toLowerCase().includes('atras') || m.label.toLowerCase().includes('vencid'));
+                    const heroCard = (hasOverdueClub && overdueCard) ? overdueCard : metricCards[0];
+                    const subCards = metricCards.filter((m) => m !== heroCard);
+                    return (
+                        <>
+                            {heroCard && (
+                                <div>
+                                    <span className={`text-xs font-semibold block ${hasOverdueClub ? 'text-danger' : 'text-ink-soft'}`}>
+                                        {heroCard.label}
+                                    </span>
+                                    <p className={`mt-1 font-display text-[32px] sm:text-[40px] font-extrabold tabular-nums tracking-tight leading-none ${hasOverdueClub ? 'text-danger' : 'text-ink dark:text-white'}`}>
+                                        {heroCard.value}
+                                    </p>
+                                    <p className="mt-2 text-xs text-ink-soft">{heroCard.helper}</p>
+                                </div>
+                            )}
+                            <div className="border-t border-line dark:border-border-dark pt-4 grid grid-cols-2 lg:grid-cols-4 gap-4">
+                                {subCards.map((metric) => (
+                                    <div key={metric.label}>
+                                        <span className="text-xs text-ink-soft block">{metric.label}</span>
+                                        <p className={`mt-1 font-display text-lg font-bold tabular-nums ${metric.tone}`}>
+                                            {metric.value}
+                                        </p>
+                                        <p className="text-xs text-ink-soft">{metric.helper}</p>
+                                    </div>
+                                ))}
                             </div>
-                            <span className="material-symbols-outlined rounded-xl border border-primary/25 bg-primary/10 p-2 text-primary-dark">
-                                {metric.icon}
-                            </span>
-                        </div>
-                        <p className="mt-3 text-xs font-medium leading-5 text-slate-500 dark:text-slate-400">{metric.helper}</p>
-                    </div>
-                ))}
+                        </>
+                    );
+                })()}
             </section>
 
             <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-card-dark">
@@ -398,15 +420,18 @@ const ChefClubReceivables: React.FC = () => {
                                 </tr>
                             ) : filteredReceivables.length === 0 ? (
                                 <tr>
-                                    <td colSpan={8} className="px-6 py-16 text-center">
-                                        <div className="mx-auto flex max-w-sm flex-col items-center">
-                                            <span className="material-symbols-outlined rounded-2xl border border-primary/25 bg-primary/10 p-3 text-3xl text-primary-dark">
-                                                receipt_long
-                                            </span>
-                                            <p className="mt-4 text-base font-black text-slate-900 dark:text-white">Nenhum recebimento encontrado</p>
-                                            <p className="mt-2 text-sm font-medium leading-6 text-slate-500 dark:text-slate-400">
-                                                Ajuste o período ou acompanhe as assinaturas ativas para gerar os ciclos de cobrança do Clube.
+                                    <td colSpan={8} className="px-4 py-4">
+                                        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                                            <p className="text-sm text-ink-soft">
+                                                <strong className="text-ink dark:text-white">Nenhum recebimento encontrado</strong> — ajuste o período ou confira as assinaturas ativas.
                                             </p>
+                                            <button
+                                                type="button"
+                                                onClick={() => navigate('/chef-club-subscriptions')}
+                                                className="px-3 py-1.5 rounded-xl border border-line dark:border-border-dark bg-cream/60 dark:bg-surface-dark text-xs font-semibold text-ink dark:text-white hover:border-primary/40 shrink-0"
+                                            >
+                                                Ver Assinaturas
+                                            </button>
                                         </div>
                                     </td>
                                 </tr>

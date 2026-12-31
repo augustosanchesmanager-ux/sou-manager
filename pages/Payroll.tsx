@@ -515,78 +515,91 @@ const Payroll: React.FC = () => {
     };
 
     return (
-        <div className="space-y-8 animate-fade-in relative pb-10">
+        <div className="space-y-6 animate-fade-in relative pb-10">
             {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
 
-            <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+            <header className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
                 <div>
-                    <h2 className="text-3xl font-bold text-slate-900 dark:text-white tracking-tight">
-                        Repasse de Comissoes
-                    </h2>
-                    <p className="text-slate-500 mt-1">
-                        Apuracao por regime de caixa de {startDate} ate {endDate}.
+                    <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-ink dark:text-white tracking-tight">
+                        Comissões &amp; Repasses
+                    </h1>
+                    <p className="text-sm text-ink-soft mt-0.5">
+                        Fechamento de repasses de {startDate} até {endDate}, calculado sobre pagamentos já liquidados no caixa.
                     </p>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                     <button
                         type="button"
                         onClick={() => {
                             setAdvanceModalStaffId(null);
                             setAdvanceModalOpen(true);
                         }}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold rounded-lg shadow-sm shadow-amber-500/20 transition-colors"
+                        className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-primary hover:bg-primary-dark text-night text-sm font-bold rounded-xl shadow-xs transition-colors"
                     >
                         <span className="material-symbols-outlined text-[18px]">payments</span>
                         Lançar Vale
                     </button>
                     <button onClick={fetchData} className={btnGhost}>
-                        <span className="material-symbols-outlined text-[20px]">refresh</span>
+                        <span className="material-symbols-outlined text-[18px]">refresh</span>
                         Atualizar
                     </button>
                 </div>
-            </div>
+            </header>
 
-            <div className="bg-slate-50 dark:bg-white/[0.02] border border-slate-200 dark:border-border-dark rounded-xl p-3.5 flex items-center gap-3 text-xs text-slate-600 dark:text-slate-400">
-                <span className="material-symbols-outlined text-emerald-500 text-lg">verified</span>
-                <span>
-                    <strong>Regime de Caixa (ADR-030):</strong> Apuração baseada na data de liquidação dos pagamentos (<code className="text-slate-700 dark:text-slate-300 font-mono">comanda_payments</code> com status = 'paid'), expurgando estornos (<code className="text-slate-700 dark:text-slate-300 font-mono">C1</code>) e consolidando múltiplos serviços por comanda (<code className="text-slate-700 dark:text-slate-300 font-mono">C2</code>).
-                </span>
-            </div>
+            {/* Abas unificadas: Comissões (Produção) | Repasse & Folha */}
+            <nav aria-label="Abas de comissões e repasse" className="inline-flex items-center gap-1 rounded-xl border border-line dark:border-border-dark bg-card dark:bg-card-dark p-1">
+                <button
+                    type="button"
+                    onClick={() => navigate('/commissions')}
+                    className="px-4 py-2 rounded-lg text-xs font-semibold text-ink-soft hover:text-ink dark:hover:text-white transition-colors cursor-pointer"
+                >
+                    Apuração de Comissões
+                </button>
+                <button
+                    type="button"
+                    aria-current="page"
+                    className="px-4 py-2 rounded-lg text-xs font-bold bg-primary/15 text-primary-dark dark:text-primary border border-primary/30 cursor-pointer"
+                >
+                    Fechamento &amp; Repasse
+                </button>
+            </nav>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                <MetricCard
-                    label="Total Apurado"
-                    value={brl(kpis.totalGross)}
-                    tone="brass"
-                    icon="account_balance_wallet"
-                    helper={
-                        kpis.totalBonuses > 0
-                            ? `Base liquidada + ${brl(kpis.totalBonuses)} em bônus`
-                            : 'Base liquidada no período'
-                    }
-                />
-                <MetricCard
-                    label="Vales Deduzidos"
-                    value={brl(kpis.totalAdvances)}
-                    tone="negative"
-                    icon="money_off"
-                    helper="Abatimentos em regime FIFO"
-                />
-                <MetricCard
-                    label="Total Líquido"
-                    value={brl(kpis.totalNet)}
-                    tone="positive"
-                    icon="payments"
-                    helper={`A pagar: ${brl(kpis.totalToPay)} • Pago: ${brl(kpis.totalPaid)}`}
-                />
-                <MetricCard
-                    label="Profissionais Elegíveis"
-                    value={String(filteredRows.length)}
-                    tone="neutral"
-                    icon="groups"
-                    helper="Equipe ativa comissionada"
-                />
-            </div>
+            {/* Bloco Dominante: Total Líquido a Repassar + Subordinados */}
+            <section className="rounded-xl border border-line dark:border-border-dark bg-card dark:bg-card-dark p-4 sm:p-6 shadow-xs space-y-4">
+                <div>
+                    <span className="text-xs font-semibold text-ink-soft block">Total Líquido a Repassar</span>
+                    <div className="mt-1 font-display text-[32px] sm:text-[40px] font-extrabold tabular-nums tracking-tight leading-none text-success">
+                        {brl(kpis.totalNet)}
+                    </div>
+                    <p className="mt-2 text-xs text-ink-soft">
+                        A pagar: <strong className="text-ink dark:text-white tabular-nums">{brl(kpis.totalToPay)}</strong> · Pago: <strong className="text-success tabular-nums">{brl(kpis.totalPaid)}</strong>
+                    </p>
+                </div>
+
+                <div className="border-t border-line dark:border-border-dark pt-4 grid grid-cols-3 gap-4">
+                    <div>
+                        <span className="text-xs text-ink-soft block">Total Apurado</span>
+                        <span className="mt-1 block font-display text-lg font-bold tabular-nums text-ink dark:text-white">
+                            {brl(kpis.totalGross)}
+                        </span>
+                        <span className="text-xs text-ink-soft">
+                            {kpis.totalBonuses > 0 ? `+ ${brl(kpis.totalBonuses)} em bônus` : 'Base liquidada'}
+                        </span>
+                    </div>
+                    <div>
+                        <span className="text-xs text-ink-soft block">Vales Deduzidos</span>
+                        <span className={`mt-1 block font-display text-lg font-bold tabular-nums ${kpis.totalAdvances > 0 ? 'text-danger' : 'text-ink-soft'}`}>
+                            {brl(kpis.totalAdvances)}
+                        </span>
+                    </div>
+                    <div>
+                        <span className="text-xs text-ink-soft block">Profissionais Elegíveis</span>
+                        <span className="mt-1 block font-display text-lg font-bold tabular-nums text-ink dark:text-white">
+                            {filteredRows.length}
+                        </span>
+                    </div>
+                </div>
+            </section>
 
             <div className="bg-white dark:bg-card-dark p-4 rounded-xl border border-slate-200 dark:border-border-dark space-y-4">
                 <div className="flex flex-col md:flex-row gap-4">

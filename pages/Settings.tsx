@@ -11,13 +11,6 @@ import { useNotificationPreferences } from '../src/hooks/useNotificationPreferen
 import { useViaCep } from '../src/hooks/useViaCep';
 import { AuditPinSection } from '../components/settings/AuditPinSection';
 import { BusinessRulesSection } from '../components/settings/BusinessRulesSection';
-import {
-    REFUND_METHODS,
-    DEFAULT_REFUND_METHOD,
-    getTenantRefundMethod,
-    upsertTenantRefundMethod,
-    type RefundMethod,
-} from '../src/lib/finance/refundConfig';
 
 const BR_STATES = [
     'AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA',
@@ -103,6 +96,7 @@ const Settings: React.FC = () => {
     const tenantContext = useTenantOptional();
     const currentTenant = tenantContext?.tenant ?? null;
     const [loading, setLoading] = useState(false);
+    const [activeTab, setActiveTab] = useState<'profile' | 'goals_rules' | 'notifications' | 'security'>('profile');
     const [message, setMessage] = useState<{ type: 'success' | 'error', text: string } | null>(null);
     const { loading: cepLoading, message: cepMessage, fetchAddress } = useViaCep();
     const notificationPreferences = useNotificationPreferences();
@@ -262,46 +256,7 @@ const Settings: React.FC = () => {
         void fetchGoals();
     }, [tenantId]);
 
-    // M4-P8: configuração de reembolso (refund_method por tenant)
-    const [refundMethod, setRefundMethod] = useState<RefundMethod>(DEFAULT_REFUND_METHOD);
-    const [refundLoading, setRefundLoading] = useState(false);
-    const [refundSaving, setRefundSaving] = useState(false);
-    const [refundMessage, setRefundMessage] = useState<{ type: 'success' | 'error', text: string } | null>(null);
     const isManagement = authAccessRole === 'manager' || authAccessRole === 'superadmin';
-
-    useEffect(() => {
-        if (!tenantId || !isManagement) return;
-
-        const fetchRefundMethod = async () => {
-            setRefundLoading(true);
-            try {
-                const result = await getTenantRefundMethod({ tenantId, supabase });
-                setRefundMethod(result.refundMethod);
-            } catch (err) {
-                console.error('[Settings][P8] Erro ao carregar método de reembolso:', err);
-            } finally {
-                setRefundLoading(false);
-            }
-        };
-
-        void fetchRefundMethod();
-    }, [tenantId, isManagement]);
-
-    const handleSaveRefundMethod = async () => {
-        if (!tenantId) return;
-
-        setRefundSaving(true);
-        setRefundMessage(null);
-
-        try {
-            await upsertTenantRefundMethod({ tenantId, refundMethod, supabase });
-            setRefundMessage({ type: 'success', text: 'Método de reembolso atualizado com sucesso.' });
-        } catch (err) {
-            setRefundMessage({ type: 'error', text: (err as Error).message || 'Erro ao salvar método de reembolso.' });
-        } finally {
-            setRefundSaving(false);
-        }
-    };
 
     const handleSaveGoals = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -378,87 +333,184 @@ const Settings: React.FC = () => {
         });
     };
 
+    const totalRequiredFields = 13;
+    const filledRequiredFields = Math.max(0, totalRequiredFields - missingRequired);
+    const completionPct = Math.round((filledRequiredFields / totalRequiredFields) * 100);
+
+    const settingsTabs: Array<{ key: 'profile' | 'goals_rules' | 'notifications' | 'security'; label: string }> = [
+        { key: 'profile', label: 'Cadastro da Barbearia' },
+        { key: 'goals_rules', label: 'Metas & Regras' },
+        { key: 'notifications', label: 'Notificações' },
+        { key: 'security', label: 'Segurança & Plano' },
+    ];
+
     return (
-        <div className="max-w-4xl mx-auto space-y-8 animate-fade-in">
-            <header>
-                <h2 className="text-3xl font-bold text-slate-900 dark:text-white tracking-tight">Configurações</h2>
-                <p className="text-slate-500 mt-1">Gerencie seu perfil, segurança e acompanhe sua utilização.</p>
+        <div className="max-w-5xl mx-auto space-y-6 animate-fade-in pb-16">
+            {/* Cabeçalho + 1 Ação Principal contextual */}
+            <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                <div>
+                    <h2 className="font-display text-2xl sm:text-3xl font-bold text-ink dark:text-white tracking-tight">
+                        Configurações
+                    </h2>
+                    <p className="text-sm text-ink-soft mt-1">
+                        Dados da barbearia, metas, regras de operação, notificações e segurança.
+                    </p>
+                </div>
+
+                {activeTab === 'profile' ? (
+                    <button
+                        type="submit"
+                        form="settings-profile-form"
+                        disabled={loading}
+                        className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-primary hover:bg-primary-dark text-night text-sm font-bold shadow-xs transition-colors disabled:opacity-50 shrink-0"
+                    >
+                        {loading ? 'Salvando...' : 'Salvar Cadastro'}
+                    </button>
+                ) : activeTab === 'notifications' ? (
+                    <button
+                        type="submit"
+                        form="settings-notifications-form"
+                        disabled={notificationPreferences.loading || notificationPreferences.saving || notificationPreferences.preferences.length === 0}
+                        className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-primary hover:bg-primary-dark text-night text-sm font-bold shadow-xs transition-colors disabled:opacity-50 shrink-0"
+                    >
+                        {notificationPreferences.saving ? 'Salvando...' : 'Salvar Preferências'}
+                    </button>
+                ) : missingRequired > 0 ? (
+                    <button
+                        type="button"
+                        onClick={() => setActiveTab('profile')}
+                        className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-primary hover:bg-primary-dark text-night text-sm font-bold shadow-xs transition-colors shrink-0"
+                    >
+                        Completar Cadastro
+                    </button>
+                ) : null}
             </header>
+
+            {/* Bloco Dominante: Pendência cadastral grita quando > 0; senão status completo + resumo */}
+            <section
+                className={`rounded-xl border p-4 sm:p-6 shadow-xs space-y-4 ${
+                    missingRequired > 0
+                        ? 'border-amber-500/40 bg-amber-500/[0.05] dark:bg-amber-500/10'
+                        : 'border-line dark:border-border-dark bg-card dark:bg-card-dark'
+                }`}
+            >
+                <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
+                    <div>
+                        <span className={`text-xs font-semibold block ${missingRequired > 0 ? 'text-amber-700 dark:text-amber-300' : 'text-ink-soft'}`}>
+                            {missingRequired > 0 ? 'Pendências no cadastro da barbearia' : 'Cadastro da barbearia'}
+                        </span>
+                        <div
+                            className={`mt-1 font-display text-[32px] sm:text-[40px] font-extrabold tabular-nums tracking-tight leading-none ${
+                                missingRequired > 0 ? 'text-amber-700 dark:text-amber-300' : 'text-success'
+                            }`}
+                        >
+                            {missingRequired > 0 ? `Faltam ${missingRequired} campo(s)` : '100% completo'}
+                        </div>
+                        <p className="mt-2 text-xs text-ink-soft">
+                            {missingRequired > 0
+                                ? `${filledRequiredFields} de ${totalRequiredFields} campos obrigatórios preenchidos (${completionPct}%). Complete para liberar emissão e atendimento completo.`
+                                : 'Todos os dados obrigatórios da barbearia estão preenchidos.'}
+                        </p>
+                    </div>
+                </div>
+
+                <div className="border-t border-line dark:border-border-dark pt-4 grid grid-cols-3 gap-4">
+                    <div>
+                        <span className="text-xs text-ink-soft block">Plano atual</span>
+                        <span className="mt-1 block font-display text-lg font-bold text-ink dark:text-white">
+                            {formatTenantPlanLabel(currentTenant?.plan)}
+                        </span>
+                    </div>
+                    <div>
+                        <span className="text-xs text-ink-soft block">Notificações ativas</span>
+                        <span className="mt-1 block font-display text-lg font-bold tabular-nums text-ink dark:text-white">
+                            {notificationPreferences.preferences.filter((p) => p.enabled).length}/{notificationPreferences.preferences.length || 0}
+                        </span>
+                    </div>
+                    <div>
+                        <span className="text-xs text-ink-soft block">Último acesso</span>
+                        <span className="mt-1 block font-display text-sm font-bold text-ink dark:text-white truncate">
+                            {formatDate(user?.last_sign_in_at)}
+                        </span>
+                    </div>
+                </div>
+            </section>
+
+            {/* Abas limpas em linha única */}
+            <div className="flex items-center gap-1 p-1 bg-card dark:bg-card-dark border border-line dark:border-border-dark rounded-xl overflow-x-auto custom-scrollbar">
+                {settingsTabs.map((tab) => (
+                    <button
+                        key={tab.key}
+                        type="button"
+                        onClick={() => setActiveTab(tab.key)}
+                        className={`px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all ${
+                            activeTab === tab.key
+                                ? 'bg-primary/15 text-primary-dark dark:text-primary border border-primary/30'
+                                : 'text-ink-soft hover:text-ink border border-transparent'
+                        }`}
+                    >
+                        {tab.label}
+                    </button>
+                ))}
+            </div>
 
             {message && (
                 <div className={`p-4 rounded-xl border flex items-center gap-3 animate-fade-in ${message.type === 'success'
-                        ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-500'
-                        : 'bg-red-500/10 border-red-500/20 text-red-500'
+                        ? 'bg-success/10 border-success/25 text-success'
+                        : 'bg-danger/10 border-danger/25 text-danger'
                     }`}>
                     <span className="material-symbols-outlined">
                         {message.type === 'success' ? 'check_circle' : 'error'}
                     </span>
-                    <p className="text-sm font-bold">{message.text}</p>
+                    <p className="text-sm font-semibold">{message.text}</p>
                 </div>
             )}
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                {/* Profile Section */}
-                <section className="bg-white dark:bg-card-dark p-6 rounded-2xl border border-slate-200 dark:border-border-dark shadow-sm md:col-span-2">
-                    <div className="flex items-center gap-3 mb-6">
-                        <span className="material-symbols-outlined text-primary">person_edit</span>
-                        <h3 className="font-bold text-slate-900 dark:text-white">Dados Cadastrais</h3>
-                    </div>
-
-                    <div className={`mb-5 rounded-xl border px-4 py-3 flex items-center justify-between gap-4 ${missingRequired === 0
-                        ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-600'
-                        : 'bg-amber-500/10 border-amber-500/20 text-amber-600'
-                        }`}>
-                        <p className="text-sm font-bold">
-                            {missingRequired === 0
-                                ? 'Cadastro completo. Seu perfil está pronto para operação.'
-                                : `Faltam ${missingRequired} campo(s) obrigatório(s) para completar seu cadastro.`}
-                        </p>
-                        <span className="material-symbols-outlined">{missingRequired === 0 ? 'verified' : 'rule'}</span>
-                    </div>
-
-                    <form onSubmit={handleUpdateProfile} className="space-y-4">
+            {/* ABA 1: CADASTRO */}
+            {activeTab === 'profile' && (
+                <section className="bg-card dark:bg-card-dark p-4 sm:p-6 rounded-xl border border-line dark:border-border-dark shadow-xs">
+                    <form id="settings-profile-form" onSubmit={handleUpdateProfile} className="space-y-4">
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                             <div className="space-y-1.5">
-                                <label className="text-xs font-bold uppercase tracking-widest text-slate-500">Nome *</label>
+                                <label className="text-xs font-semibold text-ink-soft">Nome *</label>
                                 <input
                                     type="text"
                                     required
                                     value={profile.first_name}
                                     onChange={(e) => handleProfileField('first_name', e.target.value)}
-                                    className="w-full bg-slate-50 dark:bg-background-dark border border-slate-200 dark:border-border-dark rounded-lg py-2.5 px-3 text-sm focus:ring-1 focus:ring-primary outline-none transition-all"
+                                    className="w-full bg-cream dark:bg-surface-dark border border-line dark:border-border-dark rounded-xl py-2.5 px-3 text-sm text-ink dark:text-white focus:border-primary outline-none"
                                 />
                             </div>
                             <div className="space-y-1.5">
-                                <label className="text-xs font-bold uppercase tracking-widest text-slate-500">Sobrenome *</label>
+                                <label className="text-xs font-semibold text-ink-soft">Sobrenome *</label>
                                 <input
                                     type="text"
                                     required
                                     value={profile.last_name}
                                     onChange={(e) => handleProfileField('last_name', e.target.value)}
-                                    className="w-full bg-slate-50 dark:bg-background-dark border border-slate-200 dark:border-border-dark rounded-lg py-2.5 px-3 text-sm focus:ring-1 focus:ring-primary outline-none transition-all"
+                                    className="w-full bg-cream dark:bg-surface-dark border border-line dark:border-border-dark rounded-xl py-2.5 px-3 text-sm text-ink dark:text-white focus:border-primary outline-none"
                                 />
                             </div>
                         </div>
 
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                             <div className="space-y-1.5">
-                                <label className="text-xs font-bold uppercase tracking-widest text-slate-500">Nome da Barbearia *</label>
+                                <label className="text-xs font-semibold text-ink-soft">Nome da Barbearia *</label>
                                 <input
                                     type="text"
                                     required
                                     value={profile.shop_name}
                                     onChange={(e) => handleProfileField('shop_name', e.target.value)}
-                                    className="w-full bg-slate-50 dark:bg-background-dark border border-slate-200 dark:border-border-dark rounded-lg py-2.5 px-3 text-sm focus:ring-1 focus:ring-primary outline-none transition-all"
+                                    className="w-full bg-cream dark:bg-surface-dark border border-line dark:border-border-dark rounded-xl py-2.5 px-3 text-sm text-ink dark:text-white focus:border-primary outline-none"
                                 />
                             </div>
                             <div className="space-y-1.5">
-                                <label className="text-xs font-bold uppercase tracking-widest text-slate-500">Tipo de Negócio *</label>
+                                <label className="text-xs font-semibold text-ink-soft">Tipo de Negócio *</label>
                                 <select
                                     required
                                     value={profile.business_type}
                                     onChange={(e) => handleProfileField('business_type', e.target.value)}
-                                    className="w-full bg-slate-50 dark:bg-background-dark border border-slate-200 dark:border-border-dark rounded-lg py-2.5 px-3 text-sm text-slate-900 dark:text-white outline-none [color-scheme:light] dark:[color-scheme:dark]"
+                                    className="w-full bg-cream dark:bg-surface-dark border border-line dark:border-border-dark rounded-xl py-2.5 px-3 text-sm text-ink dark:text-white outline-none [color-scheme:light] dark:[color-scheme:dark]"
                                 >
                                     <option value="Barbearia">Barbearia</option>
                                     <option value="Barbearia e Salão">Barbearia e Salão</option>
@@ -471,119 +523,108 @@ const Settings: React.FC = () => {
 
                         <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                             <div className="space-y-1.5 md:col-span-2">
-                                <label className="text-xs font-bold uppercase tracking-widest text-slate-500">Telefone/WhatsApp *</label>
+                                <label className="text-xs font-semibold text-ink-soft">Telefone / WhatsApp *</label>
                                 <input
                                     type="text"
                                     required
                                     value={profile.phone}
                                     onChange={(e) => handleProfileField('phone', e.target.value)}
                                     placeholder="(11) 99999-9999"
-                                    className="w-full bg-slate-50 dark:bg-background-dark border border-slate-200 dark:border-border-dark rounded-lg py-2.5 px-3 text-sm focus:ring-1 focus:ring-primary outline-none transition-all"
+                                    className="w-full bg-cream dark:bg-surface-dark border border-line dark:border-border-dark rounded-xl py-2.5 px-3 text-sm text-ink dark:text-white focus:border-primary outline-none"
                                 />
                             </div>
                             <div className="space-y-1.5">
-                                <label className="text-xs font-bold uppercase tracking-widest text-slate-500">Tipo de Pessoa *</label>
+                                <label className="text-xs font-semibold text-ink-soft">Tipo de Pessoa *</label>
                                 <select
                                     required
                                     value={profile.person_type}
                                     onChange={(e) => handleProfileField('person_type', e.target.value)}
-                                    className="w-full bg-slate-50 dark:bg-background-dark border border-slate-200 dark:border-border-dark rounded-lg py-2.5 px-3 text-sm text-slate-900 dark:text-white outline-none [color-scheme:light] dark:[color-scheme:dark]"
+                                    className="w-full bg-cream dark:bg-surface-dark border border-line dark:border-border-dark rounded-xl py-2.5 px-3 text-sm text-ink dark:text-white outline-none [color-scheme:light] dark:[color-scheme:dark]"
                                 >
                                     <option value="pf">Pessoa Física</option>
                                     <option value="pj">Pessoa Jurídica</option>
                                 </select>
                             </div>
                             <div className="space-y-1.5">
-                                <label className="text-xs font-bold uppercase tracking-widest text-slate-500">{profile.person_type === 'pf' ? 'CPF *' : 'CNPJ *'}</label>
+                                <label className="text-xs font-semibold text-ink-soft">{profile.person_type === 'pf' ? 'CPF *' : 'CNPJ *'}</label>
                                 <input
                                     type="text"
                                     required
                                     value={profile.document}
                                     onChange={(e) => handleProfileField('document', e.target.value)}
                                     placeholder={profile.person_type === 'pf' ? '000.000.000-00' : '00.000.000/0000-00'}
-                                    className="w-full bg-slate-50 dark:bg-background-dark border border-slate-200 dark:border-border-dark rounded-lg py-2.5 px-3 text-sm focus:ring-1 focus:ring-primary outline-none transition-all"
+                                    className="w-full bg-cream dark:bg-surface-dark border border-line dark:border-border-dark rounded-xl py-2.5 px-3 text-sm text-ink dark:text-white focus:border-primary outline-none"
                                 />
                             </div>
                         </div>
 
-                        <div className="space-y-1.5">
-                            <label className="text-xs font-bold uppercase tracking-widest text-slate-500">E-mail Fiscal/Financeiro</label>
-                            <input
-                                type="email"
-                                value={profile.fiscal_email}
-                                onChange={(e) => handleProfileField('fiscal_email', e.target.value)}
-                                placeholder="financeiro@suaempresa.com"
-                                className="w-full bg-slate-50 dark:bg-background-dark border border-slate-200 dark:border-border-dark rounded-lg py-2.5 px-3 text-sm focus:ring-1 focus:ring-primary outline-none transition-all"
-                            />
-                        </div>
-
                         <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                             <div className="space-y-1.5">
-                                <label className="text-xs font-bold uppercase tracking-widest text-slate-500">CEP *</label>
+                                <label className="text-xs font-semibold text-ink-soft">CEP *</label>
                                 <input
                                     type="text"
                                     required
                                     value={profile.zip_code}
                                     onChange={(e) => handleProfileField('zip_code', e.target.value)}
                                     placeholder="00000-000"
-                                    className="w-full bg-slate-50 dark:bg-background-dark border border-slate-200 dark:border-border-dark rounded-lg py-2.5 px-3 text-sm focus:ring-1 focus:ring-primary outline-none transition-all"
+                                    className="w-full bg-cream dark:bg-surface-dark border border-line dark:border-border-dark rounded-xl py-2.5 px-3 text-sm text-ink dark:text-white focus:border-primary outline-none"
                                 />
                                 {(cepLoading || cepMessage) && (
-                                    <p className={`text-[11px] ${cepMessage?.includes('não') ? 'text-amber-600' : 'text-emerald-600'}`}>
+                                    <p className={`text-xs ${cepMessage?.includes('não') ? 'text-amber-600' : 'text-success'}`}>
                                         {cepLoading ? 'Consultando CEP...' : cepMessage}
                                     </p>
                                 )}
                             </div>
                             <div className="space-y-1.5 md:col-span-2">
-                                <label className="text-xs font-bold uppercase tracking-widest text-slate-500">Rua/Avenida *</label>
+                                <label className="text-xs font-semibold text-ink-soft">Rua / Avenida *</label>
                                 <input
                                     type="text"
                                     required
                                     value={profile.street}
                                     onChange={(e) => handleProfileField('street', e.target.value)}
-                                    className="w-full bg-slate-50 dark:bg-background-dark border border-slate-200 dark:border-border-dark rounded-lg py-2.5 px-3 text-sm focus:ring-1 focus:ring-primary outline-none transition-all"
+                                    className="w-full bg-cream dark:bg-surface-dark border border-line dark:border-border-dark rounded-xl py-2.5 px-3 text-sm text-ink dark:text-white focus:border-primary outline-none"
                                 />
                             </div>
                             <div className="space-y-1.5">
-                                <label className="text-xs font-bold uppercase tracking-widest text-slate-500">Número *</label>
+                                <label className="text-xs font-semibold text-ink-soft">Número *</label>
                                 <input
                                     type="text"
                                     required
                                     value={profile.number}
                                     onChange={(e) => handleProfileField('number', e.target.value)}
-                                    className="w-full bg-slate-50 dark:bg-background-dark border border-slate-200 dark:border-border-dark rounded-lg py-2.5 px-3 text-sm focus:ring-1 focus:ring-primary outline-none transition-all"
+                                    className="w-full bg-cream dark:bg-surface-dark border border-line dark:border-border-dark rounded-xl py-2.5 px-3 text-sm text-ink dark:text-white focus:border-primary outline-none"
                                 />
                             </div>
                         </div>
 
                         <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                             <div className="space-y-1.5 md:col-span-2">
-                                <label className="text-xs font-bold uppercase tracking-widest text-slate-500">Bairro *</label>
+                                <label className="text-xs font-semibold text-ink-soft">Bairro *</label>
                                 <input
                                     type="text"
                                     required
                                     value={profile.neighborhood}
                                     onChange={(e) => handleProfileField('neighborhood', e.target.value)}
-                                    className="w-full bg-slate-50 dark:bg-background-dark border border-slate-200 dark:border-border-dark rounded-lg py-2.5 px-3 text-sm focus:ring-1 focus:ring-primary outline-none transition-all"
+                                    className="w-full bg-cream dark:bg-surface-dark border border-line dark:border-border-dark rounded-xl py-2.5 px-3 text-sm text-ink dark:text-white focus:border-primary outline-none"
                                 />
                             </div>
                             <div className="space-y-1.5">
-                                <label className="text-xs font-bold uppercase tracking-widest text-slate-500">Cidade *</label>
+                                <label className="text-xs font-semibold text-ink-soft">Cidade *</label>
                                 <input
                                     type="text"
                                     required
                                     value={profile.city}
                                     onChange={(e) => handleProfileField('city', e.target.value)}
-                                    className="w-full bg-slate-50 dark:bg-background-dark border border-slate-200 dark:border-border-dark rounded-lg py-2.5 px-3 text-sm focus:ring-1 focus:ring-primary outline-none transition-all"
+                                    className="w-full bg-cream dark:bg-surface-dark border border-line dark:border-border-dark rounded-xl py-2.5 px-3 text-sm text-ink dark:text-white focus:border-primary outline-none"
                                 />
                             </div>
                             <div className="space-y-1.5">
-                                <label className="text-xs font-bold uppercase tracking-widest text-slate-500">UF *</label>
+                                <label className="text-xs font-semibold text-ink-soft">UF *</label>
                                 <select
                                     required
                                     value={profile.state}
                                     onChange={(e) => handleProfileField('state', e.target.value)}
-                                    className="w-full bg-slate-50 dark:bg-background-dark border border-slate-200 dark:border-border-dark rounded-lg py-2.5 px-3 text-sm text-slate-900 dark:text-white outline-none [color-scheme:light] dark:[color-scheme:dark]"
+                                    className="w-full bg-cream dark:bg-surface-dark border border-line dark:border-border-dark rounded-xl py-2.5 px-3 text-sm text-ink dark:text-white outline-none [color-scheme:light] dark:[color-scheme:dark]"
                                 >
                                     {BR_STATES.map((state) => (
                                         <option key={state} value={state}>{state}</option>
@@ -592,392 +633,284 @@ const Settings: React.FC = () => {
                             </div>
                         </div>
 
-                        <div className="space-y-1.5">
-                            <label className="text-xs font-bold uppercase tracking-widest text-slate-500">Complemento</label>
-                            <input
-                                type="text"
-                                value={profile.complement}
-                                onChange={(e) => handleProfileField('complement', e.target.value)}
-                                placeholder="Sala, bloco, referência..."
-                                className="w-full bg-slate-50 dark:bg-background-dark border border-slate-200 dark:border-border-dark rounded-lg py-2.5 px-3 text-sm focus:ring-1 focus:ring-primary outline-none transition-all"
-                            />
-                        </div>
-
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                             <div className="space-y-1.5">
-                                <label className="text-xs font-bold uppercase tracking-widest text-slate-500">Instagram</label>
+                                <label className="text-xs font-semibold text-ink-soft">Complemento</label>
+                                <input
+                                    type="text"
+                                    value={profile.complement}
+                                    onChange={(e) => handleProfileField('complement', e.target.value)}
+                                    placeholder="Sala, bloco, referência..."
+                                    className="w-full bg-cream dark:bg-surface-dark border border-line dark:border-border-dark rounded-xl py-2.5 px-3 text-sm text-ink dark:text-white focus:border-primary outline-none"
+                                />
+                            </div>
+                            <div className="space-y-1.5">
+                                <label className="text-xs font-semibold text-ink-soft">E-mail Financeiro</label>
+                                <input
+                                    type="email"
+                                    value={profile.fiscal_email}
+                                    onChange={(e) => handleProfileField('fiscal_email', e.target.value)}
+                                    placeholder="financeiro@suaempresa.com"
+                                    className="w-full bg-cream dark:bg-surface-dark border border-line dark:border-border-dark rounded-xl py-2.5 px-3 text-sm text-ink dark:text-white focus:border-primary outline-none"
+                                />
+                            </div>
+                            <div className="space-y-1.5">
+                                <label className="text-xs font-semibold text-ink-soft">Instagram</label>
                                 <input
                                     type="text"
                                     value={profile.instagram}
                                     onChange={(e) => handleProfileField('instagram', e.target.value)}
                                     placeholder="@sua_barbearia"
-                                    className="w-full bg-slate-50 dark:bg-background-dark border border-slate-200 dark:border-border-dark rounded-lg py-2.5 px-3 text-sm focus:ring-1 focus:ring-primary outline-none transition-all"
+                                    className="w-full bg-cream dark:bg-surface-dark border border-line dark:border-border-dark rounded-xl py-2.5 px-3 text-sm text-ink dark:text-white focus:border-primary outline-none"
                                 />
                             </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                             <div className="space-y-1.5">
-                                <label className="text-xs font-bold uppercase tracking-widest text-slate-500">Site</label>
+                                <label className="text-xs font-semibold text-ink-soft">Site</label>
                                 <input
                                     type="url"
                                     value={profile.website}
                                     onChange={(e) => handleProfileField('website', e.target.value)}
                                     placeholder="https://www.suaempresa.com.br"
-                                    className="w-full bg-slate-50 dark:bg-background-dark border border-slate-200 dark:border-border-dark rounded-lg py-2.5 px-3 text-sm focus:ring-1 focus:ring-primary outline-none transition-all"
+                                    className="w-full bg-cream dark:bg-surface-dark border border-line dark:border-border-dark rounded-xl py-2.5 px-3 text-sm text-ink dark:text-white focus:border-primary outline-none"
+                                />
+                            </div>
+                            <div className="space-y-1.5 opacity-60">
+                                <label className="text-xs font-semibold text-ink-soft">E-mail da Conta</label>
+                                <input
+                                    type="email"
+                                    value={user?.email || ''}
+                                    readOnly
+                                    className="w-full bg-cream/60 dark:bg-surface-dark border border-line dark:border-border-dark rounded-xl py-2.5 px-3 text-sm text-ink-soft cursor-not-allowed"
                                 />
                             </div>
                         </div>
-
-                        <div className="space-y-1.5 opacity-60">
-                            <label className="text-xs font-bold uppercase tracking-widest text-slate-500">E-mail da Conta (Não editável)</label>
-                            <input
-                                type="email"
-                                value={user?.email || ''}
-                                readOnly
-                                className="w-full bg-slate-100 dark:bg-surface-dark border border-slate-200 dark:border-border-dark rounded-lg py-2.5 px-3 text-sm cursor-not-allowed"
-                            />
-                        </div>
-
-                        <button
-                            type="submit"
-                            disabled={loading}
-                            className="w-full mt-4 bg-primary hover:bg-primary-dark text-night font-bold py-3 rounded-xl transition-all shadow-lg shadow-primary/20 disabled:opacity-50"
-                        >
-                            {loading ? 'Salvando...' : 'Salvar Dados Cadastrais'}
-                        </button>
                     </form>
                 </section>
+            )}
 
-                {/* Password Section */}
-                <section className="bg-white dark:bg-card-dark p-6 rounded-2xl border border-slate-200 dark:border-border-dark shadow-sm">
-                    <div className="flex items-center gap-3 mb-6">
-                        <span className="material-symbols-outlined text-primary">lock_reset</span>
-                        <h3 className="font-bold text-slate-900 dark:text-white">Segurança</h3>
-                    </div>
-
-                    <form onSubmit={handleUpdatePassword} className="space-y-4">
-                        <div className="space-y-1.5">
-                            <label className="text-xs font-bold uppercase tracking-widest text-slate-500">Nova Senha</label>
-                            <input
-                                type="password"
-                                required
-                                minLength={6}
-                                value={newPassword}
-                                onChange={(e) => setNewPassword(e.target.value)}
-                                className="w-full bg-slate-50 dark:bg-background-dark border border-slate-200 dark:border-border-dark rounded-lg py-2.5 px-3 text-sm focus:ring-1 focus:ring-primary outline-none transition-all"
-                            />
+            {/* ABA 2: METAS & REGRAS */}
+            {activeTab === 'goals_rules' && (
+                <div className="space-y-6">
+                    <section className="bg-card dark:bg-card-dark p-4 sm:p-6 rounded-xl border border-line dark:border-border-dark shadow-xs space-y-4">
+                        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                            <div>
+                                <h3 className="font-display text-lg font-bold text-ink dark:text-white">Metas do Mês</h3>
+                                <p className="text-xs text-ink-soft mt-0.5">Alimentam os indicadores de acompanhamento do Dashboard.</p>
+                            </div>
                         </div>
 
-                        <div className="space-y-1.5">
-                            <label className="text-xs font-bold uppercase tracking-widest text-slate-500">Confirmar Nova Senha</label>
-                            <input
-                                type="password"
-                                required
-                                value={confirmPassword}
-                                onChange={(e) => setConfirmPassword(e.target.value)}
-                                className="w-full bg-slate-50 dark:bg-background-dark border border-slate-200 dark:border-border-dark rounded-lg py-2.5 px-3 text-sm focus:ring-1 focus:ring-primary outline-none transition-all"
-                            />
-                        </div>
+                        {goalsMessage && (
+                            <div className={`p-3 rounded-xl border text-xs font-semibold flex items-center gap-2 ${
+                                goalsMessage.type === 'success'
+                                    ? 'bg-success/10 border-success/25 text-success'
+                                    : 'bg-danger/10 border-danger/25 text-danger'
+                            }`}>
+                                {goalsMessage.text}
+                            </div>
+                        )}
 
-                        <button
-                            type="submit"
-                            disabled={loading}
-                            className="w-full mt-4 bg-white dark:bg-surface-dark border border-slate-200 dark:border-border-dark hover:border-primary text-slate-700 dark:text-white font-bold py-3 rounded-xl transition-all disabled:opacity-50"
-                        >
-                            {loading ? 'Alterando...' : 'Alterar Senha'}
-                        </button>
-                    </form>
-                </section>
-            </div>
-
-            {/* Notification Preferences Section */}
-            <section className="bg-white dark:bg-card-dark p-6 rounded-2xl border border-slate-200 dark:border-border-dark shadow-sm">
-                <div className="flex items-center gap-3 mb-6">
-                    <span className="material-symbols-outlined text-primary">notifications_active</span>
-                    <h3 className="font-bold text-slate-900 dark:text-white">Notificações</h3>
-                </div>
-                <p className="text-xs text-slate-500 mb-6">
-                    Escolha quais avisos operacionais devem aparecer na central de notificações.
-                </p>
-
-                {(notificationsMessage || notificationPreferences.error) && (
-                    <div className={`mb-4 p-3 rounded-lg border text-sm font-bold flex items-center gap-2 ${
-                        notificationsMessage?.type === 'success'
-                            ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-600'
-                            : 'bg-red-500/10 border-red-500/20 text-red-500'
-                    }`}>
-                        <span className="material-symbols-outlined text-sm">
-                            {notificationsMessage?.type === 'success' ? 'check_circle' : 'error'}
-                        </span>
-                        {notificationsMessage?.text || notificationPreferences.error}
-                    </div>
-                )}
-
-                <form onSubmit={handleSaveNotificationPreferences} className="space-y-4">
-                    {notificationPreferences.loading ? (
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                            {[1, 2, 3, 4, 5, 6].map((item) => (
-                                <div key={item} className="h-20 rounded-xl bg-slate-100 dark:bg-white/5 animate-pulse" />
-                            ))}
-                        </div>
-                    ) : (
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                            {notificationPreferences.preferences.map((preference) => (
-                                <label
-                                    key={preference.type}
-                                    className={`flex cursor-pointer items-center justify-between gap-4 rounded-xl border p-4 transition-all ${
-                                        preference.enabled
-                                            ? 'border-primary/30 bg-primary/5'
-                                            : 'border-slate-200 bg-slate-50 dark:border-border-dark dark:bg-white/[0.02]'
-                                    }`}
-                                >
-                                    <span>
-                                        <span className="block text-sm font-bold text-slate-900 dark:text-white">{preference.label}</span>
-                                        <span className="mt-1 block text-xs text-slate-500">{preference.description}</span>
-                                    </span>
+                        <form onSubmit={handleSaveGoals} className="space-y-4">
+                            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                <div className="space-y-1.5">
+                                    <label className="text-xs font-semibold text-ink-soft">Faturamento Mensal (R$)</label>
                                     <input
-                                        type="checkbox"
-                                        checked={preference.enabled}
-                                        onChange={() => {
-                                            setNotificationsMessage(null);
-                                            notificationPreferences.togglePreference(preference.type);
+                                        type="text"
+                                        inputMode="decimal"
+                                        value={goals.revenue_goal}
+                                        onChange={(e) => {
+                                            const value = e.target.value.replace(/[^\d,]/g, '');
+                                            setGoals(prev => ({ ...prev, revenue_goal: value }));
                                         }}
-                                        className="size-5 shrink-0 accent-primary"
+                                        placeholder="0,00"
+                                        className="w-full bg-cream dark:bg-surface-dark border border-line dark:border-border-dark rounded-xl py-2.5 px-3 text-sm text-ink dark:text-white focus:border-primary outline-none"
                                     />
-                                </label>
-                            ))}
+                                </div>
+                                <div className="space-y-1.5">
+                                    <label className="text-xs font-semibold text-ink-soft">Agendamentos Mensais</label>
+                                    <input
+                                        type="number"
+                                        min="0"
+                                        value={goals.appointments_goal}
+                                        onChange={(e) => setGoals(prev => ({ ...prev, appointments_goal: e.target.value }))}
+                                        placeholder="0"
+                                        className="w-full bg-cream dark:bg-surface-dark border border-line dark:border-border-dark rounded-xl py-2.5 px-3 text-sm text-ink dark:text-white focus:border-primary outline-none"
+                                    />
+                                </div>
+                                <div className="space-y-1.5">
+                                    <label className="text-xs font-semibold text-ink-soft">Novos Clientes Mensais</label>
+                                    <input
+                                        type="number"
+                                        min="0"
+                                        value={goals.clients_goal}
+                                        onChange={(e) => setGoals(prev => ({ ...prev, clients_goal: e.target.value }))}
+                                        placeholder="0"
+                                        className="w-full bg-cream dark:bg-surface-dark border border-line dark:border-border-dark rounded-xl py-2.5 px-3 text-sm text-ink dark:text-white focus:border-primary outline-none"
+                                    />
+                                </div>
+                            </div>
+
+                            <div className="flex justify-end">
+                                <button
+                                    type="submit"
+                                    disabled={goalsLoading}
+                                    className="px-4 py-2.5 rounded-xl bg-primary hover:bg-primary-dark text-night text-xs font-bold transition-colors disabled:opacity-50"
+                                >
+                                    {goalsLoading ? 'Salvando...' : 'Salvar Metas'}
+                                </button>
+                            </div>
+                        </form>
+                    </section>
+
+                    {isManagement && <BusinessRulesSection tenantId={tenantId} />}
+
+                    {isManagement && (
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <section className="bg-card dark:bg-card-dark p-4 rounded-xl border border-line dark:border-border-dark flex items-center justify-between gap-4">
+                                <div>
+                                    <h3 className="font-display text-sm font-bold text-ink dark:text-white">Horários Fixos / Cadeira Cativa</h3>
+                                    <p className="text-xs text-ink-soft mt-0.5">Gerencie clientes fixos da semana na Agenda.</p>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => { window.location.hash = '#/schedule?openFixed=1'; }}
+                                    className="px-3 py-2 rounded-xl border border-line dark:border-border-dark bg-cream/60 dark:bg-surface-dark text-xs font-semibold text-ink dark:text-white hover:border-primary/40 shrink-0"
+                                >
+                                    Abrir
+                                </button>
+                            </section>
+
+                            <section className="bg-card dark:bg-card-dark p-4 rounded-xl border border-line dark:border-border-dark flex items-center justify-between gap-4">
+                                <div>
+                                    <h3 className="font-display text-sm font-bold text-ink dark:text-white">Maquininhas e Taxas</h3>
+                                    <p className="text-xs text-ink-soft mt-0.5">Taxas de débito, crédito e repasse.</p>
+                                </div>
+                                <a
+                                    href="#/payment-terminals"
+                                    className="px-3 py-2 rounded-xl border border-line dark:border-border-dark bg-cream/60 dark:bg-surface-dark text-xs font-semibold text-ink dark:text-white hover:border-primary/40 shrink-0"
+                                >
+                                    Abrir
+                                </a>
+                            </section>
+                        </div>
+                    )}
+                </div>
+            )}
+
+            {/* ABA 3: NOTIFICAÇÕES */}
+            {activeTab === 'notifications' && (
+                <section className="bg-card dark:bg-card-dark p-4 sm:p-6 rounded-xl border border-line dark:border-border-dark shadow-xs space-y-4">
+                    <div>
+                        <h3 className="font-display text-lg font-bold text-ink dark:text-white">Avisos Operacionais</h3>
+                        <p className="text-xs text-ink-soft mt-0.5">
+                            Escolha quais avisos aparecem na central de notificações.
+                        </p>
+                    </div>
+
+                    {(notificationsMessage || notificationPreferences.error) && (
+                        <div className={`p-3 rounded-xl border text-xs font-semibold ${
+                            notificationsMessage?.type === 'success'
+                                ? 'bg-success/10 border-success/25 text-success'
+                                : 'bg-danger/10 border-danger/25 text-danger'
+                        }`}>
+                            {notificationsMessage?.text || notificationPreferences.error}
                         </div>
                     )}
 
-                    <button
-                        type="submit"
-                        disabled={notificationPreferences.loading || notificationPreferences.saving || notificationPreferences.preferences.length === 0}
-                        className="w-full md:w-auto px-6 bg-primary hover:bg-primary-dark text-night font-bold py-3 rounded-xl transition-all shadow-lg shadow-primary/20 disabled:opacity-50 flex items-center gap-2"
-                    >
-                        {notificationPreferences.saving ? (
-                            <>
-                                <span className="animate-spin material-symbols-outlined text-sm">progress_activity</span>
-                                Salvando...
-                            </>
+                    <form id="settings-notifications-form" onSubmit={handleSaveNotificationPreferences} className="space-y-4">
+                        {notificationPreferences.loading ? (
+                            <p className="text-sm text-ink-soft">Carregando preferências...</p>
                         ) : (
-                            <>
-                                <span className="material-symbols-outlined text-sm">save</span>
-                                Salvar Preferências
-                            </>
-                        )}
-                    </button>
-                </form>
-            </section>
-
-            {/* Business Goals Section */}
-            <section className="bg-white dark:bg-card-dark p-6 rounded-2xl border border-slate-200 dark:border-border-dark shadow-sm">
-                <div className="flex items-center gap-3 mb-6">
-                    <span className="material-symbols-outlined text-emerald-500">track_changes</span>
-                    <h3 className="font-bold text-slate-900 dark:text-white">Metas do Negócio</h3>
-                </div>
-                <p className="text-xs text-slate-500 mb-6">Essas metas alimentam os indicadores do Dashboard.</p>
-
-                {goalsMessage && (
-                    <div className={`mb-4 p-3 rounded-lg border text-sm font-bold flex items-center gap-2 ${
-                        goalsMessage.type === 'success'
-                            ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-600'
-                            : 'bg-red-500/10 border-red-500/20 text-red-500'
-                    }`}>
-                        <span className="material-symbols-outlined text-sm">
-                            {goalsMessage.type === 'success' ? 'check_circle' : 'error'}
-                        </span>
-                        {goalsMessage.text}
-                    </div>
-                )}
-
-                <form onSubmit={handleSaveGoals} className="space-y-4">
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                        <div className="space-y-1.5">
-                            <label className="text-xs font-bold uppercase tracking-widest text-slate-500">
-                                Meta de Faturamento Mensal
-                            </label>
-                            <div className="relative">
-                                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm">R$</span>
-                                <input
-                                    type="text"
-                                    inputMode="decimal"
-                                    value={goals.revenue_goal}
-                                    onChange={(e) => {
-                                        const value = e.target.value.replace(/[^\d,]/g, '');
-                                        setGoals(prev => ({ ...prev, revenue_goal: value }));
-                                    }}
-                                    placeholder="0,00"
-                                    className="w-full bg-slate-50 dark:bg-background-dark border border-slate-200 dark:border-border-dark rounded-lg py-2.5 pl-8 pr-3 text-sm focus:ring-1 focus:ring-primary outline-none transition-all"
-                                />
-                            </div>
-                        </div>
-
-                        <div className="space-y-1.5">
-                            <label className="text-xs font-bold uppercase tracking-widest text-slate-500">
-                                Meta de Agendamentos Mensal
-                            </label>
-                            <input
-                                type="number"
-                                min="0"
-                                value={goals.appointments_goal}
-                                onChange={(e) => setGoals(prev => ({ ...prev, appointments_goal: e.target.value }))}
-                                placeholder="0"
-                                className="w-full bg-slate-50 dark:bg-background-dark border border-slate-200 dark:border-border-dark rounded-lg py-2.5 px-3 text-sm focus:ring-1 focus:ring-primary outline-none transition-all"
-                            />
-                        </div>
-
-                        <div className="space-y-1.5">
-                            <label className="text-xs font-bold uppercase tracking-widest text-slate-500">
-                                Meta de Novos Clientes Mensal
-                            </label>
-                            <input
-                                type="number"
-                                min="0"
-                                value={goals.clients_goal}
-                                onChange={(e) => setGoals(prev => ({ ...prev, clients_goal: e.target.value }))}
-                                placeholder="0"
-                                className="w-full bg-slate-50 dark:bg-background-dark border border-slate-200 dark:border-border-dark rounded-lg py-2.5 px-3 text-sm focus:ring-1 focus:ring-primary outline-none transition-all"
-                            />
-                        </div>
-                    </div>
-
-                    <button
-                        type="submit"
-                        disabled={goalsLoading}
-                        className="w-full md:w-auto px-6 bg-emerald-500 hover:bg-emerald-600 text-white font-bold py-3 rounded-xl transition-all shadow-lg shadow-emerald-500/20 disabled:opacity-50 flex items-center gap-2"
-                    >
-                        {goalsLoading ? (
-                            <>
-                                <span className="animate-spin material-symbols-outlined text-sm">progress_activity</span>
-                                Salvando...
-                            </>
-                        ) : (
-                            <>
-                                <span className="material-symbols-outlined text-sm">save</span>
-                                Salvar Metas
-                            </>
-                        )}
-                    </button>
-                </form>
-            </section>
-
-            {/* Atalho espelhado: Horários Fixos / Cadeira Cativa */}
-            {isManagement && (
-                <section className="bg-white dark:bg-card-dark p-6 rounded-2xl border border-slate-200 dark:border-border-dark shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                    <div>
-                        <div className="flex items-center gap-2">
-                            <span className="material-symbols-outlined text-amber-500">event_repeat</span>
-                            <h3 className="font-bold text-slate-900 dark:text-white text-lg">Horários Fixos / Cadeira Cativa</h3>
-                        </div>
-                        <p className="text-xs text-slate-500 mt-1">
-                            Gerencie clientes fixos da semana, prazo de expiração de pendentes e geração em lote direto na Agenda.
-                        </p>
-                    </div>
-                    <button
-                        type="button"
-                        onClick={() => {
-                            window.location.hash = '#/schedule?openFixed=1';
-                        }}
-                        className="px-4 py-2.5 rounded-xl bg-primary text-night font-bold text-xs hover:bg-primary/90 transition-all shrink-0"
-                    >
-                        Abrir Horários Fixos na Agenda
-                    </button>
-                </section>
-            )}
-
-            {/* ADR-059 D-5: Central de Regras de Negócio por Tenant */}
-            {isManagement && <BusinessRulesSection tenantId={tenantId} />}
-
-            {/* M4-P8: Refund Method Section */}
-            {isManagement && (
-                <section className="bg-white dark:bg-card-dark p-8 rounded-2xl border border-slate-200 dark:border-border-dark shadow-sm overflow-hidden relative">
-                    <div className="flex items-center gap-3 mb-6">
-                        <span className="material-symbols-outlined text-primary">currency_exchange</span>
-                        <h3 className="font-bold text-slate-900 dark:text-white text-lg">Configuração de Reembolso</h3>
-                    </div>
-
-                    <p className="text-sm text-slate-500 dark:text-slate-400 mb-6 max-w-xl">
-                        Define como os reembolsos de pagamentos cancelados serão processados por padrão
-                        (estorno de antecipação/parcial em cancelamentos de agendamento).
-                    </p>
-
-                    <div className="space-y-4 max-w-xl">
-                        <div className="space-y-2">
-                            <label className="text-sm font-bold text-slate-700 dark:text-slate-300">Método de reembolso padrão</label>
-                            <select
-                                value={refundMethod}
-                                onChange={(e) => setRefundMethod(e.target.value as RefundMethod)}
-                                disabled={refundLoading || refundSaving}
-                                className="w-full px-4 py-3 rounded-xl border border-slate-200 dark:border-border-dark bg-white dark:bg-surface-dark text-slate-900 dark:text-white text-sm font-medium focus:ring-2 focus:ring-primary focus:border-transparent"
-                            >
-                                {REFUND_METHODS.map((method) => (
-                                    <option key={method.value} value={method.value}>{method.label}</option>
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                {notificationPreferences.preferences.map((preference) => (
+                                    <label
+                                        key={preference.type}
+                                        className={`flex cursor-pointer items-center justify-between gap-4 rounded-xl border p-4 transition-colors ${
+                                            preference.enabled
+                                                ? 'border-primary/40 bg-primary/5'
+                                                : 'border-line dark:border-border-dark bg-cream/40 dark:bg-surface-dark'
+                                        }`}
+                                    >
+                                        <span>
+                                            <span className="block text-sm font-bold text-ink dark:text-white">{preference.label}</span>
+                                            <span className="mt-0.5 block text-xs text-ink-soft">{preference.description}</span>
+                                        </span>
+                                        <input
+                                            type="checkbox"
+                                            checked={preference.enabled}
+                                            onChange={() => {
+                                                setNotificationsMessage(null);
+                                                notificationPreferences.togglePreference(preference.type);
+                                            }}
+                                            className="size-5 shrink-0 accent-primary"
+                                        />
+                                    </label>
                                 ))}
-                            </select>
-                        </div>
-
-                        {refundMessage && (
-                            <p className={`text-sm font-medium ${refundMessage.type === 'success' ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>
-                                {refundMessage.text}
-                            </p>
+                            </div>
                         )}
-
-                        <button
-                            onClick={handleSaveRefundMethod}
-                            disabled={refundLoading || refundSaving}
-                            className="px-6 py-3 rounded-xl bg-primary text-night text-sm font-bold hover:opacity-90 transition-opacity disabled:opacity-50"
-                        >
-                            {refundSaving ? 'Salvando...' : 'Salvar configuração'}
-                        </button>
-                    </div>
+                    </form>
                 </section>
             )}
 
-            {/* F10 / UXQ-001 (#389): Maquininhas consolidado na tela dedicada /payment-terminals */}
-            {isManagement && (
-                <section className="bg-white dark:bg-card-dark p-6 rounded-2xl border border-slate-200 dark:border-border-dark shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-                    <div>
-                        <h3 className="text-base font-bold text-slate-900 dark:text-white">Maquininhas e Taxas de Cartão</h3>
-                        <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-                            Gerencie adquirentes, taxas de débito/crédito e política de repasse em uma única tela dedicada.
-                        </p>
-                    </div>
-                    <a
-                        href="#/payment-terminals"
-                        className="inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-primary text-night text-sm font-bold hover:opacity-90 transition-opacity shrink-0"
-                    >
-                        Abrir Maquininhas e Taxas
-                    </a>
-                </section>
-            )}
+            {/* ABA 4: SEGURANÇA & PLANO */}
+            {activeTab === 'security' && (
+                <div className="space-y-6">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <section className="bg-card dark:bg-card-dark p-4 sm:p-6 rounded-xl border border-line dark:border-border-dark shadow-xs">
+                            <h3 className="font-display text-lg font-bold text-ink dark:text-white mb-4">Alterar Senha</h3>
+                            <form onSubmit={handleUpdatePassword} className="space-y-4">
+                                <div className="space-y-1.5">
+                                    <label className="text-xs font-semibold text-ink-soft">Nova Senha</label>
+                                    <input
+                                        type="password"
+                                        required
+                                        minLength={6}
+                                        value={newPassword}
+                                        onChange={(e) => setNewPassword(e.target.value)}
+                                        className="w-full bg-cream dark:bg-surface-dark border border-line dark:border-border-dark rounded-xl py-2.5 px-3 text-sm text-ink dark:text-white focus:border-primary outline-none"
+                                    />
+                                </div>
+                                <div className="space-y-1.5">
+                                    <label className="text-xs font-semibold text-ink-soft">Confirmar Nova Senha</label>
+                                    <input
+                                        type="password"
+                                        required
+                                        value={confirmPassword}
+                                        onChange={(e) => setConfirmPassword(e.target.value)}
+                                        className="w-full bg-cream dark:bg-surface-dark border border-line dark:border-border-dark rounded-xl py-2.5 px-3 text-sm text-ink dark:text-white focus:border-primary outline-none"
+                                    />
+                                </div>
+                                <button
+                                    type="submit"
+                                    disabled={loading}
+                                    className="w-full bg-primary hover:bg-primary-dark text-night font-bold py-2.5 rounded-xl text-sm transition-colors disabled:opacity-50"
+                                >
+                                    {loading ? 'Alterando...' : 'Atualizar Senha'}
+                                </button>
+                            </form>
+                        </section>
 
-            {/* AUDIT-PIN-COMPETENCE: autoatendimento do PIN gerencial */}
-            {isManagement && <AuditPinSection />}
+                        <section className="bg-card dark:bg-card-dark p-4 sm:p-6 rounded-xl border border-line dark:border-border-dark shadow-xs flex flex-col justify-between gap-4">
+                            <div className="space-y-4">
+                                <h3 className="font-display text-lg font-bold text-ink dark:text-white">Plano e Conta</h3>
+                                <div className="space-y-3 text-sm">
+                                    <div className="flex items-center justify-between border-b border-line dark:border-border-dark pb-2">
+                                        <span className="text-ink-soft">Plano atual</span>
+                                        <span className="font-bold text-ink dark:text-white">{formatTenantPlanLabel(currentTenant?.plan)}</span>
+                                    </div>
+                                    <div className="flex items-center justify-between border-b border-line dark:border-border-dark pb-2">
+                                        <span className="text-ink-soft">Membro desde</span>
+                                        <span className="font-semibold text-ink dark:text-white">{formatDate(user?.created_at)}</span>
+                                    </div>
+                                    <div className="flex items-center justify-between">
+                                        <span className="text-ink-soft">Último acesso</span>
+                                        <span className="font-semibold text-ink dark:text-white">{formatDate(user?.last_sign_in_at)}</span>
+                                    </div>
+                                </div>
+                            </div>
 
-            {/* Usage Stats Section */}
-            <section className="bg-white dark:bg-card-dark p-8 rounded-2xl border border-slate-200 dark:border-border-dark shadow-sm overflow-hidden relative">
-                <div className="absolute top-0 right-0 p-8 opacity-5">
-                    <span className="material-symbols-outlined text-9xl">analytics</span>
-                </div>
-
-                <div className="flex items-center gap-3 mb-8">
-                    <span className="material-symbols-outlined text-primary">monitoring</span>
-                    <h3 className="font-bold text-slate-900 dark:text-white text-lg">Acompanhamento de Utilização</h3>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-8">
-                    <div className="space-y-2">
-                        <p className="text-xs font-bold uppercase tracking-widest text-slate-500">Membro desde</p>
-                        <p className="font-bold text-slate-900 dark:text-white">{formatDate(user?.created_at)}</p>
-                    </div>
-                    <div className="space-y-2 border-slate-100 dark:border-white/5 sm:border-l sm:pl-8">
-                        <p className="text-xs font-bold uppercase tracking-widest text-slate-500">Último Acesso</p>
-                        <p className="font-bold text-slate-900 dark:text-white">{formatDate(user?.last_sign_in_at)}</p>
-                    </div>
-                    <div className="space-y-2 border-slate-100 dark:border-white/5 sm:border-l sm:pl-8">
-                        <p className="text-xs font-bold uppercase tracking-widest text-slate-500">Plano Atual</p>
-                        <div className="flex items-center gap-2">
-                            <span className="px-2 py-0.5 bg-primary text-night text-[10px] font-black rounded-md uppercase tracking-wider">
-                                {formatTenantPlanLabel(currentTenant?.plan)}
-                            </span>
                             <button
                                 type="button"
                                 onClick={() =>
@@ -987,14 +920,16 @@ const Settings: React.FC = () => {
                                         contextReason: 'Configurações da Unidade',
                                     })
                                 }
-                                className="text-[10px] text-primary hover:underline font-bold uppercase tracking-widest cursor-pointer"
+                                className="w-full py-2.5 rounded-xl border border-line dark:border-border-dark bg-cream/60 dark:bg-surface-dark hover:border-primary/40 text-xs font-bold text-ink dark:text-white transition-colors"
                             >
-                                Upgrade
+                                Solicitar Upgrade de Plano
                             </button>
-                        </div>
+                        </section>
                     </div>
+
+                    {isManagement && <AuditPinSection />}
                 </div>
-            </section>
+            )}
         </div>
     );
 };

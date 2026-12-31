@@ -247,23 +247,45 @@ export const ReportsExternalComparisonTab: React.FC<ReportsExternalComparisonTab
         </p>
       </div>
 
-      {/* Passo 1 — Filtros do SMG */}
-      <div className="bg-card border border-line rounded-2xl p-5 space-y-4 print:hidden">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+      {/* Bloco Dominante: Base Oficial SMG (ou Diferença quando houver comparação) */}
+      <section className="bg-card dark:bg-card-dark border border-line dark:border-border-dark rounded-xl p-4 sm:p-6 shadow-xs space-y-4 print:hidden">
+        <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-4">
           <div>
-            <span className="text-[11px] font-bold uppercase tracking-wider text-primary-dark dark:text-primary-light">
-              Passo 1 · Base Oficial do SMG (Somente Leitura)
+            <span className="text-xs font-semibold text-ink-soft block">
+              {hasExternalInput ? 'Diferença (Externo − SMG)' : 'Total Oficial no SMG'}
             </span>
-            <h2 className="text-base font-bold text-ink mt-0.5">
-              Profissional &amp; Período da Conferência
-            </h2>
-            <p className="text-xs text-ink-soft mt-0.5">
-              Data-base SMG: <strong>data de fechamento/pagamento da comanda</strong> (fuso{' '}
-              <code>America/Sao_Paulo</code>) — exatamente a mesma fonte do Extrato de Comissões.
+            <div
+              className={`mt-1 font-display text-[32px] sm:text-[40px] font-extrabold tabular-nums tracking-tight leading-none ${
+                hasExternalInput && Math.abs(comparison.summary.deltaAmount) > 0.01
+                  ? 'text-danger'
+                  : 'text-ink dark:text-white'
+              }`}
+            >
+              {hasExternalInput
+                ? `${comparison.summary.deltaAmount >= 0 ? '+' : ''}${formatBRL(comparison.summary.deltaAmount)}`
+                : formatBRL(comparison.summary.systemTotal)}
+            </div>
+            <p className="mt-2 text-xs text-ink-soft">
+              Conferência somente leitura pela data de fechamento/pagamento da comanda (BRT).
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              id="comparison-barber-select"
+              aria-label="Profissional da conferência"
+              value={selectedBarberId}
+              onChange={(e) => onSelectBarberId(e.target.value)}
+              className="bg-cream dark:bg-surface-dark border border-line dark:border-border-dark rounded-xl px-3 py-2 text-xs font-semibold text-ink dark:text-white outline-none focus:border-primary"
+            >
+              <option value="all">Todos os profissionais ({availableBarbers.length})</option>
+              {availableBarbers.map((barber) => (
+                <option key={barber.id} value={barber.id}>
+                  {barber.name}
+                </option>
+              ))}
+            </select>
+
             {([
               { id: 'this_week', label: 'Esta semana' },
               { id: 'last_week', label: 'Semana passada' },
@@ -274,7 +296,7 @@ export const ReportsExternalComparisonTab: React.FC<ReportsExternalComparisonTab
                 key={preset.id}
                 type="button"
                 onClick={() => applyQuickPeriod(preset.id)}
-                className="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-cream dark:bg-white/5 border border-line text-ink-soft hover:text-ink hover:border-primary/40 transition-colors"
+                className="px-3 py-2 rounded-xl text-xs font-semibold bg-cream/60 dark:bg-surface-dark border border-line dark:border-border-dark text-ink-soft hover:text-ink hover:border-primary/40 transition-colors"
               >
                 {preset.label}
               </button>
@@ -282,77 +304,78 @@ export const ReportsExternalComparisonTab: React.FC<ReportsExternalComparisonTab
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
-          <div className="md:col-span-5">
-            <label
-              htmlFor="comparison-barber-select"
-              className="block text-[11px] font-bold uppercase tracking-wider text-ink-soft mb-1.5"
-            >
-              Profissional
-            </label>
-            <select
-              id="comparison-barber-select"
-              value={selectedBarberId}
-              onChange={(e) => onSelectBarberId(e.target.value)}
-              className="w-full bg-cream dark:bg-background-dark border border-line rounded-xl px-3 py-2.5 text-sm font-medium text-ink outline-none focus:border-primary"
-            >
-              <option value="all">Todos os profissionais ({availableBarbers.length})</option>
-              {availableBarbers.map((barber) => (
-                <option key={barber.id} value={barber.id}>
-                  {barber.name}
-                </option>
-              ))}
-            </select>
+        <div className="border-t border-line dark:border-border-dark pt-4 grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <div>
+            <span className="text-xs text-ink-soft block">Total SMG (oficial)</span>
+            <span className="mt-1 block font-display text-lg font-bold tabular-nums text-ink dark:text-white">
+              {formatBRL(comparison.summary.systemTotal)}
+            </span>
+            <span className="text-xs text-ink-soft">{systemRecords.length} item(ns)</span>
           </div>
 
-          <div className="md:col-span-7 flex flex-wrap items-center gap-3 text-xs text-ink-soft bg-cream/60 dark:bg-white/[0.03] border border-line rounded-xl px-3.5 py-2.5">
-            <span>
-              Itens liquidados no SMG: <strong className="text-ink">{systemRecords.length}</strong>
+          <div>
+            <span className="text-xs text-ink-soft block">Comissão SMG</span>
+            <span className="mt-1 block font-display text-lg font-bold tabular-nums text-ink dark:text-white">
+              {formatBRL(comparison.summary.systemCommissionTotal)}
             </span>
-            <span>·</span>
-            <span>
-              Bruto SMG:{' '}
-              <strong className="text-ink">{formatBRL(comparison.summary.systemTotal)}</strong>
+          </div>
+
+          <div>
+            <span className="text-xs text-ink-soft block">Total externo</span>
+            <span className="mt-1 block font-display text-lg font-bold tabular-nums text-ink dark:text-white">
+              {hasExternalInput ? formatBRL(comparison.summary.externalTotal) : '—'}
             </span>
-            <span>·</span>
-            <span>
-              Comissão SMG:{' '}
-              <strong className="text-primary-dark dark:text-primary-light">
-                {formatBRL(comparison.summary.systemCommissionTotal)}
-              </strong>
+            <span className="text-xs text-ink-soft">
+              {hasExternalInput ? `${comparison.summary.externalCount} lançamento(s)` : 'Aguardando planilha'}
+            </span>
+          </div>
+
+          <div>
+            <span className="text-xs text-ink-soft block">Taxa de conferência</span>
+            <span className="mt-1 block font-display text-lg font-bold tabular-nums text-success">
+              {hasExternalInput
+                ? `${comparison.summary.matchRatePct.toLocaleString('pt-BR', {
+                    minimumFractionDigits: 1,
+                    maximumFractionDigits: 1,
+                  })}%`
+                : '—'}
+            </span>
+            <span className="text-xs text-ink-soft">
+              {hasExternalInput
+                ? `${comparison.summary.matchedCount} conferido(s) · ${comparison.summary.valueDivergenceCount} divergência(s)`
+                : 'Sem arquivo importado'}
             </span>
           </div>
         </div>
 
         {openAppointmentsCount > 0 && (
-          <div className="flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-800 dark:text-amber-300">
+          <div className="flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-800 dark:text-amber-300">
             <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
             <span>
-              Existem <strong>{openAppointmentsCount} agendamento(s) em aberto/agendado(s)</strong>{' '}
-              neste período que ainda não viraram comanda paga. Eles não entram no total liquidado do
-              SMG até o fechamento no Checkout.
+              Existem <strong>{openAppointmentsCount} agendamento(s) em aberto</strong>{' '}
+              neste período que ainda não viraram comanda paga.
             </span>
           </div>
         )}
-      </div>
+      </section>
 
-      {/* Passo 2 — Entrada do Controle Externo */}
-      <div className="bg-card border border-line rounded-2xl p-5 space-y-4 print:hidden">
+      {/* Entrada do Controle Externo */}
+      <div className="bg-card dark:bg-card-dark border border-line dark:border-border-dark rounded-xl p-4 sm:p-6 space-y-4 print:hidden">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
-            <span className="text-[11px] font-bold uppercase tracking-wider text-primary-dark dark:text-primary-light">
-              Passo 2 · Controle Externo (Planilha ou Lista do Barbeiro)
-            </span>
-            <h2 className="text-base font-bold text-ink mt-0.5">
+            <h2 className="font-display text-sm font-bold text-ink dark:text-white">
               Importar CSV/TSV ou Colar Tabela / WhatsApp
             </h2>
+            <p className="text-xs text-ink-soft mt-0.5">
+              Suba a planilha do barbeiro ou cole os lançamentos para cruzar automaticamente com o SMG.
+            </p>
           </div>
 
           {hasExternalInput && (
             <button
               type="button"
               onClick={handleClear}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-ink-soft hover:text-ink bg-cream dark:bg-white/5 border border-line transition-colors"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-ink-soft hover:text-ink bg-cream dark:bg-surface-dark border border-line dark:border-border-dark transition-colors"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               Limpar / Nova Conferência
@@ -516,40 +539,28 @@ export const ReportsExternalComparisonTab: React.FC<ReportsExternalComparisonTab
         )}
       </div>
 
-      {/* Passo 3 — Resultado da Conferência */}
+      {/* Resultado da Conferência */}
       {loading ? (
-        <div className="bg-card border border-line rounded-2xl p-8 text-center text-sm text-ink-soft">
+        <div className="bg-card dark:bg-card-dark border border-line dark:border-border-dark rounded-xl px-4 py-3 text-sm text-ink-soft">
           Carregando registros oficiais do SMG...
         </div>
       ) : !hasExternalInput ? (
-        <div className="bg-card border border-dashed border-line rounded-2xl p-10 text-center space-y-2 print:hidden">
-          <FileSpreadsheet className="w-8 h-8 text-ink-soft/60 mx-auto" />
-          <h3 className="text-sm font-bold text-ink">
-            Pronto para auditar {systemRecords.length} registro(s) do SMG
-          </h3>
-          <p className="text-xs text-ink-soft max-w-md mx-auto">
-            Suba o arquivo CSV/TSV ou cole a tabela/lista do barbeiro no Passo 2 para cruzar
-            automaticamente o que confere, o que diverge de valor e o que está ausente.
-          </p>
+        <div className="bg-card dark:bg-card-dark border border-line dark:border-border-dark rounded-xl px-4 py-3 text-sm text-ink-soft print:hidden">
+          Pronto para auditar <strong className="text-ink dark:text-white">{systemRecords.length} registro(s)</strong> do SMG — suba um CSV/TSV ou cole os dados acima.
         </div>
       ) : (
         <div className="space-y-4">
           {/* Result Action Header */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 print:hidden">
-            <div>
-              <span className="text-[11px] font-bold uppercase tracking-wider text-primary-dark dark:text-primary-light">
-                Passo 3 · Resultado da Auditoria
-              </span>
-              <h2 className="text-base font-bold text-ink">
-                Comparativo SMG × Controle Externo ({selectedBarberName})
-              </h2>
-            </div>
+            <h2 className="font-display text-sm font-bold text-ink dark:text-white">
+              Resultado da Auditoria ({selectedBarberName})
+            </h2>
 
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={handleExportCsv}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-primary text-night hover:bg-primary/90 transition-colors"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-primary text-night hover:bg-primary-dark transition-colors"
               >
                 <Download className="w-3.5 h-3.5" />
                 Exportar CSV
@@ -565,75 +576,8 @@ export const ReportsExternalComparisonTab: React.FC<ReportsExternalComparisonTab
             </div>
           </div>
 
-          {/* 4 KPI Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            <div className="bg-card border border-line rounded-xl p-4">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-ink-soft">
-                Total SMG (Oficial)
-              </p>
-              <p className="text-xl font-black text-ink mt-1">
-                {formatBRL(comparison.summary.systemTotal)}
-              </p>
-              <p className="text-[11px] text-ink-soft mt-1">
-                {comparison.summary.systemCount} item(ns) · Comissão:{' '}
-                <strong className="text-primary-dark dark:text-primary-light">
-                  {formatBRL(comparison.summary.systemCommissionTotal)}
-                </strong>
-              </p>
-            </div>
-
-            <div className="bg-card border border-line rounded-xl p-4">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-ink-soft">
-                Total Externo
-              </p>
-              <p className="text-xl font-black text-ink mt-1">
-                {formatBRL(comparison.summary.externalTotal)}
-              </p>
-              <p className="text-[11px] text-ink-soft mt-1">
-                {comparison.summary.externalCount} lançamento(s) válido(s)
-              </p>
-            </div>
-
-            <div className="bg-card border border-line rounded-xl p-4">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-ink-soft">
-                Diferença (Externo − SMG)
-              </p>
-              <p
-                className={`text-xl font-black mt-1 ${
-                  Math.abs(comparison.summary.deltaAmount) <= 0.01
-                    ? 'text-emerald-600 dark:text-emerald-400'
-                    : 'text-rose-600 dark:text-rose-400'
-                }`}
-              >
-                {comparison.summary.deltaAmount >= 0 ? '+' : ''}
-                {formatBRL(comparison.summary.deltaAmount)}
-              </p>
-              <p className="text-[11px] text-ink-soft mt-1">
-                Qtd: {comparison.summary.deltaCount >= 0 ? '+' : ''}
-                {comparison.summary.deltaCount} item(ns)
-              </p>
-            </div>
-
-            <div className="bg-card border border-line rounded-xl p-4">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-ink-soft">
-                Taxa de Conferência
-              </p>
-              <p className="text-xl font-black text-emerald-600 dark:text-emerald-400 mt-1">
-                {comparison.summary.matchRatePct.toLocaleString('pt-BR', {
-                  minimumFractionDigits: 1,
-                  maximumFractionDigits: 1,
-                })}
-                %
-              </p>
-              <p className="text-[11px] text-ink-soft mt-1">
-                {comparison.summary.matchedCount} conferido(s) ·{' '}
-                {comparison.summary.valueDivergenceCount} divergência(s)
-              </p>
-            </div>
-          </div>
-
           {/* 3 Audit Block Tabs */}
-          <div className="bg-card border border-line rounded-2xl overflow-hidden">
+          <div className="bg-card dark:bg-card-dark border border-line dark:border-border-dark rounded-xl overflow-hidden">
             <div className="flex flex-wrap gap-1 p-2 border-b border-line bg-cream/60 dark:bg-white/[0.02] print:hidden">
               <button
                 type="button"

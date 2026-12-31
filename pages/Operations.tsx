@@ -206,108 +206,131 @@ const Operations: React.FC = () => {
     };
 
     return (
-        <div className="mx-auto w-full max-w-7xl space-y-5 pb-10 animate-fade-in">
-            <section className="relative overflow-hidden rounded-[28px] border border-white/10 bg-night p-4 text-white shadow-sm sm:p-5">
-                <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_12%_0%,rgba(217,154,43,0.22),transparent_34%),linear-gradient(135deg,rgba(25,22,17,0.98),rgba(11,11,12,0.98)_58%,rgba(146,104,45,0.62))]" />
-                <div className="relative grid gap-4 xl:grid-cols-[1.1fr_0.9fr] xl:items-end">
-                    <div className="min-w-0">
-                        <div className="flex items-start gap-3">
-                            <div className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-primary to-primary-dark text-night shadow-[0_0_24px_rgba(217,154,43,0.20)]">
-                                <span className="material-symbols-outlined text-2xl">assignment</span>
-                            </div>
-                            <div className="min-w-0">
-                                <p className="text-[11px] font-black uppercase tracking-[0.16em] text-amber-100">Operações Diárias</p>
-                                <h1 className="text-2xl font-black leading-tight sm:text-3xl">Pulso da barbearia</h1>
-                                <p className="mt-1 max-w-2xl text-sm text-slate-200">
-                                    {stats.total} atendimento(s) em {selectedDateLabel}, com {activeFlowCount} ainda no fluxo da loja.
-                                </p>
-                            </div>
+        <div className="mx-auto w-full max-w-7xl space-y-6 pb-10 animate-fade-in">
+            {/* Cabeçalho */}
+            <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                    <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-ink dark:text-white">
+                        Monitor do Dia
+                    </h1>
+                    <p className="text-sm text-ink-soft capitalize mt-0.5">{selectedDateLabel}</p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                    <DatePickerInput
+                        value={selectedDate}
+                        onChange={(e) => setSelectedDate(e.target.value)}
+                        max={getTodayDateKey()}
+                        className="rounded-xl border border-line dark:border-border-dark bg-card dark:bg-card-dark px-3 py-2 text-sm font-semibold text-ink dark:text-white cursor-pointer"
+                    />
+                    <button
+                        type="button"
+                        onClick={() => navigate('/comandas')}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-line dark:border-border-dark bg-card dark:bg-card-dark px-3 py-2 text-sm font-semibold text-ink dark:text-white hover:border-primary/40 transition-colors"
+                    >
+                        <span className="material-symbols-outlined text-base text-ink-soft">receipt_long</span>
+                        Comandas
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => navigate('/schedule')}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-primary hover:bg-primary-dark px-4 py-2 text-sm font-bold text-night transition-colors"
+                    >
+                        <span className="material-symbols-outlined text-base">calendar_add_on</span>
+                        Novo Atendimento
+                    </button>
+                </div>
+            </header>
+
+            {/* Bloco Dominante: No fluxo agora + Subordinados */}
+            <section className="rounded-xl border border-line dark:border-border-dark bg-card dark:bg-card-dark p-4 sm:p-6 shadow-xs space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
+                    <div>
+                        <span className="text-xs font-semibold text-ink-soft block">
+                            Atendimentos no fluxo do dia
+                        </span>
+                        <div className="mt-1 font-display text-[32px] sm:text-[40px] font-extrabold tabular-nums tracking-tight leading-none text-ink dark:text-white">
+                            {loading ? '—' : activeFlowCount}
                         </div>
-                        <div className="mt-4 flex flex-wrap gap-2">
-                            <button
-                                onClick={() => navigate('/schedule')}
-                                className="flex items-center gap-2 rounded-xl bg-amber-400 px-3.5 py-2.5 text-sm font-black text-slate-950 shadow-[0_8px_22px_rgba(251,191,36,0.20)] transition-all hover:bg-amber-300"
-                            >
-                                <span className="material-symbols-outlined text-lg">calendar_add_on</span>
-                                Novo atendimento
-                            </button>
-                            <button
-                                onClick={() => navigate('/schedule')}
-                                className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/10 px-3.5 py-2.5 text-sm font-bold text-slate-100 transition-all hover:bg-white/15"
-                            >
-                                <span className="material-symbols-outlined text-lg">event_repeat</span>
-                                Reagendar cadeira
-                            </button>
-                            <button
-                                onClick={() => navigate('/comandas')}
-                                className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/10 px-3.5 py-2.5 text-sm font-bold text-slate-100 transition-all hover:bg-white/15"
-                            >
-                                <span className="material-symbols-outlined text-lg">receipt_long</span>
-                                Ver comandas
-                            </button>
-                        </div>
+                        <p className="mt-2 text-xs text-ink-soft">
+                            {stats.inProgress > 0
+                                ? `${stats.inProgress} em cadeira agora · ${stats.confirmed + stats.pending} aguardando.`
+                                : stats.total > 0
+                                ? `${stats.attended} concluído(s) de ${stats.total} na agenda de hoje.`
+                                : 'Nenhum atendimento em andamento nesta data.'}
+                        </p>
                     </div>
-                    <div className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-white/10 bg-white/10 sm:grid-cols-4 xl:grid-cols-2">
-                        <div className="bg-white/[0.04] p-3">
-                            <p className="text-[9px] font-black uppercase tracking-[0.12em] text-slate-300">Agenda</p>
-                            <p className="mt-1 text-2xl font-black leading-none">{loading ? '...' : stats.total}</p>
-                            <p className="mt-1 text-[10px] text-slate-300">atendimentos no dia</p>
-                        </div>
-                        <div className="bg-white/[0.04] p-3">
-                            <p className="text-[9px] font-black uppercase tracking-[0.12em] text-slate-300">Confirmados</p>
-                            <p className="mt-1 text-2xl font-black leading-none">{loading ? '...' : stats.confirmed}</p>
-                            <p className="mt-1 text-[10px] text-slate-300">clientes com horário firme</p>
-                        </div>
-                        <div className="bg-white/[0.04] p-3">
-                            <p className="text-[9px] font-black uppercase tracking-[0.12em] text-slate-300">No fluxo</p>
-                            <p className="mt-1 text-2xl font-black leading-none">{loading ? '...' : activeFlowCount}</p>
-                            <p className="mt-1 text-[10px] text-slate-300">confirmados, pendentes e em atendimento</p>
-                        </div>
-                        <div className="bg-white/[0.04] p-3">
-                            <p className="text-[9px] font-black uppercase tracking-[0.12em] text-slate-300">Finalizados</p>
-                            <p className="mt-1 text-2xl font-black leading-none">{loading ? '...' : stats.attended}</p>
-                            <p className="mt-1 text-[10px] text-slate-300">atendimentos concluídos</p>
-                        </div>
+                    {lowStockItems.length > 0 && (
+                        <button
+                            type="button"
+                            onClick={() => navigate('/products')}
+                            className="inline-flex items-center gap-2 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs font-bold text-amber-800 dark:text-amber-300 self-start sm:self-end"
+                        >
+                            <span className="material-symbols-outlined text-base">inventory_2</span>
+                            {lowStockItems.length} item(ns) com estoque crítico
+                        </button>
+                    )}
+                </div>
+
+                <div className="border-t border-line dark:border-border-dark pt-4 grid grid-cols-2 sm:grid-cols-4 gap-4">
+                    <div>
+                        <span className="text-xs text-ink-soft block">Agenda do dia</span>
+                        <span className="mt-1 block font-display text-lg font-bold tabular-nums text-ink dark:text-white">
+                            {loading ? '—' : stats.total}
+                        </span>
+                    </div>
+                    <div>
+                        <span className="text-xs text-ink-soft block">Confirmados</span>
+                        <span className="mt-1 block font-display text-lg font-bold tabular-nums text-ink dark:text-white">
+                            {loading ? '—' : stats.confirmed}
+                        </span>
+                    </div>
+                    <div>
+                        <span className="text-xs text-ink-soft block">Em atendimento</span>
+                        <span className="mt-1 block font-display text-lg font-bold tabular-nums text-primary-dark dark:text-primary">
+                            {loading ? '—' : stats.inProgress}
+                        </span>
+                    </div>
+                    <div>
+                        <span className="text-xs text-ink-soft block">Finalizados</span>
+                        <span className="mt-1 block font-display text-lg font-bold tabular-nums text-success">
+                            {loading ? '—' : stats.attended}
+                        </span>
                     </div>
                 </div>
             </section>
 
-            <section className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm dark:border-white/10 dark:bg-card-dark sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex min-w-0 items-center gap-3">
-                    <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary-dark">
-                        <span className="material-symbols-outlined text-xl">today</span>
-                    </div>
-                    <div className="min-w-0">
-                        <p className="text-xs font-black uppercase tracking-[0.12em] text-slate-400">Data operacional</p>
-                        <p className="truncate text-sm font-bold text-slate-900 dark:text-white">{selectedDateLabel}</p>
-                    </div>
-                </div>
-                <DatePickerInput
-                    value={selectedDate}
-                    onChange={(e) => setSelectedDate(e.target.value)}
-                    max={getTodayDateKey()}
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-bold text-slate-900 cursor-pointer dark:border-white/10 dark:bg-[#1A1A1A] dark:text-white sm:w-auto"
-                />
-            </section>
-
-            <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
-                {/* Timeline: Next Appointments */}
+            <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
+                {/* Timeline: Fila operacional */}
                 <section className="space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-3">
-                        <div>
-                            <p className="text-xs font-black uppercase tracking-[0.14em] text-slate-400">Cadeiras e clientes</p>
-                            <h2 className="text-xl font-black text-slate-900 dark:text-white">Fila operacional</h2>
-                        </div>
-                        <button onClick={() => navigate('/schedule')} className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-black text-primary-dark shadow-sm transition-all hover:bg-primary/10 dark:border-white/10 dark:bg-card-dark">Ver agenda completa</button>
+                        <h2 className="font-display text-lg font-bold text-ink dark:text-white">Fila operacional</h2>
+                        <button
+                            type="button"
+                            onClick={() => navigate('/schedule')}
+                            className="rounded-xl border border-line dark:border-border-dark bg-card dark:bg-card-dark px-3 py-1.5 text-xs font-semibold text-ink dark:text-white hover:border-primary/40 transition-colors"
+                        >
+                            Ver agenda completa
+                        </button>
                     </div>
-                    <div className="space-y-3 relative before:absolute before:left-5 before:top-2 before:bottom-2 before:w-px before:bg-slate-200 dark:before:bg-white/10">
+                    <div className={appointments.length > 0 ? 'space-y-3 relative before:absolute before:left-5 before:top-2 before:bottom-2 before:w-px before:bg-line dark:before:bg-border-dark' : ''}>
                         {loading ? (
-                            <div className="ml-12 rounded-2xl border border-slate-200 bg-white p-10 text-center text-sm font-semibold text-slate-500 dark:border-white/10 dark:bg-card-dark">Carregando operação do dia...</div>
+                            <div className="rounded-xl border border-line dark:border-border-dark bg-card dark:bg-card-dark px-4 py-6 text-center text-sm text-ink-soft">
+                                Carregando operação do dia...
+                            </div>
                         ) : appointments.length === 0 ? (
-                            <div className="p-10 text-center bg-white dark:bg-card-dark rounded-2xl border border-dashed border-slate-300 dark:border-white/10 ml-12">
-                                <span className="material-symbols-outlined text-3xl text-slate-300">event_available</span>
-                                <p className="mt-2 text-sm font-bold text-slate-700 dark:text-slate-200">Sem atendimentos para esta data.</p>
-                                <p className="mt-1 text-xs text-slate-500">A agenda fica limpa até um novo horário entrar no dia.</p>
+                            <div className="rounded-xl border border-line dark:border-border-dark bg-card dark:bg-card-dark p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                                <div>
+                                    <p className="text-sm font-bold text-ink dark:text-white">Sem atendimentos para esta data.</p>
+                                    <p className="text-xs text-ink-soft mt-0.5">A fila aparece aqui assim que um horário entra na agenda.</p>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => navigate('/schedule')}
+                                    className="px-4 py-2 rounded-xl border border-line dark:border-border-dark bg-cream/60 dark:bg-surface-dark hover:border-primary/40 text-xs font-bold text-ink dark:text-white shrink-0"
+                                >
+                                    Abrir Agenda
+                                </button>
                             </div>
                         ) : (
                             appointments.map((apt) => (
@@ -315,30 +338,30 @@ const Operations: React.FC = () => {
                                     <div className="absolute left-0 top-5 z-10 flex size-10 items-center justify-center rounded-full border-4 border-background-light bg-night shadow-sm dark:border-background-dark">
                                         <span className="text-xs font-bold text-white">{formatTime(apt.start_time)}</span>
                                     </div>
-                                    <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition-all hover:border-primary/40 hover:shadow-md dark:border-white/10 dark:bg-card-dark">
+                                    <div className="rounded-xl border border-line dark:border-border-dark bg-card dark:bg-card-dark p-4 shadow-xs transition-all hover:border-primary/40">
                                         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                                             <div className="flex min-w-0 items-center gap-3">
-                                                <div className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-slate-100 dark:border-white/10 dark:bg-white/5">
+                                                <div className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-line dark:border-border-dark bg-cream dark:bg-surface-dark">
                                                     {apt.avatar ? (
                                                         <img className="h-full w-full object-cover" alt={apt.client_name} src={apt.avatar} />
                                                     ) : (
-                                                        <span className="material-symbols-outlined text-slate-400">person</span>
+                                                        <span className="material-symbols-outlined text-ink-soft">person</span>
                                                     )}
                                                 </div>
                                                 <div className="min-w-0">
                                                     <div className="flex flex-wrap items-center gap-2">
-                                                        <h3 className="truncate text-base font-black text-slate-900 dark:text-white">{apt.client_name || 'Cliente não informado'}</h3>
+                                                        <h3 className="truncate text-sm font-bold text-ink dark:text-white">{apt.client_name || 'Cliente não informado'}</h3>
                                                         {apt.is_walk_in && (
-                                                            <span className="rounded-full bg-amber-500/10 px-2 py-0.5 text-[10px] font-black uppercase text-amber-700 dark:text-amber-300">Encaixe</span>
+                                                            <span className="rounded-md bg-amber-500/10 px-2 py-0.5 text-[10px] font-bold uppercase text-amber-700 dark:text-amber-300">Encaixe</span>
                                                         )}
                                                     </div>
-                                                    <p className="truncate text-sm font-semibold text-slate-500 dark:text-slate-400">{apt.service_name || 'Serviço não informado'}</p>
-                                                    <p className="mt-1 text-xs text-slate-400">Cadeira: {apt.staff_name || 'Profissional não informado'}</p>
+                                                    <p className="truncate text-xs font-medium text-ink-soft">{apt.service_name || 'Serviço não informado'}</p>
+                                                    <p className="mt-0.5 text-xs text-ink-soft">Cadeira: {apt.staff_name || 'Profissional não informado'}</p>
                                                 </div>
                                             </div>
 
                                             <div className="flex flex-wrap items-center gap-2 lg:justify-end">
-                                                <span className={`rounded-full border px-3 py-1 text-[10px] font-black uppercase ${getStatusClasses(apt.status)}`}>
+                                                <span className={`rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase ${getStatusClasses(apt.status)}`}>
                                                     {getStatusLabel(apt.status)}
                                                 </span>
                                                 {apt.status !== 'completed' && apt.status !== 'cancelled' && (
@@ -348,7 +371,7 @@ const Operations: React.FC = () => {
                                                                 setSelectedAppointment(apt);
                                                                 setShowDetailsModal(true);
                                                             }}
-                                                            className="rounded-lg bg-amber-400 px-3 py-2 text-xs font-black text-slate-950 transition-all hover:bg-amber-300"
+                                                            className="rounded-xl bg-primary hover:bg-primary-dark px-3 py-1.5 text-xs font-bold text-night transition-colors"
                                                         >
                                                             Atender
                                                         </button>
@@ -358,7 +381,7 @@ const Operations: React.FC = () => {
                                                                 setSharedExecutionParticipants(apt.execution_participants || []);
                                                                 setShowSharedExecutionModal(true);
                                                             }}
-                                                            className="flex items-center gap-1 rounded-lg border border-teal-500/20 bg-teal-500/10 px-3 py-2 text-xs font-black text-teal-700 transition-all hover:bg-teal-500/15 dark:text-teal-300"
+                                                            className="flex items-center gap-1 rounded-xl border border-line dark:border-border-dark bg-cream/60 dark:bg-surface-dark px-3 py-1.5 text-xs font-semibold text-ink dark:text-white hover:border-primary/40 transition-colors"
                                                         >
                                                             <span className="material-symbols-outlined text-sm">group</span>
                                                             Compartilhar
@@ -374,43 +397,42 @@ const Operations: React.FC = () => {
                     </div>
                 </section>
 
-                {/* Inventory Alert Section */}
+                {/* Estoque crítico (compacto) */}
                 <aside className="space-y-4">
-                    <div className="bg-white dark:bg-card-dark rounded-2xl border border-slate-200 dark:border-white/10 overflow-hidden shadow-sm">
-                        <div className="p-4 border-b border-slate-100 dark:border-white/10 flex items-center justify-between">
-                            <div>
-                                <p className="text-xs font-black uppercase tracking-[0.14em] text-slate-400">Retaguarda</p>
-                                <h3 className="font-black flex items-center gap-2 text-slate-900 dark:text-white">
-                                    <span className="material-symbols-outlined text-orange-500">inventory_2</span>
-                                    Estoque crítico
-                                </h3>
-                            </div>
-                            <button onClick={() => navigate('/products')} className="text-xs font-black text-primary-dark">Produtos</button>
+                    <div className="bg-card dark:bg-card-dark rounded-xl border border-line dark:border-border-dark overflow-hidden shadow-xs">
+                        <div className="p-4 border-b border-line dark:border-border-dark flex items-center justify-between">
+                            <h3 className="font-display text-sm font-bold flex items-center gap-2 text-ink dark:text-white">
+                                <span className="material-symbols-outlined text-base text-amber-600 dark:text-amber-400">inventory_2</span>
+                                Estoque crítico
+                            </h3>
+                            <button onClick={() => navigate('/products')} className="text-xs font-semibold text-primary-dark dark:text-primary hover:underline">
+                                Ver estoque
+                            </button>
                         </div>
-                        <div className="p-2">
+                        <div className="p-4">
                             {lowStockItems.length === 0 ? (
-                                <div className="p-8 text-center text-xs text-slate-500">
-                                    <span className="material-symbols-outlined block text-3xl text-emerald-400">check_circle</span>
-                                    <p className="mt-2 font-bold text-slate-700 dark:text-slate-200">Estoque em dia.</p>
+                                <div className="flex items-center gap-2 text-xs text-ink-soft">
+                                    <span className="material-symbols-outlined text-base text-success">check_circle</span>
+                                    <span>Estoque em dia — nenhum item abaixo do mínimo.</span>
                                 </div>
                             ) : (
-                                lowStockItems.map(item => (
-                                    <div key={item.id} className="p-3 hover:bg-slate-50 dark:hover:bg-white/5 rounded-xl flex items-center justify-between transition-colors">
-                                        <div className="min-w-0">
-                                            <p className="truncate text-sm font-bold text-slate-900 dark:text-white">{item.name}</p>
-                                            <p className="text-xs text-slate-500">Qtd atual: {item.stock_quantity.toString().padStart(2, '0')}</p>
+                                <div className="space-y-2">
+                                    {lowStockItems.map(item => (
+                                        <div key={item.id} className="p-2.5 rounded-xl bg-cream/50 dark:bg-surface-dark border border-line dark:border-border-dark flex items-center justify-between gap-2">
+                                            <div className="min-w-0">
+                                                <p className="truncate text-xs font-bold text-ink dark:text-white">{item.name}</p>
+                                                <p className="text-[11px] text-ink-soft tabular-nums">Qtd atual: {item.stock_quantity.toString().padStart(2, '0')}</p>
+                                            </div>
+                                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md uppercase shrink-0 ${item.stock_quantity <= 0 ? 'bg-danger/10 text-danger' : 'bg-amber-500/10 text-amber-700 dark:text-amber-300'}`}>
+                                                {item.stock_quantity <= 0 ? 'Zerado' : 'Baixo'}
+                                            </span>
                                         </div>
-                                        <span className={`text-[10px] font-black px-2 py-1 rounded-full uppercase ${item.stock_quantity <= 0 ? 'bg-red-500/10 text-red-700 dark:text-red-300' : 'bg-orange-500/10 text-orange-700 dark:text-orange-300'}`}>
-                                            {item.stock_quantity <= 0 ? 'Zerado' : 'Baixo'}
-                                        </span>
-                                    </div>
-                                ))
+                                    ))}
+                                    <button onClick={() => navigate('/products')} className="w-full mt-2 py-2 rounded-xl border border-line dark:border-border-dark bg-cream/60 dark:bg-surface-dark hover:border-primary/40 text-xs font-bold text-ink dark:text-white transition-colors">
+                                        Repor Estoque
+                                    </button>
+                                </div>
                             )}
-                        </div>
-                        <div className="p-4 bg-slate-50 dark:bg-white/5 border-t border-slate-100 dark:border-white/10">
-                            <button onClick={() => navigate('/products')} className="w-full py-2.5 bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 rounded-xl text-xs font-black transition-all text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-white/10">
-                                Solicitar Pedido
-                            </button>
                         </div>
                     </div>
                 </aside>

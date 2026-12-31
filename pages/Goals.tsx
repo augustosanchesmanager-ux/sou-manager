@@ -384,27 +384,25 @@ const Goals: React.FC = () => {
   return (
     <div className="max-w-6xl mx-auto space-y-6 pb-16 animate-fade-in">
       {/* Header */}
-      <div className="rounded-2xl border border-line bg-card p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <div className="inline-flex items-center gap-2 rounded-full bg-gold-soft px-3 py-1 text-[11px] font-bold text-gold-deep mb-2">
-            <Target className="w-3.5 h-3.5" />
-            CADASTROS • CENTRAL DE METAS
-          </div>
-          <h1 className="text-2xl font-black text-ink">Metas & Campanhas Motivacionais</h1>
-          <p className="text-xs sm:text-sm text-ink-soft mt-1">
+          <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-ink dark:text-white tracking-tight">
+            Metas &amp; Campanhas
+          </h1>
+          <p className="text-sm text-ink-soft mt-0.5">
             {isManager
-              ? 'Gerencie metas da unidade (sincronizadas com o BI), metas individuais da equipe e campanhas de premiação.'
-              : 'Visualize suas metas individuais e as campanhas motivacionais ativas para o seu perfil.'}
+              ? 'Metas da barbearia, metas individuais da equipe e campanhas de premiação.'
+              : 'Suas metas individuais e campanhas ativas.'}
           </p>
         </div>
 
         {!isManager && (
           <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-xs font-bold text-amber-700 dark:text-amber-300 shrink-0">
             <Lock className="w-3.5 h-3.5" />
-            Modo somente leitura
+            Somente leitura
           </div>
         )}
-      </div>
+      </header>
 
       {/* Tabs */}
       <div className="flex items-center gap-2 overflow-x-auto pb-1">
@@ -460,9 +458,9 @@ const Goals: React.FC = () => {
           {activeTab === 'company' && showCompanyTab && (
             <form onSubmit={handleSaveCompanyGoals} className="bg-card rounded-2xl border border-line p-6 shadow-sm space-y-5">
               <div>
-                <h2 className="text-base font-bold text-ink">Metas da Barbearia (Sincronizadas com o /bi)</h2>
+                <h2 className="font-display text-lg font-bold text-ink dark:text-white">Metas Mensais da Barbearia</h2>
                 <p className="text-xs text-ink-soft mt-0.5">
-                  Os campos de Faturamento Bruto, Agendamentos e Clientes Atendidos alimentam diretamente o card Metas Mensais do Cockpit Executivo.
+                  Alimentam os indicadores de meta no Dashboard e na Performance da Equipe.
                 </p>
               </div>
 

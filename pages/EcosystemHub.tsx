@@ -88,15 +88,12 @@ const EcosystemHub: React.FC = () => {
   return (
     <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto space-y-6">
       {/* Header */}
-      <header className="flex flex-col gap-2">
-        <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-primary">
-          <span>Fase 8 · Escala Comercial</span>
-        </div>
+      <header className="flex flex-col gap-1">
         <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-ink font-display">
-          Ecossistema, API & Governança
+          Integrações Avançadas
         </h1>
         <p className="text-sm text-ink-soft max-w-3xl">
-          Central de credenciais da API Pública, assinaturas de webhook com proteção anti-SSRF, conectores nativos, extensões do Marketplace e conformidade Enterprise LGPD.
+          Área técnica para conexões externas, chaves de acesso e extensões integradas ao sistema.
         </p>
       </header>
 
