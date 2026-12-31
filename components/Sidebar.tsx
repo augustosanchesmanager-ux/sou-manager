@@ -469,21 +469,21 @@ const Sidebar: React.FC<SidebarProps> = ({
       <aside
         className={`
           fixed lg:static inset-y-0 left-0 z-50
-          flex h-screen bg-[#F1ECE0] dark:bg-[#15130F] text-[#6B6252] dark:text-[#A89D8B] font-sans
+          flex h-screen bg-graphite-200 dark:bg-[#15130F] text-ink-soft dark:text-[#A89D8B] font-sans
           transition-all duration-300 shrink-0
           ${isOpen ? 'translate-x-0 w-72' : '-translate-x-full lg:translate-x-0'}
           ${isDesktopExpanded ? 'lg:w-72' : 'lg:w-20'}
         `}
       >
         {/* Sidebar Container */}
-        <div className="flex flex-col h-full w-full border-r border-[#EFE9D8] dark:border-[#262017] relative">
+        <div className="flex flex-col h-full w-full border-r border-line dark:border-[#262017] relative">
           {/* Desktop Floating Toggle Button */}
           <button
             type="button"
             onClick={handleDesktopToggle}
             title={isDesktopExpanded ? 'Recolher menu' : 'Expandir menu'}
             aria-label={isDesktopExpanded ? 'Recolher menu' : 'Expandir menu'}
-            className="hidden lg:flex absolute -right-3 top-8 bg-[#A96F14] text-[#F7E7C2] rounded-full p-1 shadow-md hover:bg-[#c28827] transition-colors z-30 cursor-pointer"
+            className="hidden lg:flex absolute -right-3 top-8 bg-primary-dark text-night dark:text-[#F7E7C2] rounded-full p-1 shadow-md hover:bg-primary transition-colors z-30 cursor-pointer"
           >
             {isDesktopExpanded ? <X size={16} /> : <Menu size={16} />}
           </button>
@@ -493,7 +493,7 @@ const Sidebar: React.FC<SidebarProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Fechar menu"
-            className="lg:hidden absolute right-4 top-8 text-[#6B6252] dark:text-[#A89D8B] hover:text-[#1F1D1A] dark:hover:text-[#F3EEE2] p-1 rounded-lg transition-colors z-30"
+            className="lg:hidden absolute right-4 top-8 text-ink-soft dark:text-[#A89D8B] hover:text-ink dark:hover:text-[#F3EEE2] p-1 rounded-lg transition-colors z-30"
           >
             <X size={20} />
           </button>
@@ -512,7 +512,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                 navigate('/dashboard');
               }
             }}
-            className={`flex items-center justify-center h-24 sm:h-28 border-b border-[#EFE9D8] dark:border-[#262017] overflow-hidden shrink-0 cursor-pointer select-none transition-all ${
+            className={`flex items-center justify-center h-24 sm:h-28 border-b border-line dark:border-[#262017] overflow-hidden shrink-0 cursor-pointer select-none transition-all ${
               showLabels ? 'px-4' : 'px-2'
             }`}
           >
@@ -550,8 +550,8 @@ const Sidebar: React.FC<SidebarProps> = ({
                     className={`flex items-center w-full rounded-lg transition-colors mb-1
                       ${
                         isActive
-                          ? 'bg-[#E7DFC6]/60 dark:bg-[#A96F14]/20 text-[#A96F14] dark:text-[#E2A63B] font-semibold'
-                          : 'text-[#6B6252] dark:text-[#A89D8B] hover:bg-[#EFE9D8]/60 dark:hover:bg-[#262017] hover:text-[#1F1D1A] dark:hover:text-[#F3EEE2]'
+                          ? 'bg-gold-soft dark:bg-[#A96F14]/20 text-primary-dark dark:text-[#E2A63B] font-semibold'
+                          : 'text-ink-soft dark:text-[#A89D8B] hover:bg-graphite-300/50 dark:hover:bg-[#262017] hover:text-ink dark:hover:text-[#F3EEE2]'
                       }
                       ${showLabels ? 'px-3 py-2.5' : 'p-2.5 justify-center'}
                     `}
@@ -578,8 +578,8 @@ const Sidebar: React.FC<SidebarProps> = ({
                       className={`flex items-center w-full rounded-lg transition-colors cursor-pointer
                         ${
                           isExpanded || hasActiveChild
-                            ? 'bg-[#EFE9D8]/60 dark:bg-[#262017]/80 text-[#1F1D1A] dark:text-[#F3EEE2] font-medium'
-                            : 'text-[#6B6252] dark:text-[#A89D8B] hover:bg-[#EFE9D8]/40 dark:hover:bg-[#262017]/50 hover:text-[#1F1D1A] dark:hover:text-[#F3EEE2]'
+                            ? 'bg-graphite-300/60 dark:bg-[#262017]/80 text-ink dark:text-[#F3EEE2] font-medium'
+                            : 'text-ink-soft dark:text-[#A89D8B] hover:bg-graphite-300/40 dark:hover:bg-[#262017]/50 hover:text-ink dark:hover:text-[#F3EEE2]'
                         }
                         ${showLabels ? 'px-3 py-2.5' : 'p-2.5 justify-center'}
                       `}
@@ -587,7 +587,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                     >
                       <Icon
                         size={20}
-                        className={`shrink-0 ${hasActiveChild ? 'text-[#A96F14] dark:text-[#E2A63B]' : ''}`}
+                        className={`shrink-0 ${hasActiveChild ? 'text-primary-dark dark:text-[#E2A63B]' : ''}`}
                       />
 
                       {showLabels && (
@@ -622,8 +622,8 @@ const Sidebar: React.FC<SidebarProps> = ({
                         const itemClasses = `flex items-center w-full rounded-lg px-3 py-2 transition-colors relative z-10 cursor-pointer
                           ${
                             isSubActive
-                              ? 'bg-[#E7DFC6]/60 dark:bg-[#A96F14]/20 text-[#A96F14] dark:text-[#E2A63B] font-semibold'
-                              : 'text-[#6B6252] dark:text-[#A89D8B] hover:bg-[#EFE9D8]/50 dark:hover:bg-[#262017] hover:text-[#1F1D1A] dark:hover:text-[#F3EEE2]'
+                              ? 'bg-gold-soft dark:bg-[#A96F14]/20 text-primary-dark dark:text-[#E2A63B] font-semibold'
+                              : 'text-ink-soft dark:text-[#A89D8B] hover:bg-graphite-300/45 dark:hover:bg-[#262017] hover:text-ink dark:hover:text-[#F3EEE2]'
                           }
                         `;
 
@@ -633,8 +633,8 @@ const Sidebar: React.FC<SidebarProps> = ({
                               size={18}
                               className={`shrink-0 mr-3 ${
                                 isSubActive
-                                  ? 'text-[#A96F14] dark:text-[#E2A63B]'
-                                  : 'text-[#6B6252]/70 dark:text-[#A89D8B]/70'
+                                  ? 'text-primary-dark dark:text-[#E2A63B]'
+                                  : 'text-ink-soft/75 dark:text-[#A89D8B]/70'
                               }`}
                             />
                             <span className="text-sm flex-1 text-left truncate">{displayName}</span>
@@ -645,7 +645,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                               </span>
                             )}
                             {subItem.dot && (
-                              <span className="size-2 rounded-full bg-[#A96F14] dark:bg-[#E2A63B]" />
+                              <span className="size-2 rounded-full bg-primary-dark dark:bg-[#E2A63B]" />
                             )}
                           </>
                         );
@@ -678,7 +678,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                       return (
                         <div className="mt-1 flex flex-col space-y-1 relative pl-7">
                           {/* Vertical line connecting sub-items */}
-                          <div className="absolute left-[22px] top-0 bottom-2 w-px bg-[#E3DCB8] dark:bg-[#342B1C]"></div>
+                          <div className="absolute left-[22px] top-0 bottom-2 w-px bg-line dark:bg-[#342B1C]"></div>
 
                           {primaryItems.map(renderSubItem)}
 
@@ -692,7 +692,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                                     [menuItem.name]: !prev[menuItem.name],
                                   }))
                                 }
-                                className="flex items-center justify-between w-full rounded-lg px-3 py-1.5 text-xs font-semibold text-[#6B6252]/75 dark:text-[#A89D8B]/75 hover:bg-[#EFE9D8]/40 dark:hover:bg-[#262017]/50 transition-colors cursor-pointer"
+                                className="flex items-center justify-between w-full rounded-lg px-3 py-1.5 text-xs font-semibold text-ink-soft/80 dark:text-[#A89D8B]/75 hover:bg-graphite-300/40 dark:hover:bg-[#262017]/50 transition-colors cursor-pointer"
                               >
                                 <span>Avançado ({advancedItems.length})</span>
                                 {isAdvancedOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
@@ -716,7 +716,7 @@ const Sidebar: React.FC<SidebarProps> = ({
           </nav>
 
           {/* Bottom Area (sem botão duplicado de v1.10.0 — Novidades fica em Sistema) */}
-          <div className="border-t border-[#EFE9D8] dark:border-[#262017] flex flex-col bg-[#F1ECE0] dark:bg-[#15130F] shrink-0">
+          <div className="border-t border-line dark:border-[#262017] flex flex-col bg-graphite-200 dark:bg-[#15130F] shrink-0">
             {/* Bottom Links */}
             <div className="py-2 px-3 flex flex-col gap-1">
               {!isEsteticaApp && (
@@ -732,9 +732,9 @@ const Sidebar: React.FC<SidebarProps> = ({
                       }
                     }}
                     title={!showLabels ? 'Precisa de ajuda?' : ''}
-                    className={`flex items-center justify-between w-full rounded-lg text-[#6B6252]/80 dark:text-[#A89D8B]/80 hover:bg-[#EFE9D8] dark:hover:bg-[#262017] hover:text-[#1F1D1A] dark:hover:text-[#F3EEE2] transition-colors cursor-pointer ${
+                    className={`flex items-center justify-between w-full rounded-lg text-ink-soft/80 dark:text-[#A89D8B]/80 hover:bg-graphite-300/55 dark:hover:bg-[#262017] hover:text-ink dark:hover:text-[#F3EEE2] transition-colors cursor-pointer ${
                       showLabels ? 'px-3 py-2' : 'p-2 justify-center'
-                    } ${isSupportRoute ? 'bg-[#EFE9D8]/60 dark:bg-[#262017]/60 text-[#1F1D1A] dark:text-[#F3EEE2] font-semibold' : ''}`}
+                    } ${isSupportRoute ? 'bg-graphite-300/60 dark:bg-[#262017]/60 text-ink dark:text-[#F3EEE2] font-semibold' : ''}`}
                   >
                     <div className="flex items-center">
                       <LifeBuoy size={18} className="shrink-0" />
@@ -743,7 +743,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                     {showLabels && (
                       <ChevronDown
                         size={15}
-                        className={`transition-transform duration-200 text-[#6B6252]/60 dark:text-[#A89D8B]/60 ${
+                        className={`transition-transform duration-200 text-ink-soft/70 dark:text-[#A89D8B]/60 ${
                           isHelpMenuOpen ? 'rotate-180' : ''
                         }`}
                       />
@@ -751,17 +751,17 @@ const Sidebar: React.FC<SidebarProps> = ({
                   </button>
 
                   {showLabels && isHelpMenuOpen && (
-                    <div className="mt-1 ml-4 pl-3 border-l border-[#EFE9D8] dark:border-[#262017] space-y-1">
+                    <div className="mt-1 ml-4 pl-3 border-l border-line dark:border-[#262017] space-y-1">
                       <Link
                         to="/support?tab=academy"
                         onClick={onClose}
                         className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
                           isSupportRoute && (location.search.includes('tab=academy') || !location.search.includes('tab='))
-                            ? 'bg-[#EFE9D8] dark:bg-[#262017] text-[#A96F14] dark:text-[#E2A63B]'
-                            : 'text-[#6B6252] dark:text-[#A89D8B] hover:text-[#1F1D1A] dark:hover:text-[#F3EEE2] hover:bg-[#EFE9D8] dark:hover:bg-[#262017]'
+                            ? 'bg-graphite-300/70 dark:bg-[#262017] text-primary-dark dark:text-[#E2A63B]'
+                            : 'text-ink-soft dark:text-[#A89D8B] hover:text-ink dark:hover:text-[#F3EEE2] hover:bg-graphite-300/55 dark:hover:bg-[#262017]'
                         }`}
                       >
-                        <GraduationCap size={15} className="shrink-0 text-[#A96F14] dark:text-[#E2A63B]" />
+                        <GraduationCap size={15} className="shrink-0 text-primary-dark dark:text-[#E2A63B]" />
                         <span>SMG Academy</span>
                       </Link>
                       <Link
@@ -769,11 +769,11 @@ const Sidebar: React.FC<SidebarProps> = ({
                         onClick={onClose}
                         className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
                           isSupportRoute && location.search.includes('tab=tickets')
-                            ? 'bg-[#EFE9D8] dark:bg-[#262017] text-[#A96F14] dark:text-[#E2A63B]'
-                            : 'text-[#6B6252] dark:text-[#A89D8B] hover:text-[#1F1D1A] dark:hover:text-[#F3EEE2] hover:bg-[#EFE9D8] dark:hover:bg-[#262017]'
+                            ? 'bg-graphite-300/70 dark:bg-[#262017] text-primary-dark dark:text-[#E2A63B]'
+                            : 'text-ink-soft dark:text-[#A89D8B] hover:text-ink dark:hover:text-[#F3EEE2] hover:bg-graphite-300/55 dark:hover:bg-[#262017]'
                         }`}
                       >
-                        <Headset size={15} className="shrink-0 text-[#A96F14] dark:text-[#E2A63B]" />
+                        <Headset size={15} className="shrink-0 text-primary-dark dark:text-[#E2A63B]" />
                         <span>Chamados de Suporte</span>
                       </Link>
                     </div>

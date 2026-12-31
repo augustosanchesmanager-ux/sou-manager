@@ -5,7 +5,7 @@
  */
 
 import type React from 'react';
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import {
   X,
   AlertTriangle,
@@ -20,6 +20,8 @@ import {
 } from 'lucide-react';
 import { cancelPublicBooking } from '../hooks/bookingService';
 import { clearActiveBooking } from '../components/ActiveBookingBanner';
+import LiquidGlassFilterDefs from '../../../../../components/ui/LiquidGlassFilterDefs';
+import { useLiquidGlassDynamics } from '../../../../hooks/useLiquidGlassDynamics';
 
 export interface PublicBookingCancelModalProps {
   isOpen: boolean;
@@ -52,6 +54,9 @@ export const PublicBookingCancelModal: React.FC<PublicBookingCancelModalProps> =
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isCancelled, setIsCancelled] = useState(false);
+  const modalCardRef = useRef<HTMLDivElement>(null);
+
+  useLiquidGlassDynamics(modalCardRef, { enabled: isOpen });
 
   // Format cancel window in hours or minutes
   const cancelWindowText =
@@ -102,14 +107,18 @@ export const PublicBookingCancelModal: React.FC<PublicBookingCancelModalProps> =
 
   return (
     <div
-      className="fixed inset-0 z-[100] bg-black/85 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200"
+      className="dark fixed inset-0 z-[100] bg-night/70 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200"
       role="dialog"
       aria-modal="true"
       aria-labelledby="cancel-modal-title"
     >
-      <div className="w-full max-w-sm sm:max-w-md bg-neutral-950 border border-neutral-800 rounded-t-3xl sm:rounded-3xl overflow-hidden shadow-2xl animate-in slide-in-from-bottom-4 duration-200">
+      <LiquidGlassFilterDefs />
+      <div
+        ref={modalCardRef}
+        className="w-full max-w-sm sm:max-w-md smg-chrome-glass-modal smg-liquid-modal-enter rounded-t-3xl sm:rounded-3xl overflow-hidden"
+      >
         {/* Header */}
-        <div className="p-4 sm:p-5 border-b border-neutral-800 flex items-center justify-between">
+        <div className="relative z-[3] p-4 sm:p-5 border-b smg-chrome-glass-modal-band flex items-center justify-between">
           <div className="flex items-center gap-2">
             <div className="size-8 rounded-full bg-rose-500/15 border border-rose-500/30 flex items-center justify-center text-rose-400">
               <AlertTriangle size={16} />
@@ -133,7 +142,7 @@ export const PublicBookingCancelModal: React.FC<PublicBookingCancelModalProps> =
         </div>
 
         {/* Modal Body */}
-        <div className="p-4 sm:p-5 space-y-4">
+        <div className="relative z-[3] p-4 sm:p-5 space-y-4">
           {isCancelled ? (
             /* State: Cancelled Successfully */
             <div className="space-y-4 py-2 text-center">

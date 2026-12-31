@@ -343,6 +343,7 @@ const AccessControl: React.FC = () => {
         onClose={() => setIsSaveConfirmOpen(false)}
         title="Confirmar Alteracoes"
         maxWidth="md"
+        variant="confirm"
         footer={
           <>
             <Button variant="ghost" onClick={() => setIsSaveConfirmOpen(false)}>

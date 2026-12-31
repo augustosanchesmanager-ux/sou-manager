@@ -631,6 +631,7 @@ const ChefClubPlans: React.FC = () => {
                 onClose={() => setPlanToDelete(null)}
                 title="Excluir plano"
                 maxWidth="sm"
+                variant="confirm"
             >
                 {planToDelete && (
                     <div className="space-y-4">
