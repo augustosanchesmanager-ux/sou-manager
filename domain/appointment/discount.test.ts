@@ -6,6 +6,7 @@ import {
   calculateAppointmentDiscount,
   isManagerDiscountRole,
   parseAppointmentDiscountReason,
+  recalculatePreservedAppointmentDiscount,
   resolveAppointmentDiscountReason,
   validateAppointmentDiscount,
   validateCheckoutAppointmentDiscountChange,
@@ -195,5 +196,20 @@ describe('domain/appointment/discount', () => {
       preset: APPOINTMENT_DISCOUNT_REASON_OTHER,
       customNote: 'Texto legado livre',
     });
+  });
+
+  // 8. Fixed discount recalculated from configured discount_value when service changes
+  it('should_recalculate_fixed_discount_from_configured_value_when_service_total_increases', () => {
+    // Initially R$ 100 fixed discount was capped to R$ 50 on a R$ 50 service.
+    // When service changes to R$ 150 without changing discount fields, must apply R$ 100 (net R$ 50).
+    const recalculated = recalculatePreservedAppointmentDiscount(150, 'fixed', 100, 50);
+    expect(recalculated).toBe(100);
+
+    // Percent discount still recalculates from configured percent
+    expect(recalculatePreservedAppointmentDiscount(200, 'percent', 10, 5)).toBe(20);
+
+    // Legacy fallback when discount_value is absent
+    expect(recalculatePreservedAppointmentDiscount(80, null, null, 30)).toBe(30);
+    expect(recalculatePreservedAppointmentDiscount(20, null, null, 30)).toBe(20);
   });
 });

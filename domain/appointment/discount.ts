@@ -175,6 +175,28 @@ export function calculateAppointmentDiscount(
   };
 }
 
+export function recalculatePreservedAppointmentDiscount(
+  grossTotal: number,
+  discountType?: AppointmentDiscountType | null,
+  discountValue?: number | null,
+  fallbackAmount?: number | null,
+): number {
+  const safeGross = Math.max(0, roundCurrency(grossTotal));
+  const configuredValue = Math.max(0, Number(discountValue || 0));
+
+  if (discountType === 'percent' && configuredValue > 0) {
+    return calculateAppointmentDiscount(safeGross, 'percent', configuredValue).discountAmount;
+  }
+  if (discountType === 'fixed' && configuredValue > 0) {
+    return calculateAppointmentDiscount(safeGross, 'fixed', configuredValue).discountAmount;
+  }
+  const safeFallback = Math.max(0, Number(fallbackAmount || 0));
+  if (safeFallback > 0) {
+    return roundCurrency(Math.min(safeGross, safeFallback));
+  }
+  return 0;
+}
+
 export function validateAppointmentDiscount(
   input: ValidateAppointmentDiscountInput,
 ): ValidateAppointmentDiscountResult {

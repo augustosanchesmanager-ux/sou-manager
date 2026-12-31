@@ -426,6 +426,16 @@ const Schedule: React.FC = () => {
   const [discountAppliedAt, setDiscountAppliedAt] = useState<string | null>(null);
   const [initialDiscountSignature, setInitialDiscountSignature] = useState<string>('fixed::0::');
 
+  const resetAppointmentDiscountState = useCallback(() => {
+    setDiscountType('fixed');
+    setDiscountValueInput('');
+    setDiscountReasonPreset('');
+    setDiscountReasonDetail('');
+    setDiscountAppliedBy(null);
+    setDiscountAppliedAt(null);
+    setInitialDiscountSignature('fixed::0::');
+  }, []);
+
   const isComandaLocked = React.useMemo(() => {
     return Boolean(
       editingAppointmentId &&
@@ -579,13 +589,7 @@ const Schedule: React.FC = () => {
 
     setEditingAppointmentId(null);
     setEditingComandaStatus(null);
-    setDiscountType('fixed');
-    setDiscountValueInput('');
-    setDiscountReasonPreset('');
-    setDiscountReasonDetail('');
-    setDiscountAppliedBy(null);
-    setDiscountAppliedAt(null);
-    setInitialDiscountSignature('fixed::0::');
+    resetAppointmentDiscountState();
     setSelectedClientId(navState.clientId ?? null);
     setIsAddingChildInline(false);
     setFormData(prev => ({
@@ -2279,13 +2283,7 @@ const Schedule: React.FC = () => {
     setBeneficiaryName('');
     setEditingAppointmentId(null);
     setEditingComandaStatus(null);
-    setDiscountType('fixed');
-    setDiscountValueInput('');
-    setDiscountReasonPreset('');
-    setDiscountReasonDetail('');
-    setDiscountAppliedBy(null);
-    setDiscountAppliedAt(null);
-    setInitialDiscountSignature('fixed::0::');
+    resetAppointmentDiscountState();
     setServiceSearchTerm('');
     setForceOverbook(false);
     setOverbookConflicts([]);
@@ -2919,6 +2917,7 @@ const Schedule: React.FC = () => {
   }) => {
     setEditingAppointmentId(null);
     setEditingComandaStatus(null);
+    resetAppointmentDiscountState();
     setSelectedClientId(payload.client?.id || null);
     setFormData((prev) => ({
       ...prev,
@@ -3416,6 +3415,7 @@ Podemos confirmar? 😄`;
               onClick={() => {
                 setEditingAppointmentId(null);
                 setEditingComandaStatus(null);
+                resetAppointmentDiscountState();
                 setFormData((prev) => ({ ...prev, client: '', clientPhone: '', service: '', serviceIds: [], duration: 0, notes: '' }));
                 setChefClubInfo(null);
                 setIsModalOpen(true);
@@ -4536,6 +4536,7 @@ Podemos confirmar? 😄`;
           setBeneficiaryName('');
           setEditingAppointmentId(null);
           setEditingComandaStatus(null);
+          resetAppointmentDiscountState();
           setChefClubInfo(null);
           setServiceSearchTerm('');
           setForceOverbook(false);
@@ -4574,6 +4575,7 @@ Podemos confirmar? 😄`;
                   setBeneficiaryName('');
                   setEditingAppointmentId(null);
                   setEditingComandaStatus(null);
+                  resetAppointmentDiscountState();
                   setChefClubInfo(null);
                   setServiceSearchTerm('');
                   setForceOverbook(false);
@@ -6519,6 +6521,7 @@ Podemos confirmar? 😄`;
           setReschedulingPendingFixedId(info.id);
           setEditingAppointmentId(null);
           setEditingComandaStatus(null);
+          resetAppointmentDiscountState();
           setFormData((prev) => ({
             ...prev,
             client: info.client,

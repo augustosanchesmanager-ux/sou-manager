@@ -2171,7 +2171,9 @@ const client = {
             discountAppliedAt = now;
           }
         } else if (discountType === 'percent' && Number(discountValue || 0) > 0) {
-          discountAmount = Math.round(Math.min(servicesTotal, (servicesTotal * Number(discountValue)) / 100) * 100) / 100;
+          discountAmount = Math.round(Math.min(servicesTotal, (servicesTotal * Math.min(100, Math.max(0, Number(discountValue)))) / 100) * 100) / 100;
+        } else if (discountType === 'fixed' && Number(discountValue || 0) > 0) {
+          discountAmount = Math.round(Math.min(servicesTotal, Math.max(0, Number(discountValue))) * 100) / 100;
         } else if (discountAmount > 0) {
           discountAmount = Math.round(Math.min(servicesTotal, discountAmount) * 100) / 100;
         }
