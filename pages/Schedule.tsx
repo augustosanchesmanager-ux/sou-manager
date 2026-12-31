@@ -37,7 +37,17 @@ import { generateIdempotencyKey } from '@/src/utils/idempotency';
 import Toast from '../components/Toast';
 import Modal from '../components/ui/Modal';
 import DatePickerInput from '../components/ui/DatePickerInput';
-import { useAuth } from '../context/AuthContext';
+import { useAuth, isManagerAccessRole } from '../context/AuthContext';
+import {
+  APPOINTMENT_DISCOUNT_REASON_OTHER,
+  APPOINTMENT_DISCOUNT_REASON_PRESETS,
+  calculateAppointmentDiscount,
+  parseAppointmentDiscountReason,
+  parseDiscountNumber,
+  resolveAppointmentDiscountReason,
+  validateAppointmentDiscount,
+  type AppointmentDiscountType,
+} from '../domain/appointment/discount';
 import { getTotalAvailableCredits, normalizeCreditBalances } from '../src/utils/chefClubCredits';
 import { getBusinessLabels } from '../src/lib/apps/businessLabels';
 import { appointmentApplicationService, AppointmentError } from '../application/appointment';
@@ -406,6 +416,15 @@ const Schedule: React.FC = () => {
 
   const [editingAppointmentId, setEditingAppointmentId] = useState<string | null>(null);
   const [editingComandaStatus, setEditingComandaStatus] = useState<string | null>(null);
+  const canManageAppointmentDiscount = isManagerAccessRole(accessRole);
+  const [discountType, setDiscountType] = useState<AppointmentDiscountType>('fixed');
+  const [discountValueInput, setDiscountValueInput] = useState<string>('');
+  const [discountReasonPreset, setDiscountReasonPreset] = useState<string>('');
+  const [discountReasonDetail, setDiscountReasonDetail] = useState<string>('');
+  const resolvedDiscountReason = resolveAppointmentDiscountReason(discountReasonPreset, discountReasonDetail);
+  const [discountAppliedBy, setDiscountAppliedBy] = useState<string | null>(null);
+  const [discountAppliedAt, setDiscountAppliedAt] = useState<string | null>(null);
+  const [initialDiscountSignature, setInitialDiscountSignature] = useState<string>('fixed::0::');
 
   const isComandaLocked = React.useMemo(() => {
     return Boolean(
@@ -560,6 +579,13 @@ const Schedule: React.FC = () => {
 
     setEditingAppointmentId(null);
     setEditingComandaStatus(null);
+    setDiscountType('fixed');
+    setDiscountValueInput('');
+    setDiscountReasonPreset('');
+    setDiscountReasonDetail('');
+    setDiscountAppliedBy(null);
+    setDiscountAppliedAt(null);
+    setInitialDiscountSignature('fixed::0::');
     setSelectedClientId(navState.clientId ?? null);
     setIsAddingChildInline(false);
     setFormData(prev => ({
@@ -759,6 +785,12 @@ const Schedule: React.FC = () => {
         isRecurring: Boolean(apt.is_recurring),
         attendedAt: apt.attended_at || null,
         attendedAtSource: apt.attended_at_source || null,
+        discountType: apt.discount_type ?? null,
+        discountValue: apt.discount_value ?? null,
+        discountAmount: Number(apt.discount_amount || 0),
+        discountReason: apt.discount_reason ?? null,
+        discountAppliedBy: apt.discount_applied_by ?? null,
+        discountAppliedAt: apt.discount_applied_at ?? null,
       };
     });
   }, [accessRole, appSlug, serviceLabel, tenantId, user?.id]);
@@ -1276,6 +1308,18 @@ const Schedule: React.FC = () => {
       notes: apt.notes || '',
     });
 
+    const hydratedDiscountType: AppointmentDiscountType = apt.discountType === 'percent' ? 'percent' : 'fixed';
+    const hydratedDiscountValue = Number(apt.discountValue || apt.discountAmount || 0);
+    const hydratedDiscountReason = apt.discountReason || '';
+    const parsedDiscountReason = parseAppointmentDiscountReason(hydratedDiscountReason);
+    setDiscountType(hydratedDiscountType);
+    setDiscountValueInput(hydratedDiscountValue > 0 ? String(hydratedDiscountValue) : '');
+    setDiscountReasonPreset(parsedDiscountReason.preset);
+    setDiscountReasonDetail(parsedDiscountReason.customNote);
+    setDiscountAppliedBy(apt.discountAppliedBy || null);
+    setDiscountAppliedAt(apt.discountAppliedAt || null);
+    setInitialDiscountSignature(`${hydratedDiscountType}::${hydratedDiscountValue}::${hydratedDiscountReason.trim()}`);
+
     void loadChefClubInfo(apt.client, apt.clientId);
     setIsDetailDrawerOpen(false);
     setIsModalOpen(true);
@@ -1746,6 +1790,34 @@ const Schedule: React.FC = () => {
     const selectedStaff = staffList.find(s => s.id === formData.staffId);
     const selectedServicesLabel = getServicesLabel(selectedServices);
     const selectedServicesTotalPrice = selectedServices.reduce((sum, service) => sum + Number(service.price || 0), 0);
+    const parsedDiscountRaw = parseDiscountNumber(discountValueInput);
+    const currentDiscountSignature = `${discountType}::${parsedDiscountRaw}::${resolvedDiscountReason.trim()}`;
+    const hasDiscountChanged = editingAppointmentId
+      ? currentDiscountSignature !== initialDiscountSignature
+      : parsedDiscountRaw > 0;
+
+    if (hasDiscountChanged && (parsedDiscountRaw > 0 || (editingAppointmentId && !initialDiscountSignature.includes('::0::')))) {
+      if (!canManageAppointmentDiscount) {
+        const errorMsg = 'Apenas gestores podem aplicar ou alterar desconto no agendamento.';
+        setError(errorMsg);
+        setToast({ message: errorMsg, type: 'error' });
+        return;
+      }
+      if (parsedDiscountRaw > 0) {
+        const discountCheck = validateAppointmentDiscount({
+          role: accessRole,
+          type: discountType,
+          rawValue: parsedDiscountRaw,
+          reason: resolvedDiscountReason,
+          grossTotal: selectedServicesTotalPrice,
+        });
+        if (!discountCheck.valid) {
+          setError(discountCheck.message);
+          setToast({ message: discountCheck.message, type: 'error' });
+          return;
+        }
+      }
+    }
 
     let clientId: string | null = null;
     let canonicalClientName = formData.client;
@@ -1914,6 +1986,7 @@ const Schedule: React.FC = () => {
 
         // UPDATE EXISTING VIA ATOMIC RPC
         try {
+          const syncDiscountSummary = calculateAppointmentDiscount(selectedServicesTotalPrice, discountType, parsedDiscountRaw);
           const syncResult = await appointmentComandaSyncService.syncAppointmentWithComanda({
             tenantId,
             appointmentId: editingAppointmentId,
@@ -1928,7 +2001,23 @@ const Schedule: React.FC = () => {
             })),
             notes: formData.notes.trim(),
             syncComanda: true,
+            discount: canManageAppointmentDiscount && hasDiscountChanged
+              ? {
+                  updateDiscount: true,
+                  type: parsedDiscountRaw > 0 ? discountType : null,
+                  value: parsedDiscountRaw > 0 ? parsedDiscountRaw : 0,
+                  reason: resolvedDiscountReason.trim() || null,
+                  actorRole: accessRole,
+                }
+              : undefined,
           });
+
+          const savedDiscountAmount = syncResult.discountAmount !== undefined
+            ? syncResult.discountAmount
+            : syncDiscountSummary.discountAmount;
+          const savedNetTotal = syncResult.newTotal !== null && syncResult.newTotal !== undefined
+            ? syncResult.newTotal
+            : Math.max(0, selectedServicesTotalPrice - savedDiscountAmount);
 
           setAppointments(prev => prev.map((apt) =>
             apt.id === editingAppointmentId
@@ -1946,6 +2035,16 @@ const Schedule: React.FC = () => {
                 startTime: updatedStartIso,
                 notes: formData.notes.trim(),
                 date: updatedAppointmentDate,
+                ...(canManageAppointmentDiscount && hasDiscountChanged
+                  ? {
+                      discountType: parsedDiscountRaw > 0 ? discountType : null,
+                      discountValue: parsedDiscountRaw > 0 ? parsedDiscountRaw : null,
+                      discountAmount: savedDiscountAmount,
+                      discountReason: resolvedDiscountReason.trim() || null,
+                      discountAppliedBy: user?.id || null,
+                      discountAppliedAt: new Date().toISOString(),
+                    }
+                  : {}),
               }
               : apt
           ));
@@ -1956,7 +2055,7 @@ const Schedule: React.FC = () => {
               [editingAppointmentId]: {
                 id: syncResult.comandaId!,
                 status: prev[editingAppointmentId]?.status || 'open',
-                total: selectedServicesTotalPrice,
+                total: savedNetTotal,
               },
             }));
           }
@@ -2034,6 +2133,15 @@ const Schedule: React.FC = () => {
         notes: effectiveNotes,
         idempotencyKey: scheduleIdempotencyKeyRef.current,
         isOverbooked: effectiveForceOverbook || undefined,
+        discount: canManageAppointmentDiscount && parsedDiscountRaw > 0
+          ? {
+              type: discountType,
+              value: parsedDiscountRaw,
+              reason: resolvedDiscountReason.trim(),
+              actorRole: accessRole,
+              actorUserId: user?.id || null,
+            }
+          : undefined,
       });
 
       const newAptId = result.appointmentId;
@@ -2171,6 +2279,13 @@ const Schedule: React.FC = () => {
     setBeneficiaryName('');
     setEditingAppointmentId(null);
     setEditingComandaStatus(null);
+    setDiscountType('fixed');
+    setDiscountValueInput('');
+    setDiscountReasonPreset('');
+    setDiscountReasonDetail('');
+    setDiscountAppliedBy(null);
+    setDiscountAppliedAt(null);
+    setInitialDiscountSignature('fixed::0::');
     setServiceSearchTerm('');
     setForceOverbook(false);
     setOverbookConflicts([]);
@@ -4434,7 +4549,7 @@ Podemos confirmar? 😄`;
           <div className="flex flex-col sm:flex-row items-center justify-between gap-3 w-full">
             <div className="flex items-center gap-2 text-xs font-bold text-slate-600 dark:text-zinc-300">
               <span className="inline-flex items-center justify-center px-2.5 py-1 rounded-lg bg-[#B88A44]/15 text-[#B88A44] font-black text-xs border border-[#B88A44]/30">
-                R$ {selectedServicesTotal.toFixed(2)}
+                R$ {calculateAppointmentDiscount(selectedServicesTotal, discountType, discountValueInput).netTotal.toFixed(2).replace('.', ',')}
               </span>
               <span>•</span>
               <span>{selectedServices.length} {selectedServices.length === 1 ? 'serviço' : 'serviços'}</span>
@@ -5260,33 +5375,185 @@ Podemos confirmar? 😄`;
                 />
               </div>
 
-              {/* Card Resumo do Agendamento */}
-              <div className="rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50/80 dark:bg-white/[0.02] p-3 text-xs space-y-1.5">
-                <div className="flex items-center justify-between text-slate-600 dark:text-zinc-400 text-[11px]">
-                  <span>Cliente:</span>
-                  <span className="font-bold text-slate-900 dark:text-zinc-200 truncate max-w-[200px]">
-                    {formData.client || 'A definir'}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between text-slate-600 dark:text-zinc-400 text-[11px]">
-                  <span>Profissional:</span>
-                  <span className="font-bold text-slate-900 dark:text-zinc-200">
-                    {staffList.find(s => s.id === formData.staffId)?.name || 'Não selecionado'}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between text-slate-600 dark:text-zinc-400 text-[11px]">
-                  <span>Horário:</span>
-                  <span className="font-bold text-slate-900 dark:text-zinc-200">
-                    {formData.date} das {getDecimalTimeLabel(formData.start)} às {getDecimalTimeLabel(formData.start + formData.duration)}
-                  </span>
-                </div>
-                <div className="pt-1.5 border-t border-slate-200 dark:border-white/10 flex items-center justify-between font-bold">
-                  <span className="text-slate-700 dark:text-zinc-300">Total Previsto:</span>
-                  <span className="text-sm font-black text-[#B88A44]">
-                    R$ {selectedServicesTotal.toFixed(2)}
-                  </span>
-                </div>
-              </div>
+              {/* Desconto Prévio do Agendamento */}
+              {(() => {
+                const discountSummary = calculateAppointmentDiscount(
+                  selectedServicesTotal,
+                  discountType,
+                  discountValueInput,
+                );
+                const hasPreviewDiscount = discountSummary.discountAmount > 0;
+                const appliedByLabel = discountAppliedBy
+                  ? (staffList.find(s => s.id === discountAppliedBy)?.name || 'Gestor')
+                  : null;
+                const appliedAtLabel = discountAppliedAt
+                  ? new Date(discountAppliedAt).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+                  : null;
+
+                return (
+                  <>
+                    {canManageAppointmentDiscount ? (
+                      <div className="rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121214] p-3 space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <label className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-zinc-300">
+                            Desconto prévio (opcional)
+                          </label>
+                          <div className="inline-flex rounded-lg border border-slate-200 dark:border-white/10 bg-slate-100 dark:bg-zinc-900 p-0.5 text-[11px] font-bold">
+                            <button
+                              type="button"
+                              onClick={() => setDiscountType('fixed')}
+                              className={`px-2 py-0.5 rounded-md transition ${discountType === 'fixed' ? 'bg-white dark:bg-zinc-800 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500 dark:text-zinc-400'}`}
+                            >
+                              R$
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setDiscountType('percent')}
+                              className={`px-2 py-0.5 rounded-md transition ${discountType === 'percent' ? 'bg-white dark:bg-zinc-800 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500 dark:text-zinc-400'}`}
+                            >
+                              %
+                            </button>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="number"
+                            min="0"
+                            step={discountType === 'percent' ? '1' : '0.01'}
+                            max={discountType === 'percent' ? '100' : undefined}
+                            value={discountValueInput}
+                            onChange={(e) => setDiscountValueInput(e.target.value)}
+                            placeholder={discountType === 'percent' ? 'Ex: 10' : 'Ex: 15,00'}
+                            aria-label="Valor do desconto prévio"
+                            className="w-28 bg-slate-50 dark:bg-[#18181b] border border-slate-200 dark:border-white/10 rounded-lg px-2.5 py-1.5 text-xs font-bold text-slate-900 dark:text-zinc-100 focus:ring-1 focus:ring-[#B88A44] outline-none"
+                          />
+                          {hasPreviewDiscount && (
+                            <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                              - R$ {discountSummary.discountAmount.toFixed(2).replace('.', ',')}
+                            </span>
+                          )}
+                        </div>
+                        {parseDiscountNumber(discountValueInput) > 0 && (
+                          <div className="space-y-2">
+                            <div>
+                              <label className="block text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300 mb-1">
+                                Motivo do desconto *
+                              </label>
+                              <select
+                                value={discountReasonPreset}
+                                onChange={(e) => {
+                                  const nextPreset = e.target.value;
+                                  setDiscountReasonPreset(nextPreset);
+                                  if (nextPreset !== APPOINTMENT_DISCOUNT_REASON_OTHER && !nextPreset) {
+                                    setDiscountReasonDetail('');
+                                  }
+                                }}
+                                aria-label="Motivo do desconto"
+                                className="w-full bg-slate-50 dark:bg-[#18181b] border border-amber-400/60 dark:border-amber-500/40 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-zinc-100 focus:ring-1 focus:ring-amber-500 outline-none"
+                              >
+                                <option value="">Selecione o motivo...</option>
+                                {APPOINTMENT_DISCOUNT_REASON_PRESETS.map((preset) => (
+                                  <option key={preset} value={preset}>
+                                    {preset}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                            {discountReasonPreset === APPOINTMENT_DISCOUNT_REASON_OTHER ? (
+                              <input
+                                type="text"
+                                value={discountReasonDetail}
+                                onChange={(e) => setDiscountReasonDetail(e.target.value)}
+                                placeholder="Descreva o motivo do desconto *"
+                                aria-label="Descrição do motivo do desconto"
+                                className="w-full bg-slate-50 dark:bg-[#18181b] border border-amber-400/60 dark:border-amber-500/40 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-zinc-100 focus:ring-1 focus:ring-amber-500 outline-none"
+                              />
+                            ) : discountReasonPreset ? (
+                              <input
+                                type="text"
+                                value={discountReasonDetail}
+                                onChange={(e) => setDiscountReasonDetail(e.target.value)}
+                                placeholder="Detalhe opcional (ex: pacote mensal)"
+                                aria-label="Detalhe opcional do motivo do desconto"
+                                className="w-full bg-slate-50 dark:bg-[#18181b] border border-slate-200 dark:border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-zinc-100 focus:ring-1 focus:ring-[#B88A44] outline-none"
+                              />
+                            ) : null}
+                            {!resolvedDiscountReason && (
+                              <p className="text-[10px] font-semibold text-amber-700 dark:text-amber-400">
+                                {discountReasonPreset === APPOINTMENT_DISCOUNT_REASON_OTHER
+                                  ? 'Descreva o motivo para salvar o agendamento com desconto.'
+                                  : 'Selecione um motivo para salvar o agendamento com desconto.'}
+                              </p>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    ) : hasPreviewDiscount ? (
+                      <div className="rounded-xl border border-amber-300/60 dark:border-amber-500/30 bg-amber-50/70 dark:bg-amber-500/10 p-3 text-xs space-y-1">
+                        <p className="font-bold text-amber-800 dark:text-amber-300">
+                          Desconto prévio aplicado: - R$ {discountSummary.discountAmount.toFixed(2).replace('.', ',')}
+                        </p>
+                        {resolvedDiscountReason && (
+                          <p className="text-slate-700 dark:text-zinc-300">
+                            Motivo: <span className="font-semibold">{resolvedDiscountReason}</span>
+                          </p>
+                        )}
+                        {(appliedByLabel || appliedAtLabel) && (
+                          <p className="text-[10px] text-slate-500 dark:text-zinc-400">
+                            Aplicado por {appliedByLabel || 'Gestor'}{appliedAtLabel ? ` em ${appliedAtLabel}` : ''} · Somente leitura
+                          </p>
+                        )}
+                      </div>
+                    ) : null}
+
+                    {/* Card Resumo do Agendamento */}
+                    <div className="rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50/80 dark:bg-white/[0.02] p-3 text-xs space-y-1.5">
+                      <div className="flex items-center justify-between text-slate-600 dark:text-zinc-400 text-[11px]">
+                        <span>Cliente:</span>
+                        <span className="font-bold text-slate-900 dark:text-zinc-200 truncate max-w-[200px]">
+                          {formData.client || 'A definir'}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between text-slate-600 dark:text-zinc-400 text-[11px]">
+                        <span>Profissional:</span>
+                        <span className="font-bold text-slate-900 dark:text-zinc-200">
+                          {staffList.find(s => s.id === formData.staffId)?.name || 'Não selecionado'}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between text-slate-600 dark:text-zinc-400 text-[11px]">
+                        <span>Horário:</span>
+                        <span className="font-bold text-slate-900 dark:text-zinc-200">
+                          {formData.date} das {getDecimalTimeLabel(formData.start)} às {getDecimalTimeLabel(formData.start + formData.duration)}
+                        </span>
+                      </div>
+                      <div className="pt-1.5 border-t border-slate-200 dark:border-white/10 space-y-1">
+                        <div className="flex items-center justify-between text-[11px] text-slate-600 dark:text-zinc-400">
+                          <span>Valor cheio:</span>
+                          <span className="font-semibold text-slate-800 dark:text-zinc-200">
+                            R$ {discountSummary.grossTotal.toFixed(2).replace('.', ',')}
+                          </span>
+                        </div>
+                        {hasPreviewDiscount && (
+                          <div className="flex items-center justify-between text-[11px] text-emerald-700 dark:text-emerald-400">
+                            <span>
+                              Desconto ({discountType === 'percent' ? `${discountSummary.discountValue}%` : 'R$'}):
+                            </span>
+                            <span className="font-bold">
+                              - R$ {discountSummary.discountAmount.toFixed(2).replace('.', ',')}
+                            </span>
+                          </div>
+                        )}
+                        <div className="flex items-center justify-between font-bold pt-0.5">
+                          <span className="text-slate-700 dark:text-zinc-300">Total previsto:</span>
+                          <span className="text-base font-black text-[#B88A44]">
+                            R$ {discountSummary.netTotal.toFixed(2).replace('.', ',')}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </>
+                );
+              })()}
             </div>
           </div>
         </div>

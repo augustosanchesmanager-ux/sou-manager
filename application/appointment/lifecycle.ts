@@ -24,12 +24,14 @@ import type {
 } from './types';
 import { AppointmentError } from './types';
 import { syncComandaForAppointmentUpdate } from './comandaSync';
+import { validateAppointmentDiscount } from '../../domain/appointment/discount';
 
 export async function createAppointment(params: CreateAppointmentParams): Promise<CreateAppointmentResult> {
     const {
         tenantId, clientId, clientName, clientPhone, staffId,
         serviceIds, totalPrice,
         startTime, endTime, notes, idempotencyKey, isOverbooked,
+        discount,
     } = params;
 
     if (!clientName.trim()) {
@@ -40,6 +42,28 @@ export async function createAppointment(params: CreateAppointmentParams): Promis
     }
     if (serviceIds.length === 0) {
         throw new AppointmentError('Pelo menos um serviço é obrigatório.', 'VALIDATION_ERROR');
+    }
+
+    let validatedDiscount: { type: 'fixed' | 'percent'; value: number; reason: string; amount: number } | null = null;
+    if (discount && Number(discount.value) > 0) {
+        const check = validateAppointmentDiscount({
+            role: discount.actorRole,
+            type: discount.type,
+            rawValue: discount.value,
+            reason: discount.reason,
+            grossTotal: totalPrice,
+        });
+        if (!check.valid) {
+            throw new AppointmentError(check.message, 'VALIDATION_ERROR');
+        }
+        if (check.hasDiscount && check.reason) {
+            validatedDiscount = {
+                type: check.summary.discountType,
+                value: check.summary.discountValue,
+                reason: check.reason,
+                amount: check.summary.discountAmount,
+            };
+        }
     }
 
     const isMultiService = serviceIds.length > 1;
@@ -79,6 +103,12 @@ export async function createAppointment(params: CreateAppointmentParams): Promis
         rpcParams.p_service_id = serviceIds[0] || null;
         rpcParams.p_price = totalPrice;
         rpcParams.p_is_overbooked = isOverbooked || false;
+    }
+
+    if (validatedDiscount) {
+        rpcParams.p_discount_type = validatedDiscount.type;
+        rpcParams.p_discount_value = validatedDiscount.value;
+        rpcParams.p_discount_reason = validatedDiscount.reason;
     }
 
     const { data, error } = await appointmentRpcRepository.createAppointmentRpc(rpcName, rpcParams);
@@ -140,10 +170,12 @@ export async function createAppointment(params: CreateAppointmentParams): Promis
         }));
     }
 
+    const resolvedDiscountAmount = Number(result?.discount_amount ?? validatedDiscount?.amount ?? 0);
     return {
         appointmentId,
         comandaId,
-        totalPrice: result?.total_price || totalPrice,
+        totalPrice: result?.total_price ?? (validatedDiscount ? Math.max(0, totalPrice - validatedDiscount.amount) : totalPrice),
+        ...(resolvedDiscountAmount > 0 ? { discountAmount: resolvedDiscountAmount } : {}),
     };
 }
 

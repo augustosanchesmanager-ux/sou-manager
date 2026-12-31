@@ -189,7 +189,7 @@ export async function syncComandaForAppointmentUpdate(input: SyncComandaInput): 
                 headerPatch.status = expectedStatus;
             }
         }
-        const nextTotal = items.reduce((sum, item) => {
+        const grossSubtotal = items.reduce((sum, item) => {
             const matchesLinked = linkedItem !== null && item.id === linkedItem.id;
             const quantity = toNumber(item.quantity) || 1;
             const price = matchesLinked && itemPatch.unit_price !== undefined
@@ -197,6 +197,8 @@ export async function syncComandaForAppointmentUpdate(input: SyncComandaInput): 
                 : toNumber(item.unit_price);
             return sum + quantity * price;
         }, 0);
+        const existingDiscount = Math.max(0, Math.min(grossSubtotal, toNumber(comanda.discount)));
+        const nextTotal = Math.max(0, Math.round(((grossSubtotal - existingDiscount) + Number.EPSILON) * 100) / 100);
         if (linkedItem && toNumber(comanda.total) !== nextTotal) {
             headerPatch.total = nextTotal;
         }

@@ -287,6 +287,12 @@ interface LocalDemoDatabase {
     is_overbooked?: boolean;
     status: string;
     idempotency_key?: string | null;
+    discount_type?: 'fixed' | 'percent' | null;
+    discount_value?: number | null;
+    discount_amount?: number;
+    discount_reason?: string | null;
+    discount_applied_by?: string | null;
+    discount_applied_at?: string | null;
     created_at: string;
     updated_at: string;
   }>;
@@ -336,6 +342,11 @@ interface LocalDemoDatabase {
     staff_id: string | null;
     status: string;
     total: number;
+    discount?: number;
+    discount_origin?: 'appointment' | 'checkout' | null;
+    discount_reason?: string | null;
+    discount_applied_by?: string | null;
+    discount_applied_at?: string | null;
     payment_method?: string | null;
     closure_mode?: string | null;
     closure_note?: string | null;
@@ -1788,6 +1799,9 @@ const client = {
           p_idempotency_key?: string;
           p_is_overbooked?: boolean;
           p_services?: Array<{ service_id?: string; service_name?: string; name?: string }> | string;
+          p_discount_type?: 'fixed' | 'percent' | null;
+          p_discount_value?: number | null;
+          p_discount_reason?: string | null;
         };
 
         const db = readDemoDatabase();
@@ -1802,7 +1816,9 @@ const client = {
               appointment_id: existing.id,
               comanda_id: existingComanda?.id || null,
               comanda_item_id: existingComandaItem?.id || null,
-              total_price: existingComanda?.total || 0,
+              service_price: existing.price || 0,
+              discount_amount: Number(existing.discount_amount || 0),
+              total_price: existingComanda?.total ?? existing.price ?? 0,
               total_duration_minutes: Math.round(Number(existing.duration || 0) * 60),
               appointment_status: existing.status,
               idempotent: true,
@@ -1837,8 +1853,31 @@ const client = {
         const now = new Date().toISOString();
         const staff = db.staff.find((s) => s.id === p.p_staff_id);
         const totalPrice = selectedServices.reduce((sum, service) => sum + Number(service.price || 0), 0);
+        const rawDiscountVal = Number(p.p_discount_value || 0);
+        let discountType: 'fixed' | 'percent' | null = null;
+        let discountValue: number | null = null;
+        let discountAmount = 0;
+        let discountReason: string | null = null;
+        let discountAppliedBy: string | null = null;
+        let discountAppliedAt: string | null = null;
+        let discountOrigin: 'appointment' | null = null;
+        if (rawDiscountVal > 0) {
+          discountReason = (p.p_discount_reason || '').trim();
+          if (!discountReason) {
+            return createRpcResult(null, new Error('DISCOUNT_REASON_REQUIRED: Motivo obrigatorio ao aplicar desconto'));
+          }
+          discountType = p.p_discount_type === 'percent' ? 'percent' : 'fixed';
+          discountValue = discountType === 'percent' ? Math.min(100, rawDiscountVal) : rawDiscountVal;
+          discountAmount = Math.round(Math.min(totalPrice, discountType === 'percent' ? (totalPrice * discountValue) / 100 : discountValue) * 100) / 100;
+          if (discountAmount > 0) {
+            discountAppliedBy = LOCAL_DEMO_USER_ID;
+            discountAppliedAt = now;
+            discountOrigin = 'appointment';
+          }
+        }
+        const netTotal = Math.max(0, Math.round((totalPrice - discountAmount) * 100) / 100);
         const totalDurationMinutes = selectedServices.reduce((sum, service) => sum + Number(service.duration || 30), 0);
-        const durationHours = Math.max(0.25, Math.round((totalDurationMinutes / 60) * 10) / 10);
+        const durationHours = Math.max(0.25, Math.round((totalDurationMinutes / 60) * 100) / 100);
         const firstService = selectedServices[0];
         const appointmentId = `demo-appointment-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
         const comandaId = `demo-comanda-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
@@ -1862,6 +1901,12 @@ const client = {
           is_overbooked: Boolean(p.p_is_overbooked),
           status: 'confirmed',
           idempotency_key: p.p_idempotency_key || null,
+          discount_type: discountType,
+          discount_value: discountValue,
+          discount_amount: discountAmount,
+          discount_reason: discountReason,
+          discount_applied_by: discountAppliedBy,
+          discount_applied_at: discountAppliedAt,
           created_at: now,
           updated_at: now,
         });
@@ -1873,7 +1918,12 @@ const client = {
           client_id: p.p_client_id || null,
           staff_id: p.p_staff_id || null,
           status: 'open',
-          total: totalPrice,
+          total: netTotal,
+          discount: discountAmount,
+          discount_origin: discountOrigin,
+          discount_reason: discountReason,
+          discount_applied_by: discountAppliedBy,
+          discount_applied_at: discountAppliedAt,
           idempotency_key: p.p_idempotency_key || null,
           created_at: now,
           updated_at: now,
@@ -1901,8 +1951,9 @@ const client = {
           appointment_id: appointmentId,
           comanda_id: comandaId,
           comanda_item_id: lastComandaItemId,
-          total_price: totalPrice,
+          total_price: netTotal,
           service_price: totalPrice,
+          discount_amount: discountAmount,
           total_duration_minutes: totalDurationMinutes,
           appointment_status: 'confirmed',
           idempotent: false,
@@ -1923,6 +1974,9 @@ const client = {
           p_notes?: string;
           p_idempotency_key?: string;
           p_is_overbooked?: boolean;
+          p_discount_type?: 'fixed' | 'percent' | null;
+          p_discount_value?: number | null;
+          p_discount_reason?: string | null;
         };
 
         const db = readDemoDatabase();
@@ -1939,7 +1993,9 @@ const client = {
               appointment_id: existing.id,
               comanda_id: existingComanda?.id || null,
               comanda_item_id: existingComandaItem?.id || null,
-              service_price: existingComanda?.total || 0,
+              service_price: existing.price || 0,
+              discount_amount: Number(existing.discount_amount || 0),
+              total_price: existingComanda?.total ?? existing.price ?? 0,
               appointment_status: existing.status,
             }, null);
           }
@@ -1950,8 +2006,32 @@ const client = {
         const service = db.services.find((s) => s.id === p.p_service_id);
         const staff = db.staff.find((s) => s.id === p.p_staff_id);
 
-        const durationHours = service ? Math.round((Number(service.duration || 30) / 60) * 10) / 10 : 0.5;
+        const durationHours = service ? Math.round((Number(service.duration || 30) / 60) * 100) / 100 : 0.5;
         const price = p.p_price ?? service?.price ?? 0;
+
+        const rawDiscountVal = Number(p.p_discount_value || 0);
+        let discountType: 'fixed' | 'percent' | null = null;
+        let discountValue: number | null = null;
+        let discountAmount = 0;
+        let discountReason: string | null = null;
+        let discountAppliedBy: string | null = null;
+        let discountAppliedAt: string | null = null;
+        let discountOrigin: 'appointment' | null = null;
+        if (rawDiscountVal > 0) {
+          discountReason = (p.p_discount_reason || '').trim();
+          if (!discountReason) {
+            return createRpcResult(null, new Error('DISCOUNT_REASON_REQUIRED: Motivo obrigatorio ao aplicar desconto'));
+          }
+          discountType = p.p_discount_type === 'percent' ? 'percent' : 'fixed';
+          discountValue = discountType === 'percent' ? Math.min(100, rawDiscountVal) : rawDiscountVal;
+          discountAmount = Math.round(Math.min(price, discountType === 'percent' ? (price * discountValue) / 100 : discountValue) * 100) / 100;
+          if (discountAmount > 0) {
+            discountAppliedBy = LOCAL_DEMO_USER_ID;
+            discountAppliedAt = now;
+            discountOrigin = 'appointment';
+          }
+        }
+        const netTotal = Math.max(0, Math.round((price - discountAmount) * 100) / 100);
 
         const appointmentId = `demo-appointment-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
         const comandaId = `demo-comanda-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
@@ -1975,6 +2055,12 @@ const client = {
           is_overbooked: Boolean(p.p_is_overbooked),
           status: 'confirmed',
           idempotency_key: p.p_idempotency_key || null,
+          discount_type: discountType,
+          discount_value: discountValue,
+          discount_amount: discountAmount,
+          discount_reason: discountReason,
+          discount_applied_by: discountAppliedBy,
+          discount_applied_at: discountAppliedAt,
           created_at: now,
           updated_at: now,
         };
@@ -1986,7 +2072,12 @@ const client = {
           client_id: p.p_client_id || null,
           staff_id: p.p_staff_id || null,
           status: 'open',
-          total: price,
+          total: netTotal,
+          discount: discountAmount,
+          discount_origin: discountOrigin,
+          discount_reason: discountReason,
+          discount_applied_by: discountAppliedBy,
+          discount_applied_at: discountAppliedAt,
           idempotency_key: p.p_idempotency_key || null,
           created_at: now,
           updated_at: now,
@@ -2015,11 +2106,155 @@ const client = {
           comanda_id: comandaId,
           comanda_item_id: comandaItemId,
           service_price: price,
+          discount_amount: discountAmount,
+          total_price: netTotal,
           appointment_status: 'confirmed',
         };
         console.log('[create_appointment_with_comanda] demo RPC result:', redact(rpcResult), 'db.appointments count:', db.appointments.length);
 
         return createRpcResult(rpcResult, null);
+      }
+
+      if (fn === 'sync_comanda_from_appointment' && isLocalDemoEnabled()) {
+        const p = params as {
+          p_tenant_id?: string;
+          p_appointment_id?: string;
+          p_new_staff_id?: string;
+          p_new_start_time?: string;
+          p_new_end_time?: string;
+          p_services?: Array<{ service_id: string; price?: number; duration?: number; name?: string; quantity?: number }>;
+          p_notes?: string | null;
+          p_sync_comanda?: boolean;
+          p_update_discount?: boolean;
+          p_discount_type?: 'fixed' | 'percent' | null;
+          p_discount_value?: number | null;
+          p_discount_reason?: string | null;
+        };
+        const db = readDemoDatabase();
+        const apt = db.appointments.find((a) => a.id === p.p_appointment_id && a.tenant_id === (p.p_tenant_id || LOCAL_DEMO_TENANT_ID));
+        if (!apt) {
+          return createRpcResult(null, new Error('APPOINTMENT_NOT_FOUND: Agendamento nao encontrado'));
+        }
+        const now = new Date().toISOString();
+        const staff = db.staff.find((s) => s.id === p.p_new_staff_id);
+        const services = Array.isArray(p.p_services) ? p.p_services : [];
+        const servicesTotal = services.length > 0
+          ? services.reduce((sum, s) => sum + Number(s.price || 0) * Number(s.quantity || 1), 0)
+          : Number(apt.price || 0);
+
+        let discountType: 'fixed' | 'percent' | null = apt.discount_type ?? null;
+        let discountValue: number | null = apt.discount_value ?? null;
+        let discountAmount = Number(apt.discount_amount || 0);
+        let discountReason: string | null = apt.discount_reason ?? null;
+        let discountAppliedBy: string | null = apt.discount_applied_by ?? null;
+        let discountAppliedAt: string | null = apt.discount_applied_at ?? null;
+
+        if (p.p_update_discount) {
+          const rawVal = Number(p.p_discount_value || 0);
+          if (rawVal > 0) {
+            const trimmedReason = (p.p_discount_reason || '').trim();
+            if (!trimmedReason) {
+              return createRpcResult(null, new Error('DISCOUNT_REASON_REQUIRED: Motivo obrigatorio ao aplicar desconto'));
+            }
+            discountType = p.p_discount_type === 'percent' ? 'percent' : 'fixed';
+            discountValue = discountType === 'percent' ? Math.min(100, rawVal) : rawVal;
+            discountAmount = Math.round(Math.min(servicesTotal, discountType === 'percent' ? (servicesTotal * discountValue) / 100 : discountValue) * 100) / 100;
+            discountReason = trimmedReason;
+            discountAppliedBy = LOCAL_DEMO_USER_ID;
+            discountAppliedAt = now;
+          } else {
+            discountType = null;
+            discountValue = null;
+            discountAmount = 0;
+            discountReason = (p.p_discount_reason || '').trim() || null;
+            discountAppliedBy = LOCAL_DEMO_USER_ID;
+            discountAppliedAt = now;
+          }
+        } else if (discountType === 'percent' && Number(discountValue || 0) > 0) {
+          discountAmount = Math.round(Math.min(servicesTotal, (servicesTotal * Number(discountValue)) / 100) * 100) / 100;
+        } else if (discountAmount > 0) {
+          discountAmount = Math.round(Math.min(servicesTotal, discountAmount) * 100) / 100;
+        }
+
+        apt.staff_id = p.p_new_staff_id || apt.staff_id;
+        apt.staff_name = staff?.name || apt.staff_name;
+        apt.start_time = p.p_new_start_time || apt.start_time;
+        if (p.p_new_start_time && p.p_new_end_time) {
+          const diffHours = (new Date(p.p_new_end_time).getTime() - new Date(p.p_new_start_time).getTime()) / 3600000;
+          apt.duration = Math.max(0.25, Math.round(diffHours * 100) / 100);
+        }
+        if (services.length > 0) {
+          apt.service_id = services[0].service_id;
+          apt.service_name = services.map((s) => s.name || 'Servico').join(' + ');
+          apt.price = servicesTotal;
+        }
+        if (p.p_notes !== undefined && p.p_notes !== null) {
+          apt.notes = p.p_notes;
+        }
+        apt.discount_type = discountType;
+        apt.discount_value = discountValue;
+        apt.discount_amount = discountAmount;
+        apt.discount_reason = discountReason;
+        apt.discount_applied_by = discountAppliedBy;
+        apt.discount_applied_at = discountAppliedAt;
+        apt.updated_at = now;
+
+        let comandaUpdated = false;
+        let comandaId: string | null = null;
+        let newTotal: number | null = null;
+        let preservedProductsCount = 0;
+
+        if (p.p_sync_comanda !== false) {
+          const comanda = db.comandas.find((c) => c.appointment_id === apt.id && c.status !== 'cancelled');
+          if (comanda) {
+            if (['paid', 'closed', 'billed'].includes(String(comanda.status || '').toLowerCase())) {
+              return createRpcResult(null, new Error('COMANDA_ALREADY_SETTLED: Comanda ja liquidada ou fechada'));
+            }
+            preservedProductsCount = db.comanda_items.filter((ci) => ci.comanda_id === comanda.id && !ci.service_id).length;
+            db.comanda_items = db.comanda_items.filter((ci) => !(ci.comanda_id === comanda.id && ci.service_id));
+            services.forEach((s) => {
+              db.comanda_items.push({
+                id: `demo-comanda-item-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`,
+                tenant_id: comanda.tenant_id,
+                comanda_id: comanda.id,
+                service_id: s.service_id,
+                staff_id: p.p_new_staff_id || null,
+                product_name: s.name || 'Servico',
+                quantity: Number(s.quantity || 1),
+                unit_price: Number(s.price || 0),
+                created_at: now,
+                updated_at: now,
+              });
+            });
+            const subtotal = db.comanda_items
+              .filter((ci) => ci.comanda_id === comanda.id)
+              .reduce((sum, ci) => sum + Number(ci.quantity || 1) * Number(ci.unit_price || 0), 0);
+            const effDiscount = Math.round(Math.min(subtotal, Math.max(0, discountAmount)) * 100) / 100;
+            newTotal = Math.max(0, Math.round((subtotal - effDiscount) * 100) / 100);
+            comanda.staff_id = p.p_new_staff_id || comanda.staff_id;
+            comanda.discount = effDiscount;
+            comanda.total = newTotal;
+            comanda.discount_origin = effDiscount > 0 ? 'appointment' : null;
+            comanda.discount_reason = effDiscount > 0 || p.p_update_discount ? discountReason : null;
+            comanda.discount_applied_by = effDiscount > 0 || p.p_update_discount ? discountAppliedBy : null;
+            comanda.discount_applied_at = effDiscount > 0 || p.p_update_discount ? discountAppliedAt : null;
+            comanda.updated_at = now;
+            comandaUpdated = true;
+            comandaId = comanda.id;
+          }
+        }
+
+        writeDemoDatabase(db);
+        return createRpcResult({
+          success: true,
+          appointment_id: apt.id,
+          comanda_id: comandaId,
+          comanda_updated: comandaUpdated,
+          preserved_products_count: preservedProductsCount,
+          discount_amount: discountAmount,
+          new_total: newTotal,
+          appointment_status: apt.status,
+        }, null);
       }
 
       if ((fn === 'generate_club_receivables' || fn === 'refresh_club_receivable_statuses') && isLocalDemoEnabled()) {
