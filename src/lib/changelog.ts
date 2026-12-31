@@ -6,7 +6,7 @@
  * navegador, última versão visualizada. Sem backend nesta frente.
  */
 
-export const CHANGELOG_VERSION = '1.9.0';
+export const CHANGELOG_VERSION = '1.10.0';
 export const CHANGELOG_STORAGE_KEY = 'smg_last_seen_changelog';
 
 export interface ChangelogItem {
@@ -17,39 +17,39 @@ export interface ChangelogItem {
 /** Itens reais da versão, derivados do histórico do repositório. Badge usa o length. */
 export const CHANGELOG_ITEMS: ChangelogItem[] = [
   {
-    title: 'Dependentes Familiares & Agendamento em Família',
+    title: 'Central de Automações e Caixa de Entrada do WhatsApp',
     description:
-      'Vincule familiares ao cadastro do cliente, compartilhe créditos do Club dos Chefes e agende para dependentes direto no link público.',
+      'Conecte o WhatsApp da sua barbearia e acompanhe as conversas com seus clientes direto no sistema, em uma caixa de entrada organizada para a recepção.',
   },
   {
-    title: 'Metas de Produtos & Vendas por Barbeiro',
+    title: 'Assistente Virtual de WhatsApp (Ativação em Breve)',
     description:
-      'Acompanhe o desempenho de venda de produtos por profissional em Relatórios e defina faixas de metas flexíveis para a equipe.',
+      'O assistente virtual de WhatsApp da sua barbearia já está pronto e pode ser configurado com o nome e o jeito de falar que você escolher. Ele segue desligado por padrão e será ativado em breve com acompanhamento da nossa equipe.',
   },
   {
-    title: 'Agendamento Online Mais Fluido',
+    title: 'Agendamento, Promoções e Clube Mais Redondos',
     description:
-      'Seleção de serviços ajustada para qualquer tela, consulta de horários livres no mesmo dia mais estável e janelas sem sobreposição.',
+      'Corrigimos datas de promoções e do Club dos Chefes para evitar desvios de um dia, deixamos mais clara a liberação de créditos após o pagamento e refinamos o agendamento online e a fila de espera.',
   },
   {
-    title: 'Agenda com Precisão de Horários e Bloqueios',
+    title: 'Financeiro e Contas a Receber Mais Consistentes',
     description:
-      'Agendamentos cancelados ou de não comparecimento liberam o horário na hora, com suporte refinado a durações de 45 min e bloqueio personalizado.',
+      'Alinhamos os indicadores de cobranças vencidas do Clube e deixamos mais clara a visão entre o que já entrou no caixa e o que está pendente de recebimento.',
   },
   {
-    title: 'Teste Grátis de 7 Dias no Plano Pro',
+    title: 'Convite de Equipe, Folgas e Fechamentos',
     description:
-      'Novas barbearias já começam com acesso completo aos recursos Pro durante 7 dias para experimentar toda a operação sem compromisso.',
+      'Agora ficou mais simples copiar e compartilhar o link de convite com novos profissionais, além de gerenciar folgas, férias, feriados e fechamentos da barbearia com mais clareza.',
   },
   {
-    title: 'Datas Consistentes e Menu Mais Limpo',
+    title: 'Mais Segurança e Estabilidade no Dia a Dia',
     description:
-      'Filtros e exibições de datas alinhados ao horário local da barbearia, além de uma navegação mais direta no dia a dia.',
+      'Reforçamos a proteção dos dados da sua barbearia e a estabilidade do sistema para manter sua agenda, suas comandas e seu caixa rodando com tranquilidade.',
   },
   {
-    title: 'Mais Segurança, Estabilidade e Desempenho',
+    title: 'Em Breve no WhatsApp',
     description:
-      'Blindagem reforçada dos dados da sua barbearia e modernização completa do sistema, incluindo Totem e QR Code, para respostas mais rápidas.',
+      'Nas próximas atualizações, o assistente virtual vai ganhar agendamento direto pelo chat, aviso automático da fila de espera quando surgir vaga e lembretes automáticos para seus clientes.',
   },
 ];
 
