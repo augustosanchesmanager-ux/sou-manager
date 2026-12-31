@@ -5,7 +5,7 @@ import { BasePage } from './BasePage';
  * Page Object for Commissions page
  *
  * Route: /#/commissions
- * Heading: "Comissões" (h2)
+ * Heading: "Comissões" (h1)
  */
 export class CommissionsPage extends BasePage {
   readonly heading: Locator;
@@ -17,7 +17,7 @@ export class CommissionsPage extends BasePage {
 
   constructor(page: Page) {
     super(page);
-    this.heading = page.locator('h2:has-text("Comissões")');
+    this.heading = page.locator('h1:has-text("Comissões")');
     this.searchInput = page.locator('input[placeholder*="Buscar por profissional"]');
     this.refreshButton = page.locator('button:has-text("Recalcular")');
     this.typeFilter = page.locator('select').first();
