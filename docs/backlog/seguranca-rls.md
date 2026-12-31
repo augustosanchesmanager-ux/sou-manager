@@ -35,14 +35,16 @@
 
 ## `SEC-002` — F-03: Drift de schema exposto (`Accept-Profile` / `Content-Profile`)
 
-- **Status:** `DONE`
+- **Status:** `DONE` *(Camada A mergeada + Camada B confirmada ao vivo em 2026-12-31)*
 - **Prioridade:** `P0`
 - **Tipo:** `Hardening`
-- **Dependências:** Camada B (Dashboard Supabase em produção sob decisão do PO)
+- **Dependências:** Nenhuma *(Camada B encerrada ao vivo em 2026-12-31)*
 
 ### Escopo & Evidência
-- Camada A mergeada (`c34af60` na `main`) — registro em `docs/audit/F03_SCHEMA_EXPOSED_DRIFT_20261124.md`.
-- Pendência Camada B no Dashboard de Produção (`ushsnmlbeurfvlkieiln`): posicionar `public` como primeiro schema em *Exposed schemas*.
+- **Camada A (repositório):** mergeada (`c34af60` na `main`, `PR #375`) — registro em `docs/audit/F03_SCHEMA_EXPOSED_DRIFT_20261124.md`.
+- **Camada B (encerrada com evidência ao vivo em 2026-12-31):**
+  - **Produção (`ushsnmlbeurfvlkieiln`):** verificação somente leitura no Dashboard Supabase em `2026-12-31` confirmou *Exposed schemas* = `public` apenas. Resolvido (produção intocada).
+  - **Staging (`tjcvuhynckocmvtqykxp`):** encontrado em `graphql_public, public` em `2026-12-31`; alinhado no Dashboard Supabase para `public` apenas em `2026-12-31` e validado ao vivo (`postgrest_logs` `2026-12-31T05:45:21Z` — `Config reloaded`, 124 relations / 207 RPCs sem erros; sonda REST `POST /rest/v1/rpc/get_auth_access_context` sem header de profile → `HTTP 200`; sonda com `Content-Profile: graphql_public` / `api` → `HTTP 406 PGRST106` `"Only the following schemas are exposed: public"`).
 
 ---
 
