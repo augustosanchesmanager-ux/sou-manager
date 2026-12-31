@@ -12,7 +12,11 @@ DECLARE
 BEGIN
   FOREACH v_schema IN ARRAY ARRAY['barber', 'auto', 'club', 'estetica']
   LOOP
-    IF to_regclass(format('%I.clients', v_schema)) IS NOT NULL THEN
+    IF EXISTS (
+      SELECT 1 FROM pg_class c
+      JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = v_schema AND c.relname = 'clients' AND c.relkind = 'r'
+    ) THEN
       EXECUTE format('ALTER TABLE %I.clients ALTER COLUMN last_visit DROP DEFAULT', v_schema);
     END IF;
   END LOOP;
