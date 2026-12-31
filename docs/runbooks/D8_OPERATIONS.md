@@ -60,16 +60,19 @@ LIMIT 20;
 ### Cenário 2: Acúmulo de Eventos Pendentes no Outbox
 - **Causa Raiz Comum:** Eventos travados com falha consecutiva ou lock prolongado.
 - **Ação:**
-  1. Inspecionar a tabela de outbox:
+  1. Inspecionar a tabela real de outbox (`public.outbox_items` — atenção aos nomes exatos das colunas de retry e ao cast `t.id::text = o.tenant_id`, pois `tenants.id` é `uuid` e `outbox_items.tenant_id` é `text`):
      ```sql
-     SELECT id, event_type, status, retry_count, next_retry_at, error_details
-     FROM domain_events_outbox
-     WHERE status IN ('pending', 'failed')
-     ORDER BY created_at ASC
+     SELECT o.id, o.event_type, o.tenant_id, t.name AS tenant_name,
+            o.status, o.retry_attempts, o.retry_max_attempts,
+            o.retry_next_retry_at, o.retry_last_error, o.created_at
+     FROM public.outbox_items o
+     LEFT JOIN public.tenants t ON t.id::text = o.tenant_id
+     WHERE o.status IN ('pending', 'failed', 'dead_letter')
+     ORDER BY o.created_at ASC
      LIMIT 50;
      ```
-  2. Verificar se há itens com `retry_count >= max_retries` movidos para dead-letter.
-  3. Corrigir o problema subjacente (ex: dados corrompidos ou timeout de RPC) e resetar o status para `pending` com `next_retry_at = now()`.
+  2. Verificar se há itens com `retry_attempts >= retry_max_attempts` movidos para `dead_letter`.
+  3. Corrigir o problema subjacente (ex: dados corrompidos ou timeout de RPC) e resetar o status para `pending` com `retry_next_retry_at = now()`.
 
 ---
 
