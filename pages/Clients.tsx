@@ -1151,6 +1151,7 @@ const Clients: React.FC = () => {
                 onClose={() => setDeleteTarget(null)}
                 title="Confirmar Exclusão"
                 maxWidth="sm"
+                variant="confirm"
             >
                 {deleteTarget && (
                     <div className="text-center">

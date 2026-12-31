@@ -1,9 +1,10 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { getBusinessLabels } from '../src/lib/apps/businessLabels';
 import { isAppModuleEnabled } from '../src/lib/apps/modules';
 import { getMobileBottomNavConfig, type BottomNavItemConfig } from '../src/lib/navigation/mobileBottomNav';
+import { useLiquidGlassDynamics } from '../src/hooks/useLiquidGlassDynamics';
 import type { AppModuleSlug } from '../domain/shared/app';
 
 type QuickActionRole = 'all' | 'manager' | 'operational';
@@ -64,7 +65,13 @@ const MobileBottomNav: React.FC<MobileBottomNavProps> = ({ onOpenMenu }) => {
   const labels = getBusinessLabels(appSlug);
   const isEsteticaApp = appSlug === 'estetica';
   const [isQuickMenuOpen, setIsQuickMenuOpen] = useState(false);
+  const navPillRef = useRef<HTMLDivElement>(null);
   const shouldRender = isMobileBottomNavRoute(location.pathname, appSlug);
+
+  useLiquidGlassDynamics(navPillRef, {
+    scrollSelector: '.main-content',
+    enabled: shouldRender,
+  });
 
   const isManager = canAccessSuperAdmin || accessRole === 'manager';
   const isOperational = accessRole === 'barber' || accessRole === 'receptionist';
@@ -133,10 +140,10 @@ const MobileBottomNav: React.FC<MobileBottomNavProps> = ({ onOpenMenu }) => {
         onClick={() => handleItemClick(item)}
         aria-label={item.label}
         aria-current={active ? 'page' : undefined}
-        className={`mx-auto flex flex-col items-center justify-center h-11 w-full min-w-0 px-0.5 transition-colors cursor-pointer rounded-2xl ${
+        className={`relative z-[3] mx-auto flex flex-col items-center justify-center h-11 w-full min-w-0 px-0.5 smg-liquid-interactive cursor-pointer rounded-2xl active:scale-95 ${
           active
             ? 'bg-gold-soft text-primary-dark shadow-smg-glow'
-            : 'text-ink-soft hover:bg-gold-pale hover:text-ink'
+            : 'text-ink/85 dark:text-ink/85 hover:bg-gold-pale/80 dark:hover:bg-white/10 hover:text-ink'
         }`}
       >
         <span className="material-symbols-outlined text-[18px] leading-none">{item.icon}</span>
@@ -174,15 +181,15 @@ const MobileBottomNav: React.FC<MobileBottomNavProps> = ({ onOpenMenu }) => {
         aria-label="Navegação inferior mobile"
         className="lg:hidden fixed inset-x-0 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 px-2.5 sm:px-4"
       >
-        <div className="mx-auto max-w-md rounded-full border border-line bg-card/95 px-2 sm:px-3 py-1.5 shadow-smg-shell backdrop-blur-xl">
-          <div className={`grid ${gridColsClass} items-center gap-0.5`}>
+        <div ref={navPillRef} className="mx-auto max-w-md smg-chrome-glass-nav rounded-full px-2 sm:px-3 py-1.5">
+          <div className={`relative z-[3] grid ${gridColsClass} items-center gap-0.5`}>
             {navConfig.leftItems.map(renderNavButton)}
 
             {navConfig.hasQuickAdd && (
               <button
                 type="button"
                 onClick={() => setIsQuickMenuOpen((prev) => !prev)}
-                className="mx-auto -mt-6 sm:-mt-8 flex size-12 sm:size-14 items-center justify-center rounded-full border-4 border-white bg-gradient-to-br from-primary to-primary-dark text-night shadow-smg-glow transition-transform active:scale-95 cursor-pointer"
+                className="mx-auto -mt-6 sm:-mt-8 flex size-12 sm:size-14 items-center justify-center rounded-full border-4 border-card dark:border-card-dark bg-gradient-to-br from-primary to-primary-dark text-night shadow-smg-glow smg-liquid-interactive active:scale-95 cursor-pointer"
                 aria-label={isQuickMenuOpen ? 'Fechar ações rápidas' : 'Abrir ações rápidas'}
               >
                 <span className="material-symbols-outlined text-xl">add</span>

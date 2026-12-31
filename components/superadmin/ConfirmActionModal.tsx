@@ -28,6 +28,7 @@ const ConfirmActionModal: React.FC<ConfirmActionModalProps> = ({
     onClose={onClose}
     title={title}
     maxWidth="lg"
+    variant="confirm"
     footer={
       <>
         <Button variant="ghost" onClick={onClose}>

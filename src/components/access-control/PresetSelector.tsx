@@ -51,6 +51,7 @@ const PresetSelector: React.FC<PresetSelectorProps> = ({ role, onApply }) => {
         onClose={() => { setIsConfirmOpen(false); setPendingPreset(null); }}
         title="Aplicar Preset"
         maxWidth="md"
+        variant="confirm"
         footer={
           <>
             <Button variant="ghost" onClick={() => { setIsConfirmOpen(false); setPendingPreset(null); }}>
