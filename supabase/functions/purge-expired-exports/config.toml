@@ -1,0 +1,2 @@
+[functions.purge-expired-exports]
+verify_jwt = false
