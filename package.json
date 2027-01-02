@@ -52,7 +52,7 @@
     "@vitejs/plugin-react": "^5.0.0",
     "dependency-cruiser": "^18.9.0",
     "madge": "^8.0.0",
-    "supabase": "^2.95.6",
+    "supabase": "^2.122.1",
     "tailwindcss": "^4.2.0",
     "typescript": "~5.8.2",
     "vite": "^6.2.0",
