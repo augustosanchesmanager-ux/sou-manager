@@ -66,12 +66,15 @@ Deno.serve(async (req: Request) => {
     let sentCount = 0;
     const errors: Array<{ reminder_id: string; error: string }> = [];
 
-    // 2. Loop de disparo das notificações (Mock estruturado de API)
+    // 2. Loop de disparo das notificações (Mock estruturado de API) — sem logar PII (nome/telefone)
     for (const reminder of claimedList) {
       try {
-        console.log(`[MOCK DISPATCH][${reminder.reminder_type}] Enviando lembrete para ${reminder.client_name} (${reminder.client_phone || "Sem telefone"}):`, {
+        console.log(`[MOCK DISPATCH][${reminder.reminder_type}] Lembrete processado:`, {
+          reminderLogId: reminder.reminder_log_id,
           tenantId: reminder.tenant_id,
           appointmentId: reminder.appointment_id,
+          clientId: reminder.client_id,
+          hasPhone: Boolean(reminder.client_phone),
           service: reminder.service_name,
           startTimeUtc: reminder.start_time,
         });
