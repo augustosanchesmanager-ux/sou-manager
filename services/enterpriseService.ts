@@ -1,5 +1,6 @@
 import { supabase as defaultSupabase } from './supabaseClient';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { formatPostgrestIlikePattern } from '../shared/strings';
 import type {
   EnterpriseAuditLog,
   EnterpriseDataExport,
@@ -60,9 +61,9 @@ export const enterpriseService = {
     }
 
     if (filters.search && filters.search.trim() !== '') {
-      const term = filters.search.trim();
+      const pattern = formatPostgrestIlikePattern(filters.search);
       query = query.or(
-        `action.ilike.%${term}%,resource_type.ilike.%${term}%,actor_email.ilike.%${term}%`
+        `action.ilike.${pattern},resource_type.ilike.${pattern},actor_email.ilike.${pattern}`
       );
     }
 

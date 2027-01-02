@@ -468,48 +468,45 @@ const WhatsAppInbox: React.FC = () => {
   return (
     <div className="space-y-4">
       {/* Header */}
-      <header className="space-y-3">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="h-11 w-11 rounded-xl bg-primary text-night flex items-center justify-center shrink-0 shadow-xs">
-              <MessageSquare className="h-5 w-5" />
+      <header className="space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-baseline gap-3">
+              <h1 className="font-display text-2xl sm:text-3xl font-bold text-ink dark:text-white tracking-tight">
+                Inbox WhatsApp
+              </h1>
+              <span
+                className={`font-display text-2xl font-extrabold tabular-nums leading-none ${
+                  totalUnread > 0 ? 'text-primary-dark dark:text-primary' : 'text-ink-soft'
+                }`}
+              >
+                {totalUnread}
+              </span>
+              <span className="text-xs text-ink-soft">
+                {totalUnread === 1 ? 'não lida' : 'não lidas'} · {isConnected ? 'Conectado' : 'Desconectado'}
+              </span>
             </div>
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-xl font-bold text-ink tracking-tight">Inbox WhatsApp</h1>
-                {totalUnread > 0 && (
-                  <span className="inline-flex items-center rounded-full bg-primary px-2 py-0.5 text-xs font-bold text-night">
-                    {totalUnread} {totalUnread === 1 ? 'não lida' : 'não lidas'}
-                  </span>
-                )}
-              </div>
-              <p className="text-xs text-ink-soft">
-                Atendimento em tempo real da barbearia com controle de pausa do Agente IA.
-              </p>
-            </div>
+            <p className="text-sm text-ink-soft mt-1">
+              Atendimento em tempo real da barbearia com controle de pausa do assistente.
+            </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <div className="inline-flex items-center gap-2 rounded-xl border border-line bg-card px-3 py-1.5 text-xs">
-              {isConnected ? (
-                <>
-                  <Wifi className="h-3.5 w-3.5 text-emerald-600" />
-                  <span className="font-semibold text-ink">WhatsApp Conectado</span>
-                </>
-              ) : (
-                <>
-                  <WifiOff className="h-3.5 w-3.5 text-amber-600" />
-                  <span className="font-semibold text-ink">WhatsApp Desconectado</span>
-                </>
-              )}
-            </div>
-
             {canConfigureConnection && (
               <Link
                 to="/ecosystem?tab=integrations"
-                className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-card px-3 py-1.5 text-xs font-semibold text-ink hover:bg-gold-pale/60 transition-colors"
+                className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition-colors ${
+                  !isConnected
+                    ? 'bg-primary hover:bg-primary-dark text-night shadow-xs'
+                    : 'border border-line dark:border-border-dark bg-card dark:bg-card-dark text-ink dark:text-white hover:border-primary/40'
+                }`}
               >
-                Conexão QR Code
+                {isConnected ? (
+                  <Wifi className="h-3.5 w-3.5 text-success" />
+                ) : (
+                  <WifiOff className="h-3.5 w-3.5" />
+                )}
+                {isConnected ? 'Conexão QR Code' : 'Conectar WhatsApp'}
                 <ExternalLink className="h-3.5 w-3.5" />
               </Link>
             )}
@@ -534,19 +531,18 @@ const WhatsAppInbox: React.FC = () => {
       {!loadingList && !isConnected && !schemaUnavailable && (
         <div
           role="status"
-          className="rounded-2xl border border-amber-500/35 bg-gold-pale/50 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+          className="rounded-xl border border-amber-500/35 bg-amber-500/[0.06] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
         >
           <div className="flex items-start gap-2.5">
             <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
-            <p className="text-ink">
-              A instância WhatsApp da unidade não está conectada no momento. O histórico permanece acessível
-              e você pode abrir conversas manualmente via <code className="font-mono">wa.me</code>.
+            <p className="text-ink dark:text-white">
+              WhatsApp desconectado no momento. O histórico permanece acessível e você pode abrir conversas manualmente.
             </p>
           </div>
           {canConfigureConnection && (
             <Link
               to="/ecosystem?tab=integrations"
-              className="shrink-0 font-bold text-primary hover:underline"
+              className="shrink-0 font-bold text-primary-dark dark:text-primary hover:underline"
             >
               Conectar via QR Code →
             </Link>
@@ -554,18 +550,26 @@ const WhatsAppInbox: React.FC = () => {
         </div>
       )}
 
-      {/* Pending migration graceful state */}
+      {/* Pending activation graceful state (zero dev jargon) */}
       {schemaUnavailable ? (
-        <section className="rounded-2xl border border-line bg-card p-8 text-center space-y-3">
-          <MessageSquare className="h-10 w-10 text-primary mx-auto opacity-80" />
-          <h2 className="text-base font-bold text-ink">Inbox WhatsApp aguardando ativação no banco</h2>
-          <p className="text-xs text-ink-soft max-w-md mx-auto">
-            As tabelas da Inbox em Tempo Real ainda não foram aplicadas neste ambiente. Assim que a migration
-            da Subfase 1 (ADR-063) for promovida, as conversas aparecerão aqui automaticamente.
-          </p>
+        <section className="rounded-xl border border-line dark:border-border-dark bg-card dark:bg-card-dark p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <MessageSquare className="h-5 w-5 text-ink-soft shrink-0" />
+            <p className="text-sm text-ink-soft">
+              <strong className="text-ink dark:text-white">Inbox WhatsApp em preparação</strong> — as conversas aparecerão aqui assim que o recurso estiver ativado na unidade.
+            </p>
+          </div>
+          {canConfigureConnection && (
+            <Link
+              to="/ecosystem?tab=integrations"
+              className="px-4 py-2 rounded-xl border border-line dark:border-border-dark bg-cream/60 dark:bg-surface-dark text-xs font-semibold text-ink dark:text-white hover:border-primary/40 shrink-0"
+            >
+              Ver integrações
+            </Link>
+          )}
         </section>
       ) : (
-        <section className="rounded-2xl border border-line bg-card overflow-hidden shadow-xs grid grid-cols-1 lg:grid-cols-12 h-[calc(100vh-14rem)] min-h-[540px]">
+        <section className="rounded-xl border border-line dark:border-border-dark bg-card dark:bg-card-dark overflow-hidden shadow-xs grid grid-cols-1 lg:grid-cols-12 h-[calc(100vh-14rem)] min-h-[540px]">
           {/* Left Pane — Conversation List */}
           <aside
             className={`lg:col-span-4 border-r border-line flex flex-col min-h-0 ${

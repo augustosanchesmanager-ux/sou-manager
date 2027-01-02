@@ -153,13 +153,12 @@ const Orders: React.FC = () => {
             {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
 
             {/* Header */}
-            <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 print:hidden">
+            <header className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 print:hidden">
                 <div>
-                    <h2 className="text-3xl font-bold text-slate-900 dark:text-white tracking-tight flex items-center gap-2">
-                        <span className="material-symbols-outlined text-primary text-3xl">inventory_2</span>
-                        Gestão de Compras
-                    </h2>
-                    <p className="text-slate-500 mt-1">Controle de suprimentos, ordens de reposição e fornecedores.</p>
+                    <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-ink dark:text-white tracking-tight">
+                        Pedidos de Compra
+                    </h1>
+                    <p className="text-sm text-ink-soft mt-0.5">Ordens de reposição de estoque e fornecedores.</p>
                 </div>
                 <div className="flex gap-2">
                     <Button variant="secondary" onClick={() => setIsSupplierModalOpen(true)} leftIcon="groups">
@@ -169,7 +168,44 @@ const Orders: React.FC = () => {
                         Novo Pedido
                     </Button>
                 </div>
-            </div>
+            </header>
+
+            {(() => {
+                const pendingOrders = orders.filter((o) => o.status === 'pending' || o.status === 'ordered').length;
+                const receivedOrders = orders.filter((o) => o.status === 'received').length;
+                return (
+                    <section
+                        className={`rounded-xl border p-4 sm:p-6 shadow-xs space-y-4 print:hidden ${
+                            pendingOrders > 0
+                                ? 'border-amber-500/40 bg-amber-500/[0.04] dark:bg-amber-500/10'
+                                : 'border-line dark:border-border-dark bg-card dark:bg-card-dark'
+                        }`}
+                    >
+                        <div>
+                            <span className={`text-xs font-semibold block ${pendingOrders > 0 ? 'text-amber-700 dark:text-amber-400' : 'text-ink-soft'}`}>
+                                {pendingOrders > 0 ? 'Pedidos aguardando recebimento' : 'Pedidos registrados'}
+                            </span>
+                            <div className={`mt-1 font-display text-[32px] sm:text-[40px] font-extrabold tabular-nums tracking-tight leading-none ${pendingOrders > 0 ? 'text-amber-700 dark:text-amber-400' : 'text-ink dark:text-white'}`}>
+                                {pendingOrders > 0 ? pendingOrders : orders.length}
+                            </div>
+                        </div>
+                        <div className="border-t border-line dark:border-border-dark pt-4 grid grid-cols-3 gap-4">
+                            <div>
+                                <span className="text-xs text-ink-soft block">Em aberto</span>
+                                <span className="mt-1 block font-display text-lg font-bold tabular-nums text-ink dark:text-white">{pendingOrders}</span>
+                            </div>
+                            <div>
+                                <span className="text-xs text-ink-soft block">Recebidos</span>
+                                <span className="mt-1 block font-display text-lg font-bold tabular-nums text-success">{receivedOrders}</span>
+                            </div>
+                            <div>
+                                <span className="text-xs text-ink-soft block">Total</span>
+                                <span className="mt-1 block font-display text-lg font-bold tabular-nums text-ink dark:text-white">{orders.length}</span>
+                            </div>
+                        </div>
+                    </section>
+                );
+            })()}
 
             {/* Table */}
             <div className="bg-white dark:bg-card-dark rounded-xl border border-slate-200 dark:border-border-dark shadow-sm overflow-hidden print:hidden">
@@ -192,10 +228,10 @@ const Orders: React.FC = () => {
                                     Carregando pedidos...
                                 </td></tr>
                             ) : orders.length === 0 ? (
-                                <tr><td colSpan={6} className="px-6 py-12 text-center text-slate-500">
-                                    <div className="flex flex-col items-center gap-2">
-                                        <span className="material-symbols-outlined text-4xl text-slate-300">shopping_basket</span>
-                                        <span>Nenhum pedido de compra realizado ainda.</span>
+                                <tr><td colSpan={6} className="px-6 py-6">
+                                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                        <span className="text-sm text-ink-soft">Nenhum pedido de compra realizado ainda.</span>
+                                        <Button size="sm" onClick={() => setIsOrderModalOpen(true)}>+ Novo Pedido</Button>
                                     </div>
                                 </td></tr>
                             ) : (

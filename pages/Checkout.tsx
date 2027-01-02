@@ -1818,74 +1818,57 @@ const Checkout: React.FC = () => {
     });
 
     return (
-        <div className="max-w-7xl mx-auto w-full animate-fade-in pb-20">
-            {/* Header */}
-            <div className="mb-6 rounded-3xl border border-primary/20 bg-primary/5 p-5 shadow-sm">
-                <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
-                    <div className="flex items-start gap-4">
-                        <div className="size-12 rounded-2xl bg-gradient-to-br from-primary to-primary-dark text-night shadow-[0_0_28px_rgba(217,154,43,0.18)] flex items-center justify-center shrink-0">
-                            <span className="material-symbols-outlined text-3xl">point_of_sale</span>
-                        </div>
-                        <div>
-                            <p className="text-[11px] font-black uppercase text-primary-dark">
-                                {isEsteticaApp
-                                    ? (checkoutEntryMode === 'edit_comanda' ? 'Finalização do atendimento' : checkoutEntryMode === 'open_comanda' ? 'Atendimento em andamento' : 'Finalização do atendimento')
-                                    : (checkoutEntryMode === 'edit_comanda' ? 'Fechamento da cadeira' : checkoutEntryMode === 'open_comanda' ? 'Comanda em atendimento' : 'Balcao da barbearia')}
-                            </p>
-                            <h1 className="mt-1 text-3xl font-black text-ink flex items-center gap-2">
-                                {checkoutCopy.title}
-                            </h1>
-                            <p className="mt-1 max-w-2xl text-sm text-slate-600 dark:text-slate-300">{checkoutCopy.subtitle}</p>
-                        </div>
+        <div className="max-w-7xl mx-auto w-full animate-fade-in pb-28 lg:pb-12 space-y-6">
+            {/* Header limpo com linha subordinada (Total dominante fica apenas no Resumo Financeiro) */}
+            <div className="rounded-xl border border-line dark:border-border-dark bg-card dark:bg-card-dark p-4 sm:p-5 shadow-xs space-y-3">
+                <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                    <div>
+                        <h1 className="font-display text-2xl sm:text-3xl font-bold text-ink dark:text-white tracking-tight">
+                            {checkoutCopy.title}
+                        </h1>
+                        <p className="mt-0.5 text-xs text-ink-soft">
+                            Cliente: <strong className="text-ink dark:text-white">{selectedClient ? selectedClient.name : 'Não selecionado'}</strong> · Itens: <strong className="text-ink dark:text-white tabular-nums">{cart.length}</strong>
+                        </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2 lg:justify-end">
                         {hasCustomReturnPath && (
                             <button
                                 type="button"
                                 onClick={() => navigate(safeReturnPath)}
-                                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 shadow-sm transition hover:bg-slate-50 dark:border-white/10 dark:bg-card-dark dark:text-slate-200 dark:hover:bg-white/5"
+                                className="inline-flex items-center gap-1.5 rounded-xl border border-line dark:border-border-dark bg-cream/60 dark:bg-surface-dark px-3 py-2 text-xs font-semibold text-ink dark:text-white hover:border-primary/40 transition-colors"
                             >
                                 <span className="material-symbols-outlined text-sm">arrow_back</span>
                                 Voltar
                             </button>
                         )}
-                        <span className="rounded-xl border border-primary/30 bg-card px-3 py-2 text-xs font-bold text-ink">
+                        <span className="rounded-xl border border-line dark:border-border-dark bg-cream/60 dark:bg-surface-dark px-3 py-2 text-xs font-semibold text-ink dark:text-white">
                             {checkoutCopy.orderLabel}: #{comandaId ? comandaId.slice(0, 8) : 'NOVO'}
-                        </span>
-                        <span className={`rounded-xl px-3 py-2 text-xs font-bold ${selectedClient ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300' : 'bg-amber-500/10 text-amber-700 dark:text-amber-300'}`}>
-                            {selectedClient ? 'Cliente selecionado' : 'Cliente pendente'}
-                        </span>
-                        <span className={`rounded-xl px-3 py-2 text-xs font-bold ${cart.length > 0 ? 'bg-primary/10 text-primary-dark' : 'bg-slate-500/10 text-slate-500 dark:text-slate-300'}`}>
-                            {cart.length} {cart.length === 1 ? 'item' : 'itens'}
                         </span>
                         <button
                             type="button"
                             onClick={() => setIsShortcutsHelpOpen((prev) => !prev)}
                             title="Atalhos de teclado do Checkout (Alt+/)"
-                            className="hidden lg:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition-all border bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200 dark:bg-white/5 dark:border-white/10 dark:text-slate-300"
+                            className="hidden lg:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold transition-colors border border-line dark:border-border-dark bg-card dark:bg-surface-dark text-ink-soft hover:text-ink"
                             aria-label="Atalhos de teclado do checkout"
                         >
                             <span className="material-symbols-outlined text-base">keyboard</span>
                             <span>Atalhos</span>
-                            <kbd className="ml-0.5 rounded bg-white/80 dark:bg-black/30 px-1.5 py-0.5 text-[10px] font-mono text-slate-500 dark:text-slate-400">
-                                Alt+/
-                            </kbd>
                         </button>
                         <button
                             type="button"
                             onClick={toggleSound}
-                            title={soundEnabled ? 'Feedback sonoro ativado (clique para silenciar)' : 'Feedback sonoro mudo (clique para ativar)'}
-                            className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition-all border ${
+                            title={soundEnabled ? 'Som ligado (clique para silenciar)' : 'Som desligado (clique para ativar)'}
+                            className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold transition-colors border ${
                                 soundEnabled
-                                    ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/30 hover:bg-emerald-500/20'
-                                    : 'bg-slate-100 text-slate-400 border-slate-200 hover:bg-slate-200 dark:bg-white/5 dark:border-white/10 dark:text-slate-500'
+                                    ? 'bg-success/10 text-success border-success/30'
+                                    : 'bg-card dark:bg-surface-dark text-ink-soft border-line dark:border-border-dark'
                             }`}
                             aria-label={soundEnabled ? 'Desativar som do checkout' : 'Ativar som do checkout'}
                         >
                             <span className="material-symbols-outlined text-base">
                                 {soundEnabled ? 'volume_up' : 'volume_off'}
                             </span>
-                            <span className="hidden sm:inline">{soundEnabled ? 'Som on' : 'Som off'}</span>
+                            <span className="hidden sm:inline">{soundEnabled ? 'Som ligado' : 'Som desligado'}</span>
                         </button>
                     </div>
                 </div>
@@ -1952,30 +1935,32 @@ const Checkout: React.FC = () => {
                     </div>
 
                     {/* 2. Cart Items */}
-                    <div className="bg-white dark:bg-card-dark rounded-2xl border border-line p-6 shadow-sm min-h-[400px] flex flex-col">
-                        <div className="flex justify-between items-center mb-6">
+                    <div className="bg-card dark:bg-card-dark rounded-xl border border-line dark:border-border-dark p-4 sm:p-6 shadow-xs flex flex-col">
+                        <div className="flex justify-between items-center mb-4">
                             <h3 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
                                 <span className="material-symbols-outlined text-primary-dark">shopping_cart</span>
                                 {checkoutCopy.itemSectionTitle}
                             </h3>
-                            <div className="flex gap-2">
-                                <button
-                                    onClick={() => { setItemModalTab('services'); setIsItemModalOpen(true); }}
-                                    disabled={loading}
-                                    className="flex items-center gap-1 px-3 py-1.5 bg-primary/10 text-primary-dark hover:bg-primary hover:text-night rounded-lg text-xs font-bold transition-all"
-                                >
-                                    <span className="material-symbols-outlined text-sm">content_cut</span>
-                                    + {serviceLabel}
-                                </button>
-                                <button
-                                    onClick={() => { setItemModalTab('products'); setIsItemModalOpen(true); }}
-                                    disabled={loading}
-                                    className="flex items-center gap-1 px-3 py-1.5 bg-amber-500/10 text-amber-600 hover:bg-amber-500 hover:text-white rounded-lg text-xs font-bold transition-all"
-                                >
-                                    <span className="material-symbols-outlined text-sm">shopping_bag</span>
-                                    + Produto
-                                </button>
-                            </div>
+                            {cart.length > 0 && (
+                                <div className="flex gap-2">
+                                    <button
+                                        onClick={() => { setItemModalTab('services'); setIsItemModalOpen(true); }}
+                                        disabled={loading}
+                                        className="flex items-center gap-1 px-3 py-1.5 bg-primary/10 text-primary-dark hover:bg-primary hover:text-night rounded-lg text-xs font-bold transition-all"
+                                    >
+                                        <span className="material-symbols-outlined text-sm">content_cut</span>
+                                        + {serviceLabel}
+                                    </button>
+                                    <button
+                                        onClick={() => { setItemModalTab('products'); setIsItemModalOpen(true); }}
+                                        disabled={loading}
+                                        className="flex items-center gap-1 px-3 py-1.5 bg-amber-500/10 text-amber-600 hover:bg-amber-500 hover:text-white rounded-lg text-xs font-bold transition-all"
+                                    >
+                                        <span className="material-symbols-outlined text-sm">shopping_bag</span>
+                                        + Produto
+                                    </button>
+                                </div>
+                            )}
                         </div>
 
                         <div className="flex-1">
@@ -2096,11 +2081,31 @@ const Checkout: React.FC = () => {
                                     ))}
                                 </div>
                             ) : (
-                                <div className="h-full flex flex-col items-center justify-center rounded-2xl border border-dashed border-line bg-background-light text-slate-500 dark:bg-background-dark p-8 text-center">
-                                    <span className="material-symbols-outlined text-5xl mb-4 text-primary-dark">content_cut</span>
-                                    <p className="text-sm font-bold text-slate-700 dark:text-slate-200">{checkoutCopy.emptyCartMessage}</p>
-                                    <p className="mt-1 text-xs text-slate-500">{isEsteticaApp ? `Adicione ${servicePluralLabelLower} ou produtos para montar o atendimento.` : 'Adicione serviços ou produtos para montar a comanda com dados reais da barbearia.'}</p>
-                                    <p className="hidden text-sm font-medium">O carrinho está vazio</p>
+                                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 rounded-xl border border-dashed border-line dark:border-border-dark bg-cream/40 dark:bg-surface-dark p-4">
+                                    <div className="min-w-0">
+                                        <p className="text-sm font-bold text-ink dark:text-white">{checkoutCopy.emptyCartMessage}</p>
+                                        <p className="mt-0.5 text-xs text-ink-soft">
+                                            {isEsteticaApp ? `Adicione ${servicePluralLabelLower} ou produtos para montar o atendimento.` : 'Adicione serviços ou produtos para montar o atendimento.'}
+                                        </p>
+                                    </div>
+                                    <div className="flex items-center gap-2 shrink-0">
+                                        <button
+                                            type="button"
+                                            onClick={() => { setItemModalTab('services'); setIsItemModalOpen(true); }}
+                                            disabled={loading}
+                                            className="px-4 py-2 rounded-xl bg-primary hover:bg-primary-dark text-night text-xs font-bold transition-colors"
+                                        >
+                                            + Adicionar {serviceLabel}
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => { setItemModalTab('products'); setIsItemModalOpen(true); }}
+                                            disabled={loading}
+                                            className="px-3 py-2 rounded-xl border border-line dark:border-border-dark bg-card dark:bg-card-dark hover:border-primary/40 text-xs font-semibold text-ink dark:text-white transition-colors"
+                                        >
+                                            + Produto
+                                        </button>
+                                    </div>
                                 </div>
                             )}
                         </div>
@@ -2217,37 +2222,37 @@ const Checkout: React.FC = () => {
                 </div>
 
                 {/* RIGHT COLUMN: Payment */}
-                <div className="space-y-6 md:col-span-1">
-                    <div className="bg-white dark:bg-card-dark rounded-2xl border border-line p-6 shadow-[0_18px_45px_rgba(25,22,17,0.10)] sticky top-24">
-                        <h3 className="text-lg font-bold text-slate-900 dark:text-white mb-6 flex items-center gap-2">
+                <div className="space-y-4 md:col-span-1">
+                    <div className="bg-card dark:bg-card-dark rounded-xl border border-line dark:border-border-dark p-5 shadow-xs sticky top-20">
+                        <h3 className="font-display text-base font-bold text-ink dark:text-white mb-4 flex items-center gap-2">
                             <span className="material-symbols-outlined text-primary-dark">receipt_long</span>
                             {checkoutCopy.summaryTitle}
                         </h3>
 
-                        {/* Payment Status Toggle */}
-                        <div className="mb-6">
-                            <label className="hidden text-xs font-bold text-slate-500 uppercase mb-3 block">Ação do Pedido</label>
-                            <p className="mb-3 text-[11px] font-black uppercase text-slate-500 dark:text-slate-400">{checkoutCopy.actionToggleLabel}</p>
-                            <div className="flex bg-background-light dark:bg-background-dark p-1 rounded-xl border border-line">
+                        {/* Modo da operação (controle segmentado neutro — ação principal fica apenas no botão final) */}
+                        <div className="mb-4">
+                            <div className="flex bg-cream dark:bg-background-dark p-1 rounded-xl border border-line dark:border-border-dark">
                                 <button
+                                    type="button"
                                     onClick={() => setPaymentStatus('paid')}
-                                    className={`${supportsOpenComandaState ? 'flex-1' : 'w-full'} py-2.5 rounded-lg text-sm font-bold transition-all flex items-center justify-center gap-2 ${paymentStatus === 'paid'
-                                        ? 'bg-emerald-500 text-white shadow-md'
-                                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                                    className={`${supportsOpenComandaState ? 'flex-1' : 'w-full'} py-2 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${paymentStatus === 'paid'
+                                        ? 'bg-card dark:bg-card-dark text-ink dark:text-white border border-line dark:border-border-dark shadow-xs'
+                                        : 'text-ink-soft hover:text-ink dark:hover:text-white'
                                         }`}
                                 >
-                                    <span className="material-symbols-outlined text-sm">check_circle</span>
-                                    {checkoutCopy.primaryPaidLabel}
+                                    <span className="material-symbols-outlined text-sm text-success">check_circle</span>
+                                    Receber agora
                                 </button>
                                 {supportsOpenComandaState && (
                                     <button
+                                        type="button"
                                         onClick={() => setPaymentStatus('pending')}
-                                        className={`flex-1 py-2.5 rounded-lg text-sm font-bold transition-all flex items-center justify-center gap-2 ${paymentStatus === 'pending'
-                                            ? 'bg-amber-500 text-white shadow-md'
-                                            : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                                        className={`flex-1 py-2 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${paymentStatus === 'pending'
+                                            ? 'bg-card dark:bg-card-dark text-ink dark:text-white border border-line dark:border-border-dark shadow-xs'
+                                            : 'text-ink-soft hover:text-ink dark:hover:text-white'
                                             }`}
                                     >
-                                        <span className="material-symbols-outlined text-sm">save</span>
+                                        <span className="material-symbols-outlined text-sm text-amber-600 dark:text-amber-400">save</span>
                                         {checkoutCopy.primaryOpenLabel}
                                     </button>
                                 )}
@@ -2336,9 +2341,9 @@ const Checkout: React.FC = () => {
                                 }}
                             />
 
-                            <div className="flex justify-between text-sm text-slate-600 dark:text-slate-400">
+                            <div className="flex justify-between text-sm text-ink-soft">
                                 <span>Subtotal</span>
-                                <span className="font-bold text-slate-900 dark:text-white">R$ {subtotal.toFixed(2).replace('.', ',')}</span>
+                                <span className="font-bold tabular-nums text-ink dark:text-white">{formatBrlCurrency(subtotal)}</span>
                             </div>
                             {appointmentDiscountInfo?.origin === 'appointment' && (
                                 <div className="rounded-xl border border-amber-400/50 bg-amber-50/80 dark:border-amber-500/30 dark:bg-amber-500/10 p-3 text-xs space-y-1.5">
@@ -2491,10 +2496,12 @@ const Checkout: React.FC = () => {
                                     </label>
                                 </div>
                             )}
-                            <div className="h-px bg-slate-200 dark:bg-border-dark border-dashed"></div>
-                            <div className="flex justify-between items-end">
-                                <span className="font-bold text-lg text-slate-900 dark:text-white">Total</span>
-                                <span className="font-black text-3xl text-ink dark:text-primary-dark">R$ {total.toFixed(2)}</span>
+                            <div className="h-px bg-line dark:bg-border-dark border-dashed"></div>
+                            <div className="flex justify-between items-end pt-1">
+                                <span className="text-sm font-semibold text-ink-soft">Total</span>
+                                <span className="font-display font-extrabold text-3xl sm:text-4xl tabular-nums tracking-tight leading-none text-ink dark:text-white">
+                                    {formatBrlCurrency(total)}
+                                </span>
                             </div>
                         </div>
 
@@ -2532,16 +2539,16 @@ const Checkout: React.FC = () => {
                                                         </p>
                                                     </div>
                                                 </div>
-                                                <span className="font-black text-emerald-600">R$ {payment.amount.toFixed(2)}</span>
+                                                <span className="font-black tabular-nums text-emerald-600">{formatBrlCurrency(payment.amount)}</span>
                                             </div>
                                         ))}
                                         <div className="flex justify-between border-t border-slate-200 dark:border-white/10 pt-2 text-xs font-bold text-slate-600 dark:text-slate-300">
                                             <span>Total pago</span>
-                                            <span className="text-emerald-600">R$ {paymentSummary.totalPaid.toFixed(2)}</span>
+                                            <span className="tabular-nums text-emerald-600">{formatBrlCurrency(paymentSummary.totalPaid)}</span>
                                         </div>
                                         <div className="flex justify-between text-xs font-bold text-slate-600 dark:text-slate-300">
                                             <span>Restante</span>
-                                            <span className="text-amber-600">R$ {paymentSummary.remaining.toFixed(2)}</span>
+                                            <span className="tabular-nums text-amber-600">{formatBrlCurrency(paymentSummary.remaining)}</span>
                                         </div>
                                     </div>
                                 ) : (
@@ -2550,12 +2557,12 @@ const Checkout: React.FC = () => {
                             </div>
                         )}
 
-                        {isZeroPaidCheckout && !isLegacyClubSettlement && (
-                            <div className="mb-8 rounded-2xl border border-amber-500/25 bg-amber-500/10 p-4 text-sm">
+                        {cart.length > 0 && isZeroPaidCheckout && !isLegacyClubSettlement && (
+                            <div className="mb-6 rounded-xl border border-amber-500/25 bg-amber-500/10 p-4 text-sm">
                                 <div className="mb-3">
-                                    <p className="text-[11px] font-black uppercase tracking-wide text-amber-700 dark:text-amber-300">Fechamento zero auditado</p>
-                                    <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
-                                        {orderLabel} com valor financeiro zero precisa de origem válida. Não será criada entrada de caixa.
+                                    <p className="text-xs font-bold text-amber-800 dark:text-amber-300">Atendimento sem cobrança (R$ 0,00)</p>
+                                    <p className="mt-1 text-xs text-ink-soft">
+                                        Informe a origem para encerrar sem entrada de caixa.
                                     </p>
                                 </div>
                                 <div className="grid gap-2">
@@ -2636,31 +2643,18 @@ const Checkout: React.FC = () => {
                         )}
 
                         {shouldShowPaymentMethod && (
-                            <div className="mb-8 animate-fade-in">
+                            <div className="mb-5 animate-fade-in">
                                 {!isSplitMode && (
                                     <>
-                                        {/* Frente 1.D: Presets de Pagamento Expresso no Balcão */}
-                                        <QuickPayPresets
-                                            onSelectPreset={handleSelectQuickPreset}
-                                            activeMethod={
-                                                paymentMethod === 'credit_installment'
-                                                    ? 'credit'
-                                                    : paymentMethod === 'payment_link'
-                                                        ? 'other'
-                                                        : paymentMethod
-                                            }
-                                            disabled={loading || cart.length === 0}
-                                        />
-
-                                        <label className="text-xs font-bold text-slate-500 uppercase mb-3 block">Forma de Pagamento</label>
-                                        <div className="grid grid-cols-2 gap-2.5">
+                                        <label className="text-xs font-bold text-ink-soft uppercase mb-2.5 block">Forma de Pagamento</label>
+                                        <div className="grid grid-cols-2 gap-2">
                                             {[
                                                 { id: 'cash', icon: 'attach_money', label: 'Dinheiro', shortcut: 'Alt+1' },
                                                 { id: 'pix', icon: 'qr_code_2', label: 'Pix', shortcut: 'Alt+2' },
                                                 { id: 'debit', icon: 'payments', label: 'Débito', shortcut: 'Alt+3' },
                                                 { id: 'credit', icon: 'credit_card', label: 'Crédito à Vista', shortcut: 'Alt+4' },
                                                 { id: 'credit_installment', icon: 'credit_score', label: 'Crédito Parcelado', shortcut: 'Alt+5' },
-                                                { id: 'payment_link', icon: 'link', label: 'Link de Pagto', shortcut: 'Alt+6' },
+                                                { id: 'payment_link', icon: 'link', label: 'Link de Pagamento', shortcut: 'Alt+6' },
                                                 { id: 'other', icon: 'more_horiz', label: 'Outros', shortcut: null },
                                             ].map(method => (
                                                 <button
@@ -2820,16 +2814,29 @@ const Checkout: React.FC = () => {
                             </div>
                         )}
 
+                        {!selectedClient && cart.length > 0 && (
+                            <div className="mb-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-800 dark:text-amber-300 flex items-center justify-between gap-2">
+                                <span>Selecione um cliente para fechar.</span>
+                                <button
+                                    type="button"
+                                    onClick={() => setIsClientModalOpen(true)}
+                                    className="font-bold underline shrink-0 cursor-pointer"
+                                >
+                                    Buscar
+                                </button>
+                            </div>
+                        )}
+
                         <button
                             ref={finishButtonRef}
                             onClick={handleFinish}
-                            disabled={loadedComandaStatus === 'blocked' || cart.length === 0 || loading || (paymentMethod === 'cash' && paymentStatus === 'paid' && cashTendered > 0 && cashTendered < total)}
-                            title={paymentMethod === 'cash' && paymentStatus === 'paid' && cashTendered > 0 && cashTendered < total ? `Valor insuficiente. Faltam ${formatBrlCurrency(total - cashTendered)}.` : undefined}
-                            className={`w-full py-4 text-white rounded-xl font-bold text-lg shadow-xl transition-all flex items-center justify-center gap-2 group select-none ${
+                            disabled={!selectedClient || loadedComandaStatus === 'blocked' || cart.length === 0 || loading || (paymentMethod === 'cash' && paymentStatus === 'paid' && cashTendered > 0 && cashTendered < total)}
+                            title={!selectedClient ? 'Selecione um cliente antes de concluir.' : paymentMethod === 'cash' && paymentStatus === 'paid' && cashTendered > 0 && cashTendered < total ? `Valor insuficiente. Faltam ${formatBrlCurrency(total - cashTendered)}.` : undefined}
+                            className={`w-full py-3.5 text-white rounded-xl font-bold text-base shadow-sm transition-all flex items-center justify-center gap-2 group select-none ${
                                 loading ? 'pointer-events-none opacity-80 cursor-wait' : 'disabled:opacity-50 disabled:cursor-not-allowed'
                             } ${paymentStatus === 'paid'
-                                ? 'bg-emerald-500 hover:bg-emerald-600 shadow-emerald-500/20 active:scale-[0.99]'
-                                : 'bg-amber-500 hover:bg-amber-600 shadow-amber-500/20 active:scale-[0.99]'
+                                ? 'bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99]'
+                                : 'bg-amber-600 hover:bg-amber-700 active:scale-[0.99]'
                             }`}
                         >
                             {loading ? (

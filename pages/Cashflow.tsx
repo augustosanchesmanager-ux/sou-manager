@@ -1,14 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
-    CalendarRange,
     PlusCircle,
-    MinusCircle,
-    Wallet,
-    ArrowUpCircle,
-    ArrowDownCircle,
-    Scale,
     Loader2,
+    Tag,
+    RefreshCw,
 } from 'lucide-react';
 import Toast from '../components/Toast';
 import Button from '../components/ui/Button';
@@ -167,6 +163,7 @@ const getReversalTypeLabel = (value?: string | null) => {
 };
 
 const Cashflow: React.FC = () => {
+    const navigate = useNavigate();
     const { tenantId, accessRole, canAccessSuperAdmin } = useAuth();
     const tenantCtx = useTenantOptional();
     const tenantName = tenantCtx?.tenant?.name || 'Unidade SMG Barber';
@@ -872,35 +869,46 @@ const Cashflow: React.FC = () => {
         setToast({ message: 'Fluxo exportado com sucesso.', type: 'success' });
     };
 
+    const periodNetBalance = roundCashflowCurrency(totalEntradas - totalSaidas);
+
     return (
-        <div className="space-y-8 animate-fade-in pb-20">
+        <div className="space-y-6 animate-fade-in pb-16">
             {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
 
+            {/* Cabeçalho: Título + 1 Ação Primária + Secundárias discretas */}
             <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
                 <div>
-                    <h2 className="text-3xl font-black text-slate-900 dark:text-white tracking-tight">{tabTitles[activeTab]}</h2>
-                    <p className="text-slate-500 mt-1">
-                        Fluxo de caixa realizado: exibe apenas movimentações liquidadas (pagas). Títulos pendentes ficam em Entrada / Saída e Contas a Pagar até a baixa.
+                    <h2 className="font-display text-2xl sm:text-3xl font-bold text-ink dark:text-white tracking-tight">
+                        {tabTitles[activeTab]}
+                    </h2>
+                    <p className="text-sm text-ink-soft mt-1">
+                        Movimentações liquidadas (pagas). Títulos pendentes ficam em Receber e Pagar até a baixa.
                     </p>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2.5 w-full lg:w-auto">
+                <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
                     <button
                         type="button"
-                        onClick={() => handleOpenManualModal('income')}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/25 transition-colors"
+                        onClick={() => handleOpenManualModal(activeTab === 'expense' ? 'expense' : 'income')}
+                        className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold bg-primary hover:bg-primary-dark text-night shadow-xs transition-colors"
                     >
                         <PlusCircle className="w-4 h-4" />
-                        Nova Entrada / Suprimento
+                        Novo Lançamento
                     </button>
                     <button
                         type="button"
-                        onClick={() => handleOpenManualModal('expense')}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold bg-red-500/15 text-red-400 border border-red-500/30 hover:bg-red-500/25 transition-colors"
+                        onClick={() => navigate('/categories')}
+                        className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-semibold bg-card border border-line dark:border-border-dark text-ink-soft hover:text-ink dark:hover:text-white hover:border-primary/40 transition-colors"
                     >
-                        <MinusCircle className="w-4 h-4" />
-                        Nova Saída / Sangria
+                        <Tag className="w-3.5 h-3.5" />
+                        Categorias
                     </button>
+                    <ExportActionsDropdown
+                        getPayload={getCashflowExportPayload}
+                        baseFilename={`fluxo-caixa-${dateFrom}-a-${dateTo}`}
+                        disabled={loading}
+                        variant="secondary"
+                    />
                     <AuditAdjustmentButton
                         context={{
                             sourceType: 'cashflow',
@@ -924,92 +932,180 @@ const Cashflow: React.FC = () => {
                         }}
                         defaultAdjustmentType="transaction_reclassification"
                     />
-                    <ExportActionsDropdown
-                        getPayload={getCashflowExportPayload}
-                        baseFilename={`fluxo-caixa-${dateFrom}-a-${dateTo}`}
+                    <button
+                        type="button"
+                        onClick={fetchData}
                         disabled={loading}
-                    />
-                    <Button leftIcon="sync" onClick={fetchData}>
+                        className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-semibold bg-card border border-line dark:border-border-dark text-ink-soft hover:text-ink dark:hover:text-white hover:border-primary/40 transition-colors disabled:opacity-50"
+                    >
+                        <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
                         Atualizar
-                    </Button>
+                    </button>
                 </div>
             </div>
 
-            {/* Barra de Controles: Período & Meio/Origem */}
-            <div className="bg-[#141210] border border-[#2D2A26] rounded-xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                <DateRangeFilter
-                    startDate={dateFrom}
-                    endDate={dateTo}
-                    onStartDateChange={setDateFrom}
-                    onEndDateChange={setDateTo}
-                />
-                <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-[10px] font-semibold uppercase tracking-wider text-stone-400 mr-1">
-                        Meio / Origem:
-                    </span>
-                    {[
-                        { key: 'all', label: 'Todos' },
-                        { key: 'cash', label: 'Dinheiro / Gaveta' },
-                        { key: 'pix', label: 'PIX / Banco' },
-                        { key: 'cards', label: 'Cartões' },
-                    ].map((opt) => (
-                        <button
-                            key={opt.key}
-                            type="button"
-                            onClick={() => setPaymentOriginFilter(opt.key as any)}
-                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors border ${
-                                paymentOriginFilter === opt.key
-                                    ? 'bg-[#B88A44] text-[#0E0C0A] border-[#B88A44]'
-                                    : 'bg-[#0E0C0A] text-stone-300 border-[#2D2A26] hover:border-[#B88A44]/40'
-                            }`}
-                        >
-                            {opt.label}
-                        </button>
-                    ))}
-                </div>
-            </div>
+            {activeTab !== 'ledger' && (
+                /* Bloco Dominante: Saldo em Conta (Real) + Receitas, Despesas e Saldo do Período subordinados */
+                <section className="rounded-xl border border-line dark:border-border-dark bg-card dark:bg-card-dark p-4 sm:p-6 shadow-xs space-y-4">
+                    <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-4">
+                        <div>
+                            <span className="text-xs font-semibold text-ink-soft block">
+                                Saldo em Conta (Real)
+                            </span>
+                            <div
+                                className={`mt-1 font-display text-[32px] sm:text-[40px] font-extrabold tabular-nums tracking-tight leading-none ${
+                                    saldoFinal >= 0 ? 'text-ink dark:text-white' : 'text-danger'
+                                }`}
+                            >
+                                {formatCurrency(saldoFinal)}
+                            </div>
+                            <p className="mt-2 text-xs text-ink-soft">
+                                {openingBalanceDate
+                                    ? `Acumulado a partir do corte em ${formatCashflowDate(openingBalanceDate)} (Saldo Anterior + Receitas − Despesas)`
+                                    : 'Sem ponto de corte definido — equivale ao resultado líquido do período selecionado.'}
+                            </p>
+                        </div>
 
-            <div className="flex flex-wrap gap-2 p-1 bg-[#141210] border border-[#2D2A26] rounded-xl w-fit">
-                <button
-                    onClick={() => handleTabChange('all')}
-                    className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${
-                        activeTab === 'all'
-                            ? 'bg-[#B88A44] text-[#0E0C0A] shadow-sm'
-                            : 'text-stone-400 hover:text-[#F5F5F0]'
-                    }`}
-                >
-                    Todos
-                </button>
-                <button
-                    onClick={() => handleTabChange('income')}
-                    className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${
-                        activeTab === 'income'
-                            ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 shadow-sm'
-                            : 'text-stone-400 hover:text-[#F5F5F0]'
-                    }`}
-                >
-                    Entradas
-                </button>
-                <button
-                    onClick={() => handleTabChange('expense')}
-                    className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${
-                        activeTab === 'expense'
-                            ? 'bg-red-500/20 text-red-400 border border-red-500/40 shadow-sm'
-                            : 'text-stone-400 hover:text-[#F5F5F0]'
-                    }`}
-                >
-                    Saídas
-                </button>
-                <button
-                    onClick={() => handleTabChange('ledger')}
-                    className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${
-                        activeTab === 'ledger'
-                            ? 'bg-[#B88A44] text-[#0E0C0A] shadow-sm'
-                            : 'text-stone-400 hover:text-[#F5F5F0]'
-                    }`}
-                >
-                    Livro Operacional & Vales
-                </button>
+                        {canRequestFinancialReversal && (
+                            <button
+                                type="button"
+                                onClick={handleOpenCutoffModal}
+                                className="inline-flex items-center gap-1.5 self-start lg:self-end px-3 py-2 rounded-xl text-xs font-semibold border border-line dark:border-border-dark bg-cream/60 dark:bg-surface-dark text-primary-dark dark:text-primary hover:border-primary/40 transition-colors"
+                            >
+                                {openingBalanceDate ? 'Ajustar corte inicial' : 'Definir saldo de corte'}
+                            </button>
+                        )}
+                    </div>
+
+                    <div className="border-t border-line dark:border-border-dark pt-4 grid grid-cols-2 lg:grid-cols-4 gap-4">
+                        <div>
+                            <span className="text-xs text-ink-soft block">Receitas do período (+)</span>
+                            <span className="mt-1 block font-display text-lg font-bold tabular-nums text-success">
+                                + {formatCurrency(totalEntradas)}
+                            </span>
+                            <span className="text-xs text-ink-soft">{entradasScoped.length} lançamento(s)</span>
+                        </div>
+
+                        <div>
+                            <span className="text-xs text-ink-soft block">Despesas do período (-)</span>
+                            <span className="mt-1 block font-display text-lg font-bold tabular-nums text-danger">
+                                - {formatCurrency(totalSaidas)}
+                            </span>
+                            <span className="text-xs text-ink-soft">{saidasScoped.length} lançamento(s)</span>
+                        </div>
+
+                        <div>
+                            <span className="text-xs text-ink-soft block">Resultado líquido do período</span>
+                            <span
+                                className={`mt-1 block font-display text-lg font-bold tabular-nums ${
+                                    periodNetBalance >= 0 ? 'text-ink dark:text-white' : 'text-danger'
+                                }`}
+                            >
+                                {periodNetBalance >= 0 ? '+' : ''} {formatCurrency(periodNetBalance)}
+                            </span>
+                            <span className="text-xs text-ink-soft">Receitas − Despesas só deste recorte</span>
+                        </div>
+
+                        <div>
+                            <span className="text-xs text-ink-soft block">Saldo anterior ao período</span>
+                            <span className="mt-1 block font-display text-lg font-bold tabular-nums text-ink dark:text-white">
+                                {formatCurrency(previousBalance)}
+                            </span>
+                            <span className="text-xs text-ink-soft">
+                                {!openingBalanceDate
+                                    ? 'Sem corte definido'
+                                    : dateFrom < openingBalanceDate
+                                        ? `Antes do corte (${formatCashflowDate(openingBalanceDate)})`
+                                        : paymentOriginFilter !== 'all'
+                                            ? `Meio após ${formatCashflowDate(openingBalanceDate)}`
+                                            : `Corte ${formatCashflowDate(openingBalanceDate)}`}
+                            </span>
+                        </div>
+                    </div>
+                </section>
+            )}
+
+            {/* Barra de Controles: Período, Meio/Origem e Abas */}
+            <div className="space-y-4">
+                <div className="bg-card dark:bg-card-dark border border-line dark:border-border-dark rounded-xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                    <DateRangeFilter
+                        startDate={dateFrom}
+                        endDate={dateTo}
+                        onStartDateChange={setDateFrom}
+                        onEndDateChange={setDateTo}
+                    />
+                    <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-xs font-semibold text-ink-soft mr-1">
+                            Meio:
+                        </span>
+                        {[
+                            { key: 'all', label: 'Todos' },
+                            { key: 'cash', label: 'Dinheiro' },
+                            { key: 'pix', label: 'PIX / Banco' },
+                            { key: 'cards', label: 'Cartões' },
+                        ].map((opt) => (
+                            <button
+                                key={opt.key}
+                                type="button"
+                                onClick={() => setPaymentOriginFilter(opt.key as any)}
+                                className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors border ${
+                                    paymentOriginFilter === opt.key
+                                        ? 'bg-primary/15 text-primary-dark dark:text-primary border-primary/40'
+                                        : 'bg-cream/60 dark:bg-surface-dark text-ink-soft border-line dark:border-border-dark hover:text-ink'
+                                }`}
+                            >
+                                {opt.label}
+                            </button>
+                        ))}
+                    </div>
+                </div>
+
+                <div className="flex flex-wrap gap-1 p-1 bg-card dark:bg-card-dark border border-line dark:border-border-dark rounded-xl w-fit">
+                    <button
+                        type="button"
+                        onClick={() => handleTabChange('all')}
+                        className={`px-4 py-2 rounded-xl text-xs font-semibold transition-all ${
+                            activeTab === 'all'
+                                ? 'bg-primary/15 text-primary-dark dark:text-primary border border-primary/30'
+                                : 'text-ink-soft hover:text-ink'
+                        }`}
+                    >
+                        Todos
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => handleTabChange('income')}
+                        className={`px-4 py-2 rounded-xl text-xs font-semibold transition-all ${
+                            activeTab === 'income'
+                                ? 'bg-success/15 text-success border border-success/30'
+                                : 'text-ink-soft hover:text-ink'
+                        }`}
+                    >
+                        Receitas
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => handleTabChange('expense')}
+                        className={`px-4 py-2 rounded-xl text-xs font-semibold transition-all ${
+                            activeTab === 'expense'
+                                ? 'bg-danger/15 text-danger border border-danger/30'
+                                : 'text-ink-soft hover:text-ink'
+                        }`}
+                    >
+                        Despesas
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => handleTabChange('ledger')}
+                        className={`px-4 py-2 rounded-xl text-xs font-semibold transition-all ${
+                            activeTab === 'ledger'
+                                ? 'bg-primary/15 text-primary-dark dark:text-primary border border-primary/30'
+                                : 'text-ink-soft hover:text-ink'
+                        }`}
+                    >
+                        Livro Operacional &amp; Vales
+                    </button>
+                </div>
             </div>
 
             {activeTab === 'ledger' ? (
@@ -1017,90 +1113,12 @@ const Cashflow: React.FC = () => {
             ) : (
                 <>
 
-            {/* 4 Cards Executivos Claros (Atelier Tech — mantidos escuros com contraste reforcado) */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-                <div className="bg-[#141210] border border-[#2D2A26] rounded-xl p-5 flex flex-col justify-between">
-                    <div className="flex items-center justify-between">
-                        <span className="text-[11px] font-semibold uppercase tracking-wider text-stone-300">
-                            Saldo Anterior
-                        </span>
-                        <div className="flex items-center gap-2">
-                            {canRequestFinancialReversal && (
-                                <button
-                                    type="button"
-                                    onClick={handleOpenCutoffModal}
-                                    className="text-[10px] font-semibold text-[#E5A158] hover:underline"
-                                >
-                                    {openingBalanceDate ? 'Ajustar corte' : 'Definir corte'}
-                                </button>
-                            )}
-                            <Wallet className="w-4 h-4 text-stone-300" />
-                        </div>
-                    </div>
-                    <div className="mt-3 text-2xl font-bold text-[#F5F5F0]">
-                        {formatCurrency(previousBalance)}
-                    </div>
-                    <div className="mt-1 text-xs text-stone-300">
-                        {!openingBalanceDate
-                            ? 'Sem ponto de corte (saldo do período)'
-                            : dateFrom < openingBalanceDate
-                                ? `Período anterior ao corte (${formatCashflowDate(openingBalanceDate)})`
-                                : paymentOriginFilter !== 'all'
-                                    ? `Movimento do meio após ${formatCashflowDate(openingBalanceDate)}`
-                                    : `A partir do corte em ${formatCashflowDate(openingBalanceDate)}`}
-                    </div>
-                </div>
-
-                <div className="bg-[#141210] border border-emerald-500/30 rounded-xl p-5 flex flex-col justify-between">
-                    <div className="flex items-center justify-between">
-                        <span className="text-[11px] font-semibold uppercase tracking-wider text-emerald-300">
-                            Entradas no Período (+)
-                        </span>
-                        <ArrowUpCircle className="w-4 h-4 text-emerald-400" />
-                    </div>
-                    <div className="mt-3 text-2xl font-bold text-emerald-400">
-                        + {formatCurrency(totalEntradas)}
-                    </div>
-                    <div className="mt-1 text-xs text-stone-300">
-                        {entradasScoped.length} lançamento(s)
-                    </div>
-                </div>
-
-                <div className="bg-[#141210] border border-red-500/30 rounded-xl p-5 flex flex-col justify-between">
-                    <div className="flex items-center justify-between">
-                        <span className="text-[11px] font-semibold uppercase tracking-wider text-red-300">
-                            Saídas no Período (-)
-                        </span>
-                        <ArrowDownCircle className="w-4 h-4 text-red-400" />
-                    </div>
-                    <div className="mt-3 text-2xl font-bold text-red-400">
-                        - {formatCurrency(totalSaidas)}
-                    </div>
-                    <div className="mt-1 text-xs text-stone-300">
-                        {saidasScoped.length} lançamento(s)
-                    </div>
-                </div>
-
-                <div className="bg-[#141210] border border-[#B88A44]/50 rounded-xl p-5 flex flex-col justify-between shadow-lg">
-                    <div className="flex items-center justify-between">
-                        <span className="text-[11px] font-semibold uppercase tracking-wider text-[#E0B872]">
-                            Saldo Final (=)
-                        </span>
-                        <Scale className="w-4 h-4 text-[#E0B872]" />
-                    </div>
-                    <div className={`mt-3 text-2xl font-bold ${saldoFinal >= 0 ? 'text-[#F5F5F0]' : 'text-red-400'}`}>
-                        {formatCurrency(saldoFinal)}
-                    </div>
-                    <div className="mt-1 text-xs text-stone-300">Saldo Anterior + Entradas - Saídas</div>
-                </div>
-            </div>
-
             {loadError && (
-                <section className="rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-sm text-red-700 dark:border-red-500/20 dark:bg-red-500/10 dark:text-red-200">
-                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <section className="rounded-xl border border-danger/30 bg-danger/10 p-4 text-sm text-danger">
+                    <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                         <div>
-                            <p className="font-black">Falha ao carregar fluxo de caixa</p>
-                            <p className="mt-1">{loadError}</p>
+                            <p className="font-bold">Falha ao carregar fluxo de caixa</p>
+                            <p className="mt-1 text-xs">{loadError}</p>
                         </div>
                         <Button type="button" variant="secondary" onClick={fetchData}>
                             Tentar novamente
@@ -1110,19 +1128,16 @@ const Cashflow: React.FC = () => {
             )}
 
             {loading ? (
-                <section className="rounded-2xl border border-slate-200 dark:border-border-dark bg-white dark:bg-card-dark p-10 text-center">
-                    <div className="mx-auto size-8 animate-spin rounded-full border-2 border-primary border-t-transparent"></div>
-                    <h3 className="mt-4 text-base font-black text-slate-950 dark:text-white">Carregando fluxo de caixa</h3>
-                    <p className="mx-auto mt-2 max-w-md text-sm text-slate-500">
-                        Buscando entradas, saídas, estornos e devoluções do período selecionado.
-                    </p>
+                <section className="rounded-xl border border-line dark:border-border-dark bg-card dark:bg-card-dark p-6 text-center">
+                    <div className="mx-auto size-6 animate-spin rounded-full border-2 border-primary border-t-transparent"></div>
+                    <p className="mt-3 text-sm font-semibold text-ink dark:text-white">Carregando fluxo de caixa...</p>
                 </section>
             ) : filteredEntries.length === 0 ? (
                 <EmptyStateFinance
                     title={emptyStateCopy.title}
                     description={emptyStateCopy.description}
-                    actionLabel="Atualizar"
-                    onAction={fetchData}
+                    actionLabel="Novo Lançamento"
+                    onAction={() => handleOpenManualModal(activeTab === 'expense' ? 'expense' : 'income')}
                 />
             ) : (
                 <>
@@ -1482,16 +1497,48 @@ const Cashflow: React.FC = () => {
                 )}
             </Modal>
 
-            {/* Modal Rápido de Suprimento (Entrada) ou Sangria (Saída) */}
+            {/* Modal Rápido de Novo Lançamento (Entrada ou Saída) */}
             <Modal
                 isOpen={Boolean(manualModalType)}
                 onClose={() => !manualSubmitting && setManualModalType(null)}
-                title={manualModalType === 'income' ? 'Nova Entrada / Suprimento' : 'Nova Saída / Sangria'}
+                title="Novo Lançamento no Caixa"
                 maxWidth="sm"
             >
                 <form onSubmit={handleConfirmManualEntry} className="space-y-4">
+                    <div className="grid grid-cols-2 gap-2 p-1 rounded-xl border border-line dark:border-border-dark bg-cream/60 dark:bg-surface-dark">
+                        <button
+                            type="button"
+                            disabled={manualSubmitting}
+                            onClick={() => {
+                                setManualModalType('income');
+                                setManualCategory('Suprimento de Caixa');
+                            }}
+                            className={`py-2 rounded-xl text-xs font-bold transition-colors ${
+                                manualModalType === 'income'
+                                    ? 'bg-success text-white shadow-xs'
+                                    : 'text-ink-soft hover:text-ink'
+                            }`}
+                        >
+                            Entrada / Suprimento
+                        </button>
+                        <button
+                            type="button"
+                            disabled={manualSubmitting}
+                            onClick={() => {
+                                setManualModalType('expense');
+                                setManualCategory('Sangria de Caixa');
+                            }}
+                            className={`py-2 rounded-xl text-xs font-bold transition-colors ${
+                                manualModalType === 'expense'
+                                    ? 'bg-danger text-white shadow-xs'
+                                    : 'text-ink-soft hover:text-ink'
+                            }`}
+                        >
+                            Saída / Sangria
+                        </button>
+                    </div>
                     <div>
-                        <label className="block text-[10px] font-semibold uppercase tracking-wider text-stone-400 mb-1">
+                        <label className="block text-xs font-semibold text-ink-soft mb-1">
                             Valor (R$) *
                         </label>
                         <input
@@ -1503,11 +1550,11 @@ const Cashflow: React.FC = () => {
                             value={manualAmount}
                             onChange={(e) => setManualAmount(e.target.value)}
                             placeholder="0,00"
-                            className="w-full rounded-lg border border-[#2D2A26] bg-[#0E0C0A] px-3 py-2 text-sm font-bold text-[#F5F5F0] focus:border-[#B88A44] focus:outline-none"
+                            className="w-full rounded-xl border border-line dark:border-border-dark bg-cream dark:bg-surface-dark px-3 py-2 text-sm font-bold text-ink dark:text-white focus:border-primary focus:outline-none"
                         />
                     </div>
                     <div>
-                        <label className="block text-[10px] font-semibold uppercase tracking-wider text-stone-400 mb-1">
+                        <label className="block text-xs font-semibold text-ink-soft mb-1">
                             Descrição / Motivo *
                         </label>
                         <input
@@ -1517,19 +1564,19 @@ const Cashflow: React.FC = () => {
                             value={manualDescription}
                             onChange={(e) => setManualDescription(e.target.value)}
                             placeholder={manualModalType === 'income' ? 'Ex: Troco inicial da gaveta' : 'Ex: Retirada para pagamento motoboy'}
-                            className="w-full rounded-lg border border-[#2D2A26] bg-[#0E0C0A] px-3 py-2 text-xs text-[#F5F5F0] focus:border-[#B88A44] focus:outline-none"
+                            className="w-full rounded-xl border border-line dark:border-border-dark bg-cream dark:bg-surface-dark px-3 py-2 text-xs text-ink dark:text-white focus:border-primary focus:outline-none"
                         />
                     </div>
                     <div className="grid grid-cols-2 gap-3">
                         <div>
-                            <label className="block text-[10px] font-semibold uppercase tracking-wider text-stone-400 mb-1">
+                            <label className="block text-xs font-semibold text-ink-soft mb-1">
                                 Meio
                             </label>
                             <select
                                 disabled={manualSubmitting}
                                 value={manualMethod}
                                 onChange={(e) => setManualMethod(e.target.value as any)}
-                                className="w-full rounded-lg border border-[#2D2A26] bg-[#0E0C0A] px-3 py-2 text-xs text-[#F5F5F0] focus:border-[#B88A44] focus:outline-none"
+                                className="w-full rounded-xl border border-line dark:border-border-dark bg-cream dark:bg-surface-dark px-3 py-2 text-xs text-ink dark:text-white focus:border-primary focus:outline-none"
                             >
                                 <option value="cash">Dinheiro (Gaveta)</option>
                                 <option value="pix">PIX / Banco</option>
@@ -1538,7 +1585,7 @@ const Cashflow: React.FC = () => {
                             </select>
                         </div>
                         <div>
-                            <label className="block text-[10px] font-semibold uppercase tracking-wider text-stone-400 mb-1">
+                            <label className="block text-xs font-semibold text-ink-soft mb-1">
                                 Categoria
                             </label>
                             <input
@@ -1546,26 +1593,26 @@ const Cashflow: React.FC = () => {
                                 disabled={manualSubmitting}
                                 value={manualCategory}
                                 onChange={(e) => setManualCategory(e.target.value)}
-                                className="w-full rounded-lg border border-[#2D2A26] bg-[#0E0C0A] px-3 py-2 text-xs text-[#F5F5F0] focus:border-[#B88A44] focus:outline-none"
+                                className="w-full rounded-xl border border-line dark:border-border-dark bg-cream dark:bg-surface-dark px-3 py-2 text-xs text-ink dark:text-white focus:border-primary focus:outline-none"
                             />
                         </div>
                     </div>
-                    <div className="flex justify-end gap-2 pt-2 border-t border-[#2D2A26]">
+                    <div className="flex justify-end gap-2 pt-3 border-t border-line dark:border-border-dark">
                         <button
                             type="button"
                             disabled={manualSubmitting}
                             onClick={() => setManualModalType(null)}
-                            className="px-4 py-2 rounded-lg text-xs font-semibold text-stone-300 bg-[#141210] border border-[#2D2A26] hover:bg-[#1E1B18] disabled:opacity-50"
+                            className="px-4 py-2 rounded-xl text-xs font-semibold text-ink-soft bg-cream dark:bg-surface-dark border border-line dark:border-border-dark hover:text-ink disabled:opacity-50"
                         >
                             Cancelar
                         </button>
                         <button
                             type="submit"
                             disabled={manualSubmitting}
-                            className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all disabled:opacity-50 ${
+                            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all disabled:opacity-50 ${
                                 manualModalType === 'income'
-                                    ? 'bg-emerald-500 text-[#0E0C0A] hover:brightness-110'
-                                    : 'bg-red-500 text-white hover:brightness-110'
+                                    ? 'bg-success text-white hover:brightness-105'
+                                    : 'bg-danger text-white hover:brightness-105'
                             }`}
                         >
                             {manualSubmitting ? (
@@ -1576,7 +1623,7 @@ const Cashflow: React.FC = () => {
                             ) : manualModalType === 'income' ? (
                                 'Confirmar Entrada'
                             ) : (
-                                'Confirmar Sangria'
+                                'Confirmar Saída'
                             )}
                         </button>
                     </div>

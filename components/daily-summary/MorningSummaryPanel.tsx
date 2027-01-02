@@ -1,8 +1,5 @@
 import React from 'react';
 import {
-  CalendarCheck,
-  TrendingUp,
-  Percent,
   Crown,
   Users,
   BellRing,
@@ -17,81 +14,68 @@ interface MorningSummaryPanelProps {
 export const MorningSummaryPanel: React.FC<MorningSummaryPanelProps> = ({ morning }) => {
   return (
     <div className="space-y-6 animate-in fade-in duration-200">
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="p-4 rounded-2xl bg-white dark:bg-[#12100E] border border-[#E8DFC9] dark:border-[#29241D] shadow-xs">
-          <div className="flex items-center justify-between text-xs text-[#6B6252] dark:text-[#A69D8E] mb-1.5">
-            <span>Agendados</span>
-            <CalendarCheck className="w-4 h-4 text-amber-600 dark:text-[#D4A95E]" />
-          </div>
-          <div className="text-2xl font-bold text-[#191611] dark:text-[#F4EFE6] tabular-nums">
-            {morning.scheduledCount}
-          </div>
-          <div className="text-[11px] text-emerald-600 font-mono mt-1">
-            {morning.scheduledDeltaLabel}
-          </div>
-        </div>
-
-        <div className="p-4 rounded-2xl bg-white dark:bg-[#12100E] border border-[#E8DFC9] dark:border-[#29241D] shadow-xs">
-          <div className="flex items-center justify-between text-xs text-[#6B6252] dark:text-[#A69D8E] mb-1.5">
-            <span>Receita Prevista</span>
-            <TrendingUp className="w-4 h-4 text-amber-600 dark:text-[#D4A95E]" />
-          </div>
-          <div className="text-xl sm:text-2xl font-bold text-[#191611] dark:text-[#F4EFE6] tabular-nums whitespace-nowrap">
+      {/* Bloco Dominante: Receita Prevista + Subordinados em linha compacta */}
+      <section className="rounded-xl border border-line dark:border-border-dark bg-card dark:bg-card-dark p-4 sm:p-6 shadow-xs space-y-4">
+        <div>
+          <span className="text-xs font-semibold text-ink-soft block">
+            Receita Prevista do Dia
+          </span>
+          <div className="mt-1 font-display text-[32px] sm:text-[40px] font-extrabold tabular-nums tracking-tight leading-none text-ink dark:text-white">
             {formatCurrency(morning.projectedRevenue)}
           </div>
-          <div className="text-[11px] text-[#6B6252] dark:text-stone-400 font-mono mt-1">
+          <p className="mt-2 text-xs text-ink-soft">
             {morning.projectedBreakdownLabel}
-          </div>
+          </p>
         </div>
 
-        <div className="p-4 rounded-2xl bg-white dark:bg-[#12100E] border border-[#E8DFC9] dark:border-[#29241D] shadow-xs">
-          <div className="flex items-center justify-between text-xs text-[#6B6252] dark:text-[#A69D8E] mb-1.5">
-            <span>Taxa Ocupação</span>
-            <Percent className="w-4 h-4 text-amber-600 dark:text-[#D4A95E]" />
+        <div className="border-t border-line dark:border-border-dark pt-4 grid grid-cols-3 gap-4">
+          <div>
+            <span className="text-xs text-ink-soft block">Agendados</span>
+            <span className="mt-1 block font-display text-lg font-bold tabular-nums text-ink dark:text-white">
+              {morning.scheduledCount}
+            </span>
+            <span className="text-xs text-success">{morning.scheduledDeltaLabel}</span>
           </div>
-          <div className="text-2xl font-bold text-amber-600 dark:text-[#D4A95E] tabular-nums">
-            {morning.occupancyRate}%
+
+          <div>
+            <span className="text-xs text-ink-soft block">Ocupação</span>
+            <span className="mt-1 block font-display text-lg font-bold tabular-nums text-primary-dark dark:text-primary">
+              {morning.occupancyRate}%
+            </span>
+            <span className="text-xs text-ink-soft">{morning.freeSlotsLabel}</span>
           </div>
-          <div className="text-[11px] text-[#6B6252] dark:text-stone-400 font-mono mt-1">
-            {morning.freeSlotsLabel}
+
+          <div>
+            <span className="text-xs text-ink-soft block">Clube dos Chefes</span>
+            <span className="mt-1 block font-display text-lg font-bold tabular-nums text-ink dark:text-white">
+              {morning.clubSubscribersCount}
+            </span>
+            <span className="text-xs text-ink-soft">Na agenda</span>
           </div>
         </div>
+      </section>
 
-        <div className="p-4 rounded-2xl bg-white dark:bg-[#12100E] border border-[#E8DFC9] dark:border-[#29241D] shadow-xs">
-          <div className="flex items-center justify-between text-xs text-[#6B6252] dark:text-[#A69D8E] mb-1.5">
-            <span>Clube dos Chefes</span>
-            <Crown className="w-4 h-4 text-amber-600 dark:text-[#D4A95E]" />
-          </div>
-          <div className="text-2xl font-bold text-[#191611] dark:text-[#F4EFE6] tabular-nums">
-            {morning.clubSubscribersCount}
-          </div>
-          <div className="text-[11px] text-amber-700 dark:text-[#D4A95E] font-mono mt-1">
-            Assinantes na agenda
-          </div>
-        </div>
-      </div>
-
-      <div className="rounded-2xl bg-white dark:bg-[#12100E] border border-[#E8DFC9] dark:border-[#29241D] p-5 shadow-xs">
+      <div className="rounded-xl bg-card dark:bg-card-dark border border-line dark:border-border-dark p-4 sm:p-6 shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
           <div>
-            <h2 className="text-sm sm:text-base font-semibold text-[#191611] dark:text-[#F4EFE6] flex items-center gap-2">
-              <Users className="w-4 h-4 text-amber-600 dark:text-[#D4A95E]" />
-              <span>Ocupação & Previsão por Profissional</span>
+            <h2 className="font-display text-sm font-bold text-ink dark:text-white flex items-center gap-2">
+              <Users className="w-4 h-4 text-primary-dark dark:text-primary" />
+              <span>Ocupação &amp; Previsão por Profissional</span>
             </h2>
-            <p className="text-xs text-[#6B6252] dark:text-[#A69D8E]">
+            <p className="text-xs text-ink-soft mt-0.5">
               Distribuição da agenda e janelas disponíveis para encaixe rápido
             </p>
           </div>
-          <span className="text-xs font-mono px-2.5 py-1 rounded-lg bg-stone-100 dark:bg-[#171411] border border-[#E8DFC9] dark:border-[#29241D] text-[#6B6252] dark:text-[#A69D8E]">
+          <span className="text-xs font-semibold px-2.5 py-1 rounded-xl bg-cream dark:bg-surface-dark border border-line dark:border-border-dark text-ink-soft">
             {morning.staffOccupancy.length} cadeiras ativas
           </span>
         </div>
 
         <div className="space-y-4">
           {morning.staffOccupancy.length === 0 ? (
-            <div className="p-6 rounded-xl bg-stone-50 dark:bg-[#171411] border border-dashed border-[#E8DFC9] dark:border-[#29241D] text-center text-xs text-[#6B6252] dark:text-[#A69D8E]">
+            <p className="px-4 py-3 rounded-xl bg-cream/50 dark:bg-surface-dark border border-line dark:border-border-dark text-sm text-ink-soft">
               Nenhum profissional ativo na agenda para esta data.
-            </div>
+            </p>
           ) : (
             morning.staffOccupancy.map((staff) => (
               <div

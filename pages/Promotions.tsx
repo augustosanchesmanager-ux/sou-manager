@@ -149,30 +149,63 @@ const Promotions: React.FC = () => {
                 confirmLabel="Excluir"
             />
 
-            <div className="flex justify-between items-center sm:flex-row flex-col gap-4">
+            <header className="flex justify-between items-start sm:items-center sm:flex-row flex-col gap-4">
                 <div>
-                    <h2 className="text-3xl font-bold text-slate-900 dark:text-white tracking-tight">Promoções e Ofertas</h2>
-                    <p className="text-slate-500 mt-1 flex items-center gap-2">
-                        <span className="material-symbols-outlined text-sm text-amber-500">local_fire_department</span>
-                        Crie estratégias de vendas e descontos
+                    <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-ink dark:text-white tracking-tight">
+                        Promoções
+                    </h1>
+                    <p className="text-sm text-ink-soft mt-0.5">
+                        Descontos e campanhas ativas para serviços e produtos.
                     </p>
                 </div>
-                <Button onClick={() => setIsModalOpen(true)} className="flex items-center gap-2 shadow-lg shadow-primary/20">
+                <Button onClick={() => setIsModalOpen(true)} className="flex items-center gap-2">
                     <span className="material-symbols-outlined text-sm">add</span> Nova Promoção
                 </Button>
-            </div>
+            </header>
+
+            {(() => {
+                const todayKey = getTodayDateKey();
+                const activePromos = promotions.filter((p) => p.active && !(toLocalDateKey(p.end_date) && toLocalDateKey(p.end_date)! < todayKey)).length;
+                const expiredPromos = promotions.filter((p) => Boolean(toLocalDateKey(p.end_date)) && toLocalDateKey(p.end_date)! < todayKey).length;
+                return (
+                    <section className="rounded-xl border border-line dark:border-border-dark bg-card dark:bg-card-dark p-4 sm:p-6 shadow-xs space-y-4">
+                        <div>
+                            <span className="text-xs font-semibold text-ink-soft block">Promoções ativas</span>
+                            <div className="mt-1 font-display text-[32px] sm:text-[40px] font-extrabold tabular-nums tracking-tight leading-none text-ink dark:text-white">
+                                {activePromos}
+                            </div>
+                        </div>
+                        <div className="border-t border-line dark:border-border-dark pt-4 grid grid-cols-3 gap-4">
+                            <div>
+                                <span className="text-xs text-ink-soft block">Cadastradas</span>
+                                <span className="mt-1 block font-display text-lg font-bold tabular-nums text-ink dark:text-white">{promotions.length}</span>
+                            </div>
+                            <div>
+                                <span className="text-xs text-ink-soft block">Pausadas</span>
+                                <span className="mt-1 block font-display text-lg font-bold tabular-nums text-ink-soft">{promotions.filter((p) => !p.active).length}</span>
+                            </div>
+                            <div>
+                                <span className="text-xs text-ink-soft block">Expiradas</span>
+                                <span className="mt-1 block font-display text-lg font-bold tabular-nums text-ink-soft">{expiredPromos}</span>
+                            </div>
+                        </div>
+                    </section>
+                );
+            })()}
 
             {loading ? (
-                <div className="flex justify-center py-20">
+                <div className="flex justify-center py-12">
                     <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
                 </div>
             ) : promotions.length === 0 ? (
-                <div className="bg-white dark:bg-card-dark rounded-xl border border-slate-200 dark:border-border-dark p-12 text-center text-slate-500 shadow-sm">
-                    <div className="size-16 bg-slate-100 dark:bg-slate-800 rounded-full flex items-center justify-center mx-auto mb-4">
-                        <span className="material-symbols-outlined text-3xl text-slate-400">loyalty</span>
+                <div className="bg-card dark:bg-card-dark rounded-xl border border-line dark:border-border-dark p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div>
+                        <p className="text-sm font-bold text-ink dark:text-white">Nenhuma promoção ativa.</p>
+                        <p className="text-xs text-ink-soft mt-0.5">Crie uma oferta para serviços ou produtos quando quiser incentivar vendas.</p>
                     </div>
-                    <p className="font-bold text-slate-700 dark:text-slate-300">Nenhuma promoção ativa</p>
-                    <p className="text-sm mt-1">Atraia mais clientes criando sua primeira oferta especial.</p>
+                    <Button onClick={() => setIsModalOpen(true)} className="shrink-0">
+                        + Nova Promoção
+                    </Button>
                 </div>
             ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -205,7 +238,7 @@ const Promotions: React.FC = () => {
 
                                     <div className="flex items-end gap-2 mb-4">
                                         <span className="text-3xl font-black text-rose-500 leading-none">
-                                            {promo.discount_type === 'percentage' ? `${promo.discount_value}%` : `R$ ${promo.discount_value.toFixed(2)}`}
+                                            {promo.discount_type === 'percentage' ? `${Number(promo.discount_value || 0)}%` : `R$ ${Number(promo.discount_value || 0).toFixed(2)}`}
                                         </span>
                                         <span className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">OFF</span>
                                     </div>

@@ -20,38 +20,46 @@ export const CommissionSummaryCards: React.FC<CommissionSummaryCardsProps> = ({
     totalSales,
 }) => {
     return (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-            <div className="bg-white dark:bg-card-dark p-5 rounded-xl border border-slate-200 dark:border-border-dark shadow-sm">
-                <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-2">
+        <section className="rounded-xl border border-line dark:border-border-dark bg-card dark:bg-card-dark p-4 sm:p-6 shadow-xs space-y-4">
+            <div>
+                <span className="text-xs font-semibold text-ink-soft block">
                     {viewMode === 'settlement' ? 'Saldo Liberado para Repasse' : 'Comissão Confirmada / Liberada'}
-                </p>
-                <h3 className="text-2xl font-black text-emerald-500">
+                </span>
+                <div className="mt-1 font-display text-[32px] sm:text-[40px] font-extrabold tabular-nums tracking-tight leading-none text-success">
                     {formatCurrency(confirmedCommission)}
-                </h3>
-            </div>
-            <div className="bg-white dark:bg-card-dark p-5 rounded-xl border border-slate-200 dark:border-border-dark shadow-sm">
-                <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-2">
-                    {viewMode === 'settlement' ? 'Fiados Retidos Fora do Ciclo' : 'Aguardando Pagamento (Fiados)'}
+                </div>
+                <p className="mt-2 text-xs text-ink-soft">
+                    {viewMode === 'settlement'
+                        ? 'Comissões já liquidadas no caixa no período selecionado.'
+                        : 'Valor de produção confirmada; fiados em aberto aguardam quitação para liberação.'}
                 </p>
-                <h3 className="text-2xl font-black text-amber-500">
-                    {formatCurrency(pendingCommission)}
-                </h3>
             </div>
-            <div className="bg-white dark:bg-card-dark p-5 rounded-xl border border-slate-200 dark:border-border-dark shadow-sm">
-                <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-2">Comissão cancelada</p>
-                <h3 className="text-2xl font-black text-rose-500">
-                    {formatCurrency(cancelledCommission)}
-                </h3>
+
+            <div className="border-t border-line dark:border-border-dark pt-4 grid grid-cols-3 gap-4">
+                <div>
+                    <span className="text-xs text-ink-soft block">
+                        {viewMode === 'settlement' ? 'Retido (Fiados)' : 'Aguardando Pagamento'}
+                    </span>
+                    <span className={`mt-1 block font-display text-lg font-bold tabular-nums ${pendingCommission > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-ink-soft'}`}>
+                        {formatCurrency(pendingCommission)}
+                    </span>
+                </div>
+                <div>
+                    <span className="text-xs text-ink-soft block">Canceladas</span>
+                    <span className={`mt-1 block font-display text-lg font-bold tabular-nums ${cancelledCommission > 0 ? 'text-danger' : 'text-ink-soft'}`}>
+                        {formatCurrency(cancelledCommission)}
+                    </span>
+                </div>
+                <div>
+                    <span className="text-xs text-ink-soft block">
+                        {viewMode === 'settlement' ? 'Faturamento Liquidado' : 'Produção Bruta'}
+                    </span>
+                    <span className="mt-1 block font-display text-lg font-bold tabular-nums text-ink dark:text-white">
+                        {formatCurrency(totalSales)}
+                    </span>
+                </div>
             </div>
-            <div className="bg-white dark:bg-card-dark p-5 rounded-xl border border-slate-200 dark:border-border-dark shadow-sm">
-                <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-2">
-                    {viewMode === 'settlement' ? 'Faturamento Liquidado' : 'Produção Bruta Total'}
-                </p>
-                <h3 className="text-2xl font-black text-slate-900 dark:text-white">
-                    {formatCurrency(totalSales)}
-                </h3>
-            </div>
-        </div>
+        </section>
     );
 };
 

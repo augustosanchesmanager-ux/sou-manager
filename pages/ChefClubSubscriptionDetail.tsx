@@ -748,7 +748,7 @@ const ChefClubSubscriptionDetail: React.FC = () => {
                 </div>
             </Modal>
 
-            <Modal isOpen={statusModalOpen} onClose={() => setStatusModalOpen(false)} title="Confirmar Ação" maxWidth="sm">
+            <Modal isOpen={statusModalOpen} onClose={() => setStatusModalOpen(false)} title="Confirmar Ação" maxWidth="sm" variant="confirm">
                 <div className="space-y-4">
                     <p className="text-sm text-slate-600 dark:text-slate-300">
                         {pendingStatus === 'active' && 'Tem certeza que deseja reativar esta assinatura?'}

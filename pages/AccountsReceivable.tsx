@@ -1692,16 +1692,47 @@ const AccountsReceivable: React.FC = () => {
             description: 'Selecione uma barbearia/tenant valido para carregar contas a receber.',
         };
 
+    const hasOverdueRisk = executiveCards.overdueSum > 0;
+
     return (
-        <div className="space-y-8 animate-fade-in pb-20">
+        <div className="space-y-6 animate-fade-in pb-16">
             {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
+
+            {/* Cabeçalho: Título + 1 Ação Principal + Secundárias */}
             <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
                 <div>
-                    <h2 className="text-3xl font-black text-slate-900 dark:text-white tracking-tight">Contas a Receber</h2>
-                    <p className="text-slate-500 mt-1">Visão consolidada de valores a receber de comandas, Club dos Chefes e recibos.</p>
+                    <h2 className="font-display text-2xl sm:text-3xl font-bold text-ink dark:text-white tracking-tight">
+                        Contas a Receber
+                    </h2>
+                    <p className="text-sm text-ink-soft mt-1">
+                        Valores a receber de comandas, Club dos Chefes e recibos.
+                    </p>
                 </div>
 
-                <div className="flex flex-col sm:flex-row gap-3 w-full lg:w-auto">
+                <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
+                    {hasOverdueRisk ? (
+                        <button
+                            type="button"
+                            onClick={() => {
+                                handleTabSelect('todos');
+                                setAgingFilter('all');
+                            }}
+                            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold bg-danger hover:brightness-105 text-white shadow-xs transition-all"
+                        >
+                            <AlertTriangle className="w-4 h-4" />
+                            Cobrar Vencidos ({executiveCards.overdueCount})
+                        </button>
+                    ) : (
+                        <button
+                            type="button"
+                            onClick={() => navigate('/comandas')}
+                            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold bg-primary hover:bg-primary-dark text-night shadow-xs transition-colors"
+                        >
+                            <Wallet className="w-4 h-4" />
+                            Abrir Comandas
+                        </button>
+                    )}
+
                     <AuditAdjustmentButton
                         context={{
                             sourceType: 'accounts_receivable',
@@ -1724,83 +1755,102 @@ const AccountsReceivable: React.FC = () => {
                         }}
                         defaultAdjustmentType="mark_for_review"
                     />
-                    <Button leftIcon="sync" onClick={fetchData}>
+                    <Button variant="secondary" leftIcon="sync" onClick={fetchData}>
                         Atualizar
                     </Button>
                 </div>
             </div>
 
-            {/* 4 Cards Executivos de Inadimplência e Recebíveis (Atelier Tech) */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-                <div className="bg-[#141210] border border-[#2D2A26] rounded-xl p-5 flex flex-col justify-between">
-                    <div className="flex items-center justify-between">
-                        <span className="text-[11px] font-semibold uppercase tracking-wider text-stone-400">
-                            Vencendo Hoje
-                        </span>
-                        <Clock className="w-4 h-4 text-[#B88A44]" />
-                    </div>
-                    <div className="mt-3 text-2xl font-bold text-[#F5F5F0]">
-                        {formatCurrency(executiveCards.dueTodaySum)}
-                    </div>
-                    <div className="mt-1 text-xs text-stone-400">
-                        {executiveCards.dueTodayCount} título(s) com vencimento hoje
-                    </div>
-                </div>
-
-                <div className="bg-[#141210] border border-red-500/30 rounded-xl p-5 flex flex-col justify-between">
-                    <div className="flex items-center justify-between">
-                        <span className="text-[11px] font-semibold uppercase tracking-wider text-red-400">
-                            Em Atraso / Inadimplência
-                        </span>
-                        <AlertTriangle className="w-4 h-4 text-red-400" />
-                    </div>
-                    <div className="mt-3 text-2xl font-bold text-red-400">
-                        {formatCurrency(executiveCards.overdueSum)}
-                    </div>
-                    <div className="mt-1 text-xs text-stone-400">
-                        {executiveCards.overdueCount} título(s) vencido(s)
-                    </div>
-                </div>
-
-                <div className="bg-[#141210] border border-[#B88A44]/50 rounded-xl p-5 flex flex-col justify-between">
-                    <div className="flex items-center justify-between">
-                        <span className="text-[11px] font-semibold uppercase tracking-wider text-[#B88A44]">
-                            Aberto no Período
-                        </span>
-                        <Wallet className="w-4 h-4 text-[#B88A44]" />
-                    </div>
-                    <div className="mt-3 text-2xl font-bold text-[#F5F5F0]">
-                        {formatCurrency(executiveCards.openSum)}
-                    </div>
-                    <div className="mt-1 text-xs text-stone-400">
-                        {executiveCards.openCount} título(s) pendentes ({selectedPeriodLabel})
+            {/* Bloco Dominante: Vencido grita quando > 0; senão Aberto lidera */}
+            <section
+                className={`rounded-xl border p-4 sm:p-6 shadow-xs space-y-4 transition-colors ${
+                    hasOverdueRisk
+                        ? 'border-danger/40 bg-danger/[0.04] dark:bg-danger/10'
+                        : 'border-line dark:border-border-dark bg-card dark:bg-card-dark'
+                }`}
+            >
+                <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
+                    <div>
+                        <div className="flex items-center gap-2">
+                            <span
+                                className={`text-xs font-semibold ${
+                                    hasOverdueRisk ? 'text-danger' : 'text-ink-soft'
+                                }`}
+                            >
+                                {hasOverdueRisk ? 'Vencido (em atraso)' : 'Em aberto no período'}
+                            </span>
+                            {hasOverdueRisk && (
+                                <span className="inline-flex items-center gap-1 rounded-xl bg-danger/15 border border-danger/30 px-2 py-0.5 text-xs font-bold text-danger">
+                                    <AlertTriangle className="w-3 h-3" />
+                                    Ação imediata
+                                </span>
+                            )}
+                        </div>
+                        <div
+                            className={`mt-1 font-display text-[32px] sm:text-[40px] font-extrabold tabular-nums tracking-tight leading-none ${
+                                hasOverdueRisk ? 'text-danger' : 'text-ink dark:text-white'
+                            }`}
+                        >
+                            {formatCurrency(hasOverdueRisk ? executiveCards.overdueSum : executiveCards.openSum)}
+                        </div>
+                        <p className="mt-2 text-xs text-ink-soft">
+                            {hasOverdueRisk
+                                ? `${executiveCards.overdueCount} título(s) vencido(s) aguardando cobrança ou baixa`
+                                : `${executiveCards.openCount} título(s) pendente(s) em ${selectedPeriodLabel}`}
+                        </p>
                     </div>
                 </div>
 
-                <div className="bg-[#141210] border border-emerald-500/30 rounded-xl p-5 flex flex-col justify-between">
-                    <div className="flex items-center justify-between">
-                        <span className="text-[11px] font-semibold uppercase tracking-wider text-emerald-400">
-                            Liquidado no Período
+                {/* Métricas subordinadas em linha compacta */}
+                <div className="border-t border-line dark:border-border-dark pt-4 grid grid-cols-3 gap-4">
+                    <div>
+                        <span className="text-xs text-ink-soft block">
+                            {hasOverdueRisk ? 'Em aberto no período' : 'Vencido'}
                         </span>
-                        <CheckCircle className="w-4 h-4 text-emerald-400" />
+                        <span
+                            className={`mt-1 block font-display text-lg font-bold tabular-nums ${
+                                hasOverdueRisk ? 'text-ink dark:text-white' : 'text-success'
+                            }`}
+                        >
+                            {formatCurrency(hasOverdueRisk ? executiveCards.openSum : executiveCards.overdueSum)}
+                        </span>
+                        <span className="text-xs text-ink-soft">
+                            {hasOverdueRisk
+                                ? `${executiveCards.openCount} título(s)`
+                                : 'Em dia · 0 vencidos'}
+                        </span>
                     </div>
-                    <div className="mt-3 text-2xl font-bold text-emerald-400">
-                        {formatCurrency(executiveCards.settledSum)}
+
+                    <div>
+                        <span className="text-xs text-ink-soft block">Recebido no período</span>
+                        <span className="mt-1 block font-display text-lg font-bold tabular-nums text-success">
+                            {formatCurrency(executiveCards.settledSum)}
+                        </span>
+                        <span className="text-xs text-ink-soft">
+                            {executiveCards.settledCount} baixa(s)
+                        </span>
                     </div>
-                    <div className="mt-1 text-xs text-stone-400">
-                        {executiveCards.settledCount} recebimento(s) efetivado(s)
+
+                    <div>
+                        <span className="text-xs text-ink-soft block">Vencendo hoje</span>
+                        <span className="mt-1 block font-display text-lg font-bold tabular-nums text-ink dark:text-white">
+                            {formatCurrency(executiveCards.dueTodaySum)}
+                        </span>
+                        <span className="text-xs text-ink-soft">
+                            {executiveCards.dueTodayCount} título(s)
+                        </span>
                     </div>
                 </div>
-            </div>
+            </section>
 
             {loadError && (
-                <section className="rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-sm text-red-700 dark:border-red-500/20 dark:bg-red-500/10 dark:text-red-200">
-                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <section className="rounded-xl border border-danger/30 bg-danger/10 p-4 text-sm text-danger">
+                    <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                         <div className="flex items-start gap-3">
                             <AlertCircle className="mt-0.5 size-5 flex-none" />
                             <div>
-                                <p className="font-black">Falha ao carregar contas a receber</p>
-                                <p className="mt-1">{loadError}</p>
+                                <p className="font-bold">Falha ao carregar contas a receber</p>
+                                <p className="mt-1 text-xs">{loadError}</p>
                             </div>
                         </div>
                         <Button type="button" variant="secondary" onClick={fetchData}>
@@ -1810,25 +1860,26 @@ const AccountsReceivable: React.FC = () => {
                 </section>
             )}
 
-            <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex flex-wrap gap-2 p-1 bg-[#141210] border border-[#2D2A26] rounded-xl w-fit">
+            <div className="flex flex-col gap-3">
+                <div className="flex items-center gap-1 p-1 bg-card dark:bg-card-dark border border-line dark:border-border-dark rounded-xl overflow-x-auto custom-scrollbar">
                     {tabs.map(tab => (
                         <button
                             key={tab.key}
+                            type="button"
                             onClick={() => handleTabSelect(tab.key)}
-                            className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all ${
+                            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all ${
                                 activeTab === tab.key
-                                    ? 'bg-[#B88A44] text-[#0E0C0A] shadow-sm'
-                                    : 'text-stone-400 hover:text-[#F5F5F0]'
+                                    ? 'bg-primary/15 text-primary-dark dark:text-primary border border-primary/30'
+                                    : 'text-ink-soft hover:text-ink border border-transparent'
                             }`}
                         >
                             <span>{tab.label}</span>
                             {typeof tab.count === 'number' && (
                                 <span
-                                    className={`rounded-full px-2 py-0.5 text-[10px] font-black ${
+                                    className={`rounded-xl px-1.5 py-0.5 text-[11px] font-bold tabular-nums ${
                                         activeTab === tab.key
-                                            ? 'bg-[#0E0C0A]/20 text-[#0E0C0A]'
-                                            : 'bg-[#0E0C0A] text-stone-300'
+                                            ? 'bg-primary/20 text-primary-dark dark:text-primary'
+                                            : 'bg-cream dark:bg-surface-dark text-ink-soft'
                                     }`}
                                 >
                                     {tab.count}
@@ -1840,8 +1891,8 @@ const AccountsReceivable: React.FC = () => {
 
                 {/* Sub-filtro de Faixas de Atraso (Aging) */}
                 {executiveCards.overdueCount > 0 && activeTab !== 'creditos' && activeTab !== 'historico' && (
-                    <div className="flex flex-wrap items-center gap-1.5 bg-card border border-line rounded-xl p-1">
-                        <span className="text-[10px] font-semibold uppercase tracking-wider text-ink-soft px-2">
+                    <div className="flex flex-wrap items-center gap-1.5 bg-card border border-line rounded-xl p-1 w-fit">
+                        <span className="text-xs font-semibold text-ink-soft px-2">
                             Atrasos:
                         </span>
                         {(
@@ -1856,7 +1907,7 @@ const AccountsReceivable: React.FC = () => {
                                 key={ag.key}
                                 type="button"
                                 onClick={() => setAgingFilter(ag.key)}
-                                className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold transition-colors ${
+                                className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors ${
                                     agingFilter === ag.key
                                         ? 'bg-danger/15 text-danger dark:text-red-300 border border-danger/40'
                                         : 'text-ink-soft hover:text-ink'
@@ -1920,10 +1971,16 @@ const AccountsReceivable: React.FC = () => {
                     </div>
 
                     {filteredCreditWallets.length === 0 ? (
-                        <div className="p-10 text-center">
-                            <Wallet className="size-8 text-slate-300 dark:text-slate-600 mx-auto mb-3" />
-                            <h4 className="text-sm font-bold text-slate-900 dark:text-white">{EMPTY_STATE_COPY.creditos.title}</h4>
-                            <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">{EMPTY_STATE_COPY.creditos.description}</p>
+                        <div className="p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                            <div className="flex items-center gap-3 min-w-0">
+                                <Wallet className="size-4 text-ink-soft shrink-0" />
+                                <p className="text-sm text-ink-soft">
+                                    <strong className="text-ink dark:text-white">{EMPTY_STATE_COPY.creditos.title}</strong> — {EMPTY_STATE_COPY.creditos.description}
+                                </p>
+                            </div>
+                            <Button type="button" variant="secondary" onClick={() => navigate('/clients')}>
+                                Ver Clientes
+                            </Button>
                         </div>
                     ) : (
                         <div className="grid gap-4 p-4 md:grid-cols-2 xl:grid-cols-3">
@@ -1997,17 +2054,25 @@ const AccountsReceivable: React.FC = () => {
                     )}
                 </section>
             ) : (activeTab !== 'fiado' && filteredEntries.length === 0) || (activeTab === 'fiado' && fiadoDebtorClients.length === 0) ? (
-                <section className="rounded-2xl border border-slate-200 dark:border-border-dark bg-white dark:bg-card-dark p-10 text-center">
-                    <div className="mx-auto size-12 rounded-full bg-slate-100 dark:bg-white/5 flex items-center justify-center text-slate-400 mb-4">
-                        <AlertCircle className="size-6" />
+                <section className="rounded-xl border border-line dark:border-border-dark bg-card dark:bg-card-dark p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                    <div className="flex items-center gap-4 min-w-0">
+                        <div className="size-10 shrink-0 rounded-xl border border-line dark:border-border-dark bg-cream dark:bg-surface-dark flex items-center justify-center text-ink-soft">
+                            <AlertCircle className="size-5" />
+                        </div>
+                        <div className="min-w-0">
+                            <h3 className="text-sm font-bold text-ink dark:text-white">{emptyStateCopy.title}</h3>
+                            <p className="mt-0.5 text-xs text-ink-soft">
+                                {emptyStateCopy.description}
+                            </p>
+                        </div>
                     </div>
-                    <h3 className="text-base font-bold text-slate-950 dark:text-white mb-1">{emptyStateCopy.title}</h3>
-                    <p className="mx-auto max-w-md text-sm text-slate-500">
-                        {emptyStateCopy.description}
-                    </p>
-                    {hasTenantContext && activeTab !== 'todos' && (
-                        <Button type="button" variant="secondary" className="mt-5" onClick={() => handleTabSelect('todos')}>
+                    {hasTenantContext && activeTab !== 'todos' ? (
+                        <Button type="button" variant="secondary" onClick={() => handleTabSelect('todos')}>
                             Ver todas as origens
+                        </Button>
+                    ) : (
+                        <Button type="button" variant="secondary" onClick={() => navigate('/comandas')}>
+                            Ir para Comandas
                         </Button>
                     )}
                 </section>

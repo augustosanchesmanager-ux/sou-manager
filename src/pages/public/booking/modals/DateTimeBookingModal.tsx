@@ -96,6 +96,9 @@ interface DateTimeBookingModalProps {
   whatsappFitInUrl?: string | null;
   clientName?: string;
   clientPhone?: string;
+  isClientIdentified?: boolean;
+  onRequestIdentification?: () => void;
+  onEditClient?: () => void;
   clientNotes?: string;
   onChangeClientNotes?: (notes: string) => void;
   bookingError?: PublicBookingError | null;
@@ -129,6 +132,9 @@ export const DateTimeBookingModal: React.FC<DateTimeBookingModalProps> = ({
   whatsappFitInUrl,
   clientName,
   clientPhone,
+  isClientIdentified = true,
+  onRequestIdentification,
+  onEditClient,
   clientNotes = '',
   onChangeClientNotes,
   bookingError,
@@ -389,7 +395,7 @@ export const DateTimeBookingModal: React.FC<DateTimeBookingModalProps> = ({
               <ArrowLeft size={16} />
             </button>
             <div>
-              <span className="text-[10px] font-bold uppercase tracking-wider text-amber-500 block">Fase 3 de 3</span>
+              <span className="text-[10px] font-bold uppercase tracking-wider text-amber-500 block">Passo 3 de 4</span>
               <h2 id="datetime-modal-title" className="text-white font-bold text-base sm:text-lg tracking-tight">
                 Data e Horário
               </h2>
@@ -847,21 +853,49 @@ export const DateTimeBookingModal: React.FC<DateTimeBookingModalProps> = ({
             </div>
           )}
 
+          {/* Dados do cliente identificado (editável antes de confirmar) */}
+          {isClientIdentified && clientName && (
+            <div className="px-3 py-2 rounded-xl bg-neutral-900 border border-neutral-800 flex items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="size-2 rounded-full bg-emerald-400 shrink-0" />
+                <span className="text-neutral-300 truncate">
+                  <strong className="text-white">{clientName}</strong>
+                  {clientPhone ? ` · ${clientPhone}` : ''}
+                </span>
+              </div>
+              {onEditClient && (
+                <button
+                  type="button"
+                  onClick={onEditClient}
+                  className="text-[11px] font-bold text-amber-400 hover:text-amber-300 shrink-0 cursor-pointer"
+                >
+                  Alterar
+                </button>
+              )}
+            </div>
+          )}
+
           {(() => {
+            const needsIdentification = !isClientIdentified && Boolean(onRequestIdentification);
             const isSameDayBlocked = Boolean(
-              ((sameDayBookingInfo?.has_same_day_booking || isSameDayError) && (!isForOther || beneficiaryName.trim().length < 3)) ||
-              (isForOther && beneficiaryName.trim().length < 3)
+              !needsIdentification &&
+              (((sameDayBookingInfo?.has_same_day_booking || isSameDayError) && (!isForOther || beneficiaryName.trim().length < 3)) ||
+              (isForOther && beneficiaryName.trim().length < 3))
             );
 
             return (
               <button
                 type="button"
                 onClick={() => {
+                  if (!selectedSlot || isSubmitting) return;
+                  if (needsIdentification && onRequestIdentification) {
+                    onRequestIdentification();
+                    return;
+                  }
                   if (isSameDayBlocked) {
                     setIsSameDayConflictModalOpen(true);
                     return;
                   }
-                  if (!selectedSlot || isSubmitting) return;
                   onConfirmBooking(
                     isForOther,
                     isForOther ? beneficiaryName.trim() : undefined,
@@ -872,7 +906,7 @@ export const DateTimeBookingModal: React.FC<DateTimeBookingModalProps> = ({
                 disabled={!selectedSlot || isSubmitting}
                 className={`w-full py-3.5 px-4 rounded-xl font-bold text-sm transition-all flex items-center justify-center gap-2 active:scale-[0.99] shadow-lg ${
                   selectedSlot && !isSubmitting && !isSameDayBlocked
-                    ? 'bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-neutral-950 shadow-amber-500/25 cursor-pointer'
+                    ? 'bg-amber-500 hover:bg-amber-400 text-neutral-950 shadow-amber-500/25 cursor-pointer'
                     : selectedSlot && !isSubmitting && isSameDayBlocked
                       ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 hover:bg-amber-500/30 cursor-pointer'
                       : 'bg-neutral-800 text-neutral-500 border border-neutral-700 cursor-not-allowed'
@@ -882,6 +916,11 @@ export const DateTimeBookingModal: React.FC<DateTimeBookingModalProps> = ({
                   <>
                     <Loader2 className="size-4 animate-spin" />
                     <span>Garantindo seu horário...</span>
+                  </>
+                ) : needsIdentification ? (
+                  <>
+                    <span>{selectedSlot ? 'Informar WhatsApp e confirmar' : 'Escolha um horário acima'}</span>
+                    {selectedSlot && <ChevronRight size={16} />}
                   </>
                 ) : isSameDayBlocked && selectedSlot ? (
                   <>
@@ -898,7 +937,9 @@ export const DateTimeBookingModal: React.FC<DateTimeBookingModalProps> = ({
             );
           })()}
           <p className="text-center text-[10px] text-neutral-400">
-            Ao confirmar, sua reserva será gravada e abriremos o WhatsApp com seu comprovante.
+            {!isClientIdentified
+              ? 'Você só informa seu nome e WhatsApp depois de escolher o horário.'
+              : 'Ao confirmar, sua reserva será gravada e abriremos o WhatsApp com seu comprovante.'}
           </p>
         </div>
       </div>

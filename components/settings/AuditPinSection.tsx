@@ -185,7 +185,7 @@ export const AuditPinSection: React.FC = () => {
             <span>
               {status.configured
                 ? 'Informe o PIN atual para definir um novo.'
-                : 'Nenhum PIN cadastrado para o seu usuário neste tenant.'}
+                : 'Nenhum PIN de segurança cadastrado para esta barbearia.'}
             </span>
             {updatedAtLabel && <span>Última alteração: {updatedAtLabel}</span>}
           </div>

@@ -64,21 +64,25 @@ export const DayTimeline: React.FC<DayTimelineProps> = ({
 
   if (appointments.length === 0) {
     return (
-      <div className="rounded-2xl border border-line dark:border-border-dark bg-card dark:bg-card-dark p-6 text-center">
-        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-gold-pale dark:bg-surface-dark text-ink-soft border border-line dark:border-border-dark">
-          <span className="material-symbols-outlined text-2xl text-primary-dark dark:text-primary">event_available</span>
+      <div className="rounded-xl border border-line dark:border-border-dark bg-card dark:bg-card-dark p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div className="flex items-center gap-4 min-w-0">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-cream dark:bg-surface-dark text-ink-soft border border-line dark:border-border-dark">
+            <span className="material-symbols-outlined text-lg text-primary-dark dark:text-primary">event_available</span>
+          </div>
+          <div className="min-w-0">
+            <p className="text-sm font-bold text-ink dark:text-white">
+              {isEsteticaApp ? 'Nenhum atendimento agendado para hoje.' : 'Nenhum agendamento para hoje.'}
+            </p>
+            <p className="mt-0.5 text-xs text-ink-soft">
+              {isEsteticaApp
+                ? `Cadastre ${labels.servicePlural.toLowerCase()} e ${labels.professionalPlural.toLowerCase()} para começar a usar a agenda.`
+                : 'Use Novo Agendamento acima ou consulte a agenda completa.'}
+            </p>
+          </div>
         </div>
-        <p className="mt-3 text-sm font-bold text-ink dark:text-white">
-          {isEsteticaApp ? 'Nenhum atendimento agendado para hoje.' : 'Nenhum agendamento para hoje.'}
-        </p>
-        <p className="mt-1 text-xs text-ink-soft max-w-sm mx-auto leading-relaxed">
-          {isEsteticaApp
-            ? `Cadastre ${labels.servicePlural.toLowerCase()} e ${labels.professionalPlural.toLowerCase()} para começar a usar a agenda.`
-            : 'Aproveite para cadastrar um encaixe rápido no balcão ou confirmar retornos.'}
-        </p>
         <Link
           to="/schedule"
-          className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-primary to-primary-dark px-4 py-2.5 text-xs font-bold text-night shadow-sm hover:brightness-105 transition-all duration-200 active:scale-[0.98] touch-manipulation focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+          className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-line dark:border-border-dark bg-cream/60 dark:bg-surface-dark px-4 py-2 text-xs font-semibold text-ink dark:text-white hover:border-primary/40 transition-colors shrink-0"
         >
           Ver agenda completa
           <span className="material-symbols-outlined text-sm">arrow_forward</span>
@@ -88,13 +92,12 @@ export const DayTimeline: React.FC<DayTimelineProps> = ({
   }
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-line dark:border-border-dark bg-card dark:bg-card-dark">
-      <div className="flex items-center justify-between border-b border-line dark:border-border-dark p-5">
-        <div>
-          <p className="text-[11px] font-black uppercase tracking-[0.14em] text-ink-soft">{isEsteticaApp ? 'Agenda da unidade' : 'Agenda do dia'}</p>
-          <h3 className="mt-1 font-bold text-ink dark:text-white">{isEsteticaApp ? 'Atendimentos de hoje' : 'Agendamentos de hoje'}</h3>
-        </div>
-        <Link to="/schedule" className="inline-flex items-center gap-1 text-xs font-black text-primary transition-colors hover:text-primary-dark focus:outline-none focus-visible:underline">
+    <div className="overflow-hidden rounded-xl border border-line dark:border-border-dark bg-card dark:bg-card-dark">
+      <div className="flex items-center justify-between border-b border-line dark:border-border-dark p-4">
+        <h3 className="font-display text-lg font-bold text-ink dark:text-white">
+          {isEsteticaApp ? 'Atendimentos de hoje' : 'Agenda de hoje'}
+        </h3>
+        <Link to="/schedule" className="inline-flex items-center gap-1 text-xs font-semibold text-primary-dark dark:text-primary transition-colors hover:underline focus:outline-none focus-visible:underline">
           Ver todos
           <span className="material-symbols-outlined text-sm">arrow_forward</span>
         </Link>

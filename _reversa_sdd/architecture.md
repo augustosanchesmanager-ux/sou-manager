@@ -52,9 +52,9 @@ Por decisão estrutural em `vite.config.ts`, o alias `@/` resolve para a **raiz 
 | `process-reminders` (`108`) | Notificações / Agenda | *(default)* | Processamento de lembretes de agendamento (`🟡 INFERIDO`) |
 | `waitlist-notifier` (`101`) | Lista de Espera | *(default)* | Disparo para lista de espera (`🟡 INFERIDO`) |
 | `notification-sweep` (`62`) | Notificações | *(default)* | Varredura periódica de notificações (`🟡 INFERIDO`) |
-| `sync-google-reviews` (`119`) | CRM / Reputação | *(default)* | Sincronização de avaliações Google Reviews (`🟡 INFERIDO`) |
+| `sync-google-reviews` *(removida)* | CRM / Reputação | *(desativada em 2027-01-02)* | Removida por decisão do PO (Frente 1 Segurança) até uso comercial com autenticação dedicada |
 
-*(Observação: apenas as 4 funções explicitadas na tabela possuem bloco `[functions.<slug>]` em `supabase/config.toml`; as demais seguem configuração padrão da plataforma / dashboard.)*
+*(Observação: apenas as funções explicitadas na tabela possuem bloco `[functions.<slug>]` em `supabase/config.toml`; as demais seguem configuração padrão da plataforma / dashboard.)*
 
 ---
 
@@ -67,7 +67,7 @@ Por decisão estrutural em `vite.config.ts`, o alias `@/` resolve para a **raiz 
 | **Consumida** | **Stripe** (Billing webhooks) | HTTPS POST JSON (`stripe-webhook`) | Assinatura HMAC-SHA256 `stripe-signature` no raw body + janela anti-replay `300s` |
 | **Consumida** | **Vercel** (Hosting, `@vercel/analytics`, Promote API) | HTTPS SPA + REST CI (`deploy-production.yml`) | Token Vercel no GitHub Actions + aprovação humana no Environment `Production` |
 | **Consumida** | **ViaCEP** (`hooks/useViaCep.ts`) | HTTPS REST JSON | Pública sem credencial (preenchimento de CEP no onboarding) |
-| **Consumida** | **Google Reviews** (`sync-google-reviews`) | HTTPS REST | Edge Function dedicada sincronizando cache local de avaliações |
+| **Consumida** | **Google Reviews** *(link direto)* | Deep-link HTTPS (`search.google.com/local/writereview`) | Apenas URL pública construída a partir de `google_place_id`; Edge Function `sync-google-reviews` removida em 2027-01-02 |
 | **Consumida** | **WhatsApp** (`wa.me` + templates) | Deep-link HTTPS URL (`encodeURIComponent`) | Ação assistida no cliente sem API oficial paga embutida no gateway |
 | **Consumida (Catálogo Fase 8)** | **Mercado Pago, Asaas, ContaAzul, Omie, RD Station** | Configurada em `services/integrationService.ts` / `integration_providers` | Credenciais por tenant em `tenant_integrations` (`🔴 LACUNA`: protocolos de runtime de cada conector dependem dos arquivos de conector não inspecionados linha a linha) |
 | **Produzida** | **Public API REST (`/v1/*`)** (`api-gateway` v1.8.0) | HTTPS REST JSON (`verify`, `services`, `products`, `comandas`, etc.) | Bearer `smg_live_` / `smg_test_` validado por SHA-256 em `api_keys` + `ApiScope` |

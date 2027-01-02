@@ -400,18 +400,17 @@ export default function BankReconciliation() {
       )}
 
       {/* Cabeçalho */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <header className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900 dark:text-white flex items-center gap-2">
-            <Building2 className="w-7 h-7 text-teal-700 dark:text-teal-300" />
-            Conciliação Bancária Inteligente
+          <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-ink dark:text-white tracking-tight">
+            Conciliação Bancária
           </h1>
-          <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-            Importe extratos OFX/CSV e concilie suas movimentações financeiras com correspondência automática.
+          <p className="text-sm text-ink-soft mt-0.5">
+            Importe extratos OFX/CSV e confira lançamentos pendentes da conta.
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button
             variant="outline"
             onClick={() => setIsAccountModalOpen(true)}
@@ -424,103 +423,108 @@ export default function BankReconciliation() {
           <Button
             onClick={() => setIsImportModalOpen(true)}
             disabled={!selectedAccountId}
-            className="flex items-center gap-2 bg-primary hover:bg-primary-dark text-night"
+            className="flex items-center gap-2 bg-primary hover:bg-primary-dark text-night font-bold"
           >
             <UploadCloud className="w-4 h-4" />
-            Importar Extrato (OFX/CSV)
+            Importar Extrato
           </Button>
         </div>
-      </div>
+      </header>
 
-      {/* Seletor de Contas e Resumo Financeiro */}
-      <div className="grid grid-cols-1 lg:grid-cols-4 gap-4">
-        {/* Card Seletor de Conta */}
-        <div className="p-5 bg-white dark:bg-card-dark rounded-xl border border-gray-200 dark:border-gray-800 shadow-sm flex flex-col justify-between">
-          <span className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-            Conta Bancária Ativa
-          </span>
-          <div className="mt-3">
-            {bankAccounts.length === 0 ? (
-              <p className="text-sm text-gray-500">Nenhuma conta cadastrada.</p>
-            ) : (
-              <select
-                value={selectedAccountId}
-                onChange={(e) => setSelectedAccountId(e.target.value)}
-                className="w-full bg-gray-50 dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded-lg p-2.5 text-sm font-medium text-gray-900 dark:text-white focus:ring-2 focus:ring-teal-500"
-              >
-                {bankAccounts.map((acc) => (
-                  <option key={acc.id} value={acc.id}>
-                    {acc.name && acc.name !== acc.bank_name ? `${acc.name} — ` : ''}{acc.bank_name} {acc.account_number ? `(${acc.account_number})` : ''}
-                  </option>
-                ))}
-              </select>
-            )}
-          </div>
-          {selectedAccount && (
-            <div className="mt-4 pt-3 border-t border-gray-100 dark:border-gray-800 text-xs text-gray-500 dark:text-gray-400 flex justify-between">
-              <span>Ag: {selectedAccount.agency || 'N/A'}</span>
-              <span>CC: {selectedAccount.account_number || 'N/A'}</span>
+      {/* Bloco Dominante: Pendentes de Conciliação (quando > 0) ou Saldo da Conta */}
+      {(() => {
+        const pendingCount = summary?.unreconciledCount || 0;
+        const hasPending = pendingCount > 0;
+        return (
+          <section
+            className={`rounded-xl border p-4 sm:p-6 shadow-xs space-y-4 ${
+              hasPending
+                ? 'border-amber-500/40 bg-amber-500/[0.04] dark:bg-amber-500/10'
+                : 'border-line dark:border-border-dark bg-card dark:bg-card-dark'
+            }`}
+          >
+            <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-4">
+              <div>
+                <span className={`text-xs font-semibold block ${hasPending ? 'text-amber-700 dark:text-amber-400' : 'text-ink-soft'}`}>
+                  {hasPending ? 'Lançamentos pendentes de conciliação' : 'Saldo Atual da Conta'}
+                </span>
+                <div className={`mt-1 font-display text-[32px] sm:text-[40px] font-extrabold tabular-nums tracking-tight leading-none ${hasPending ? 'text-amber-700 dark:text-amber-400' : 'text-ink dark:text-white'}`}>
+                  {hasPending
+                    ? `${pendingCount} pendente(s)`
+                    : new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(
+                        selectedAccount?.current_balance || 0
+                      )}
+                </div>
+                <p className="mt-2 text-xs text-ink-soft">
+                  {hasPending
+                    ? `${summary?.reconciledCount || 0} já conciliado(s) de ${summary?.totalStatementCount || 0} importado(s) (${summary?.reconciliationPercentage || 0}%).`
+                    : selectedAccount
+                      ? 'Nenhum lançamento pendente nesta conta.'
+                      : 'Cadastre uma conta bancária para iniciar a conciliação.'}
+                </p>
+              </div>
+
+              <div className="w-full lg:w-72">
+                <label className="text-xs font-semibold text-ink-soft block mb-1">Conta bancária ativa</label>
+                {bankAccounts.length === 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => setIsAccountModalOpen(true)}
+                    className="w-full rounded-xl border border-line dark:border-border-dark bg-cream/60 dark:bg-surface-dark px-3 py-2 text-xs font-bold text-ink dark:text-white hover:border-primary/40 text-left"
+                  >
+                    + Cadastrar primeira conta
+                  </button>
+                ) : (
+                  <select
+                    value={selectedAccountId}
+                    onChange={(e) => setSelectedAccountId(e.target.value)}
+                    className="w-full bg-cream dark:bg-surface-dark border border-line dark:border-border-dark rounded-xl px-3 py-2 text-sm font-semibold text-ink dark:text-white focus:border-primary outline-none"
+                  >
+                    {bankAccounts.map((acc) => (
+                      <option key={acc.id} value={acc.id}>
+                        {acc.name && acc.name !== acc.bank_name ? `${acc.name} — ` : ''}{acc.bank_name} {acc.account_number ? `(${acc.account_number})` : ''}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
             </div>
-          )}
-        </div>
 
-        {/* Card Saldo Extrato */}
-        <div className="p-5 bg-white dark:bg-card-dark rounded-xl border border-gray-200 dark:border-gray-800 shadow-sm">
-          <span className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-            Saldo Atual da Conta
-          </span>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl font-bold text-gray-900 dark:text-white">
-              {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(
-                selectedAccount?.current_balance || 0
-              )}
-            </span>
-          </div>
-          <p className="text-xs text-gray-400 dark:text-gray-500 mt-2">
-            Saldo acumulado cadastrado no sistema
-          </p>
-        </div>
-
-        {/* Card Conciliação (%) */}
-        <div className="p-5 bg-white dark:bg-card-dark rounded-xl border border-gray-200 dark:border-gray-800 shadow-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-              Progresso da Conciliação
-            </span>
-            <span className="text-xs font-bold text-teal-700 dark:text-teal-300">
-              {summary?.reconciliationPercentage || 0}%
-            </span>
-          </div>
-          <div className="w-full bg-gray-100 dark:bg-gray-800 rounded-full h-2.5 mt-3 overflow-hidden">
-            <div
-              className="bg-primary h-2.5 rounded-full transition-all duration-500"
-              style={{ width: `${summary?.reconciliationPercentage || 0}%` }}
-            />
-          </div>
-          <div className="mt-3 flex justify-between text-xs text-gray-500 dark:text-gray-400">
-            <span>{summary?.reconciledCount || 0} conciliados</span>
-            <span>{summary?.unreconciledCount || 0} pendentes</span>
-          </div>
-        </div>
-
-        {/* Card Status Resumo */}
-        <div className="p-5 bg-white dark:bg-card-dark rounded-xl border border-gray-200 dark:border-gray-800 shadow-sm flex flex-col justify-between">
-          <span className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-            Total Importado
-          </span>
-          <div className="flex items-center justify-between mt-2">
-            <div>
-              <span className="text-2xl font-bold text-gray-900 dark:text-white">
-                {summary?.totalStatementCount || 0}
-              </span>
-              <span className="text-xs text-gray-500 block">movimentações</span>
+            <div className="border-t border-line dark:border-border-dark pt-4 grid grid-cols-2 sm:grid-cols-4 gap-4">
+              <div>
+                <span className="text-xs text-ink-soft block">
+                  {hasPending ? 'Saldo da Conta' : 'Pendentes'}
+                </span>
+                <span className="mt-1 block font-display text-lg font-bold tabular-nums text-ink dark:text-white">
+                  {hasPending
+                    ? new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(
+                        selectedAccount?.current_balance || 0
+                      )
+                    : pendingCount}
+                </span>
+              </div>
+              <div>
+                <span className="text-xs text-ink-soft block">Conciliados</span>
+                <span className="mt-1 block font-display text-lg font-bold tabular-nums text-success">
+                  {summary?.reconciledCount || 0}
+                </span>
+              </div>
+              <div>
+                <span className="text-xs text-ink-soft block">Progresso</span>
+                <span className="mt-1 block font-display text-lg font-bold tabular-nums text-ink dark:text-white">
+                  {summary?.reconciliationPercentage || 0}%
+                </span>
+              </div>
+              <div>
+                <span className="text-xs text-ink-soft block">Total importado</span>
+                <span className="mt-1 block font-display text-lg font-bold tabular-nums text-ink dark:text-white">
+                  {summary?.totalStatementCount || 0}
+                </span>
+              </div>
             </div>
-            <div className="p-2.5 bg-teal-50 dark:bg-teal-950/40 rounded-lg text-teal-700 dark:text-teal-300">
-              <Sparkles className="w-5 h-5" />
-            </div>
-          </div>
-        </div>
-      </div>
+          </section>
+        );
+      })()}
 
       {/* Banner de Auditoria EOD x Extrato Bancário */}
       {auditDate && eodSummary && (
@@ -640,8 +644,22 @@ export default function BankReconciliation() {
           {loading ? (
             <div className="p-8 text-center text-gray-500 text-sm">Carregando movimentações...</div>
           ) : filteredTransactions.length === 0 ? (
-            <div className="p-12 text-center text-gray-400 dark:text-gray-500 text-sm">
-              Nenhuma transação encontrada para este filtro.
+            <div className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <p className="text-sm font-bold text-ink dark:text-white">Nenhum lançamento para conciliar.</p>
+                <p className="text-xs text-ink-soft mt-0.5">
+                  {selectedAccountId
+                    ? 'Importe um extrato OFX ou CSV para iniciar a conferência.'
+                    : 'Cadastre uma conta bancária antes de importar o extrato.'}
+                </p>
+              </div>
+              <Button
+                size="sm"
+                onClick={() => (selectedAccountId ? setIsImportModalOpen(true) : setIsAccountModalOpen(true))}
+                className="shrink-0 bg-primary hover:bg-primary-dark text-night font-bold"
+              >
+                {selectedAccountId ? 'Importar Extrato' : 'Cadastrar Conta'}
+              </Button>
             </div>
           ) : (
             <div className="divide-y divide-gray-100 dark:divide-gray-800 max-h-[600px] overflow-y-auto">

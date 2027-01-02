@@ -545,272 +545,288 @@ const AccountsPayableWidget: React.FC<AccountsPayableWidgetProps> = ({
     );
   }
 
+  const hasOverduePayables = overdueCount > 0 && overdueTotal > 0;
+  const openOneTimeModal = () => {
+    setEditingAP(null);
+    setApForm({ name: '', amount: '', due_date: businessDateInTimeZone(), category: 'Outros', notes: '' });
+    setIsOneTimeModalOpen(true);
+  };
+  const openNewRecurringModal = () => {
+    setEditingBill(null);
+    setBillForm({ name: '', amount: '', due_day: '10', category: 'Outros', notes: '' });
+    setRecurringIdempotencyKey(crypto.randomUUID());
+    setIsRecurringModalOpen(true);
+  };
+
   return (
-    <div className="bg-white dark:bg-card-dark p-6 rounded-xl border border-slate-200 dark:border-border-dark shadow-sm">
+    <div className="space-y-6">
       {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
 
       {error && (
-        <div className="mb-4 p-3 rounded-lg bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/20">
+        <div className="p-4 rounded-xl bg-danger/10 border border-danger/30">
           <div className="flex items-center gap-2">
-            <span className="material-symbols-outlined text-sm text-red-500">error</span>
-            <p className="text-xs font-bold text-red-600 dark:text-red-400" data-testid="widget-error">{error}</p>
+            <span className="material-symbols-outlined text-sm text-danger">error</span>
+            <p className="text-xs font-bold text-danger" data-testid="widget-error">{error}</p>
           </div>
         </div>
       )}
 
-      <div className="flex items-center justify-between mb-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="material-symbols-outlined text-primary">account_balance</span>
-            <h3 className="text-lg font-bold text-slate-900 dark:text-white">Contas a Pagar</h3>
+      {/* Bloco Dominante: Vencidas grita quando > 0; senão Em Aberto (A Pagar) lidera */}
+      <section
+        className={`rounded-xl border p-4 sm:p-6 shadow-xs space-y-4 transition-colors ${
+          hasOverduePayables
+            ? 'border-danger/40 bg-danger/[0.04] dark:bg-danger/10'
+            : 'border-line dark:border-border-dark bg-card dark:bg-card-dark'
+        }`}
+      >
+        <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-4">
+          <div>
+            <div className="flex items-center gap-2">
+              <span className={`text-xs font-semibold ${hasOverduePayables ? 'text-danger' : 'text-ink-soft'}`}>
+                {hasOverduePayables ? 'Vencido (em atraso)' : 'A pagar nesta competência'}
+              </span>
+              {hasOverduePayables && (
+                <span className="inline-flex items-center gap-1 rounded-xl bg-danger/15 border border-danger/30 px-2 py-0.5 text-xs font-bold text-danger">
+                  Ação imediata
+                </span>
+              )}
+            </div>
+            <p
+              className={`mt-1 font-display text-[32px] sm:text-[40px] font-extrabold tabular-nums tracking-tight leading-none ${
+                hasOverduePayables ? 'text-danger' : 'text-ink dark:text-white'
+              }`}
+            >
+              R$ {(hasOverduePayables ? overdueTotal : pendingTotal).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+            </p>
+            <p className="mt-2 text-xs text-ink-soft">
+              {hasOverduePayables
+                ? `${overdueCount} conta(s) vencida(s) em ${currentMonthLabel}`
+                : `${pendingCount} conta(s) pendente(s) em ${currentMonthLabel}`}
+            </p>
           </div>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Contas fixas e avulsas desta competência. Despesas pendentes lançadas em Entrada / Saída aparecem em Despesas Gerais abaixo.
-          </p>
-        </div>
-        <div className="flex items-center gap-2 flex-wrap">
-          <button
-            type="button"
-            onClick={() => setIsReconcileModalOpen(true)}
-            className="bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors flex items-center gap-1.5 border border-emerald-500/20"
-            title="Conciliar extrato bancário OFX ou CSV"
-          >
-            <span className="material-symbols-outlined text-sm">account_balance_wallet</span>
-            Conciliar Extrato
-          </button>
-          <button
-            type="button"
-            disabled={isGenerating}
-            onClick={handleGenerateRecurring}
-            className="bg-slate-100 dark:bg-white/5 hover:bg-slate-200 dark:hover:bg-white/10 text-slate-700 dark:text-slate-300 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed border border-slate-200/60 dark:border-white/10"
-            title={`Gerar contas fixas para ${currentMonthLabel}`}
-          >
-            <span className={`material-symbols-outlined text-sm ${isGenerating ? 'animate-spin' : ''}`}>
-              autorenew
-            </span>
-            {isGenerating ? 'Gerando...' : 'Gerar Contas Fixas'}
-          </button>
-          <button
-            onClick={() => { setEditingBill(null); setBillForm({ name: '', amount: '', due_day: '10', category: 'Outros', notes: '' }); setRecurringIdempotencyKey(crypto.randomUUID()); setIsRecurringModalOpen(true); }}
-            className="bg-primary/10 hover:bg-primary/20 text-primary px-3 py-1.5 rounded-lg text-xs font-bold transition-colors flex items-center gap-1"
-          >
-            <span className="material-symbols-outlined text-sm">repeat</span>
-            + Recorrência
-          </button>
-          <button
-            onClick={() => { setEditingAP(null); setApForm({ name: '', amount: '', due_date: businessDateInTimeZone(), category: 'Outros', notes: '' }); setIsOneTimeModalOpen(true); }}
-            className="bg-slate-100 dark:bg-white/5 hover:bg-slate-200 dark:hover:bg-white/10 text-slate-600 dark:text-slate-300 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors flex items-center gap-1"
-          >
-            <span className="material-symbols-outlined text-sm">add_circle</span>
-            + Avulsa
-          </button>
-        </div>
-      </div>
 
-      {/* Competence Navigation Bar */}
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-3 mb-4 p-3 bg-slate-50 dark:bg-white/[0.03] rounded-xl border border-slate-200/80 dark:border-white/10">
-        <div className="flex items-center gap-2">
-          <span className="material-symbols-outlined text-slate-400 text-lg">calendar_month</span>
-          <span className="text-xs font-bold uppercase text-slate-500">Competência:</span>
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={handlePrevMonth}
-            className="p-1.5 rounded-lg border border-slate-200 dark:border-white/10 hover:bg-white dark:hover:bg-white/10 text-slate-600 dark:text-slate-300 transition-colors"
-            title="Mês anterior"
-          >
-            <span className="material-symbols-outlined text-sm">chevron_left</span>
-          </button>
-          <span className="text-sm font-bold text-slate-900 dark:text-white px-3 min-w-[140px] text-center">
-            {currentMonthLabel}
-          </span>
-          <button
-            type="button"
-            onClick={handleNextMonth}
-            className="p-1.5 rounded-lg border border-slate-200 dark:border-white/10 hover:bg-white dark:hover:bg-white/10 text-slate-600 dark:text-slate-300 transition-colors"
-            title="Próximo mês"
-          >
-            <span className="material-symbols-outlined text-sm">chevron_right</span>
-          </button>
-          {!isCurrentMonth && (
+          {/* 1 Ação Primária + Secundárias discretas */}
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={handleResetToCurrentMonth}
-              className="text-[11px] font-bold text-primary hover:underline ml-2"
+              onClick={openOneTimeModal}
+              className="inline-flex items-center gap-2 rounded-xl bg-primary hover:bg-primary-dark px-4 py-2.5 text-sm font-bold text-night shadow-xs transition-colors"
             >
-              Mês atual
+              <span className="material-symbols-outlined text-base">add_circle</span>
+              Nova Conta
             </button>
-          )}
-        </div>
-      </div>
-
-      {/* Monthly Comparison */}
-      <div className="mb-4">
-        <MonthlyComparisonCard
-          currentMonthLabel={currentMonthLabel}
-          previousMonthLabel={previousMonthLabel}
-          comparison={monthlyComparison}
-          loading={loadingComparison}
-        />
-      </div>
-
-      {/* KPIs */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
-        <div className="bg-amber-50 dark:bg-amber-500/10 p-3.5 rounded-xl border border-amber-200/60 dark:border-amber-500/20">
-          <div className="flex items-center justify-between mb-1">
-            <p className="text-[10px] font-bold text-amber-600 dark:text-amber-400 uppercase tracking-wide">Total a Pagar</p>
-            <span className="material-symbols-outlined text-amber-500 text-base">schedule</span>
-          </div>
-          <p className="text-xl font-black text-amber-700 dark:text-amber-300">
-            R$ {pendingTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-          </p>
-          <p className="text-[11px] text-amber-600/80 dark:text-amber-400/80 mt-0.5">
-            {pendingCount} conta(s) pendente(s)
-          </p>
-        </div>
-
-        <div className="bg-emerald-50 dark:bg-emerald-500/10 p-3.5 rounded-xl border border-emerald-200/60 dark:border-emerald-500/20">
-          <div className="flex items-center justify-between mb-1">
-            <p className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wide">Total Pago</p>
-            <span className="material-symbols-outlined text-emerald-500 text-base">check_circle</span>
-          </div>
-          <p className="text-xl font-black text-emerald-700 dark:text-emerald-300">
-            R$ {paidTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-          </p>
-          <p className="text-[11px] text-emerald-600/80 dark:text-emerald-400/80 mt-0.5">
-            {paidCount} conta(s) liquidada(s)
-          </p>
-        </div>
-
-        <div
-          className={`p-3.5 rounded-xl border transition-colors ${
-            overdueCount > 0
-              ? 'bg-rose-50 dark:bg-rose-500/10 border-rose-300 dark:border-rose-500/30'
-              : 'bg-slate-50 dark:bg-white/[0.02] border-slate-200 dark:border-white/10'
-          }`}
-        >
-          <div className="flex items-center justify-between mb-1">
-            <p
-              className={`text-[10px] font-bold uppercase tracking-wide ${
-                overdueCount > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-500'
-              }`}
+            <button
+              type="button"
+              onClick={openNewRecurringModal}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-line dark:border-border-dark bg-cream/60 dark:bg-surface-dark px-3 py-2.5 text-xs font-semibold text-ink dark:text-white hover:border-primary/40 transition-colors"
             >
-              Vencidas
-            </p>
-            <span
-              className={`material-symbols-outlined text-base ${
-                overdueCount > 0 ? 'text-rose-500' : 'text-slate-400'
-              }`}
+              <span className="material-symbols-outlined text-sm text-ink-soft">repeat</span>
+              Recorrência
+            </button>
+            <button
+              type="button"
+              disabled={isGenerating}
+              onClick={handleGenerateRecurring}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-line dark:border-border-dark bg-card dark:bg-surface-dark px-3 py-2.5 text-xs font-semibold text-ink-soft hover:text-ink dark:hover:text-white disabled:opacity-50 transition-colors"
+              title={`Gerar contas fixas para ${currentMonthLabel}`}
             >
-              {overdueCount > 0 ? 'warning' : 'verified'}
-            </span>
+              <span className={`material-symbols-outlined text-sm ${isGenerating ? 'animate-spin' : ''}`}>
+                autorenew
+              </span>
+              {isGenerating ? 'Gerando...' : 'Gerar Fixas'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsReconcileModalOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-line dark:border-border-dark bg-card dark:bg-surface-dark px-3 py-2.5 text-xs font-semibold text-ink-soft hover:text-ink dark:hover:text-white transition-colors"
+              title="Conciliar extrato bancário OFX ou CSV"
+            >
+              <span className="material-symbols-outlined text-sm">account_balance_wallet</span>
+              Conciliar Extrato
+            </button>
           </div>
-          <p
-            className={`text-xl font-black ${
-              overdueCount > 0 ? 'text-rose-700 dark:text-rose-300' : 'text-slate-700 dark:text-slate-300'
-            }`}
-          >
-            R$ {overdueTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-          </p>
-          <p
-            className={`text-[11px] mt-0.5 ${
-              overdueCount > 0 ? 'text-rose-600 dark:text-rose-400 font-bold' : 'text-slate-400'
-            }`}
-          >
-            {overdueCount > 0 ? `${overdueCount} conta(s) em atraso` : 'Nenhuma conta vencida'}
-          </p>
         </div>
-      </div>
 
-      {/* Tabs */}
-      <div className="flex gap-1 mb-4 bg-slate-100 dark:bg-white/5 p-1 rounded-lg">
-        {([
-          { key: 'pending', label: 'Pendentes', count: scopedAP.filter((ap) => ap.status === 'pending').length },
-          { key: 'paid', label: 'Pagas', count: scopedAP.filter((ap) => ap.status === 'paid').length },
-          { key: 'cancelled', label: 'Canceladas', count: scopedAP.filter((ap) => ap.status === 'cancelled').length },
-          { key: 'recurring', label: 'Recorrências', count: scopedRecurring.length },
-        ] as const).map((tab) => (
-          <button
-            key={tab.key}
-            onClick={() => setActiveTab(tab.key)}
-            className={`flex-1 py-2 rounded-md text-xs font-bold transition-colors ${
-              activeTab === tab.key
-                ? 'bg-white dark:bg-card-dark text-slate-900 dark:text-white shadow-sm'
-                : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
-            }`}
-          >
-            {tab.label} ({tab.count})
-          </button>
-        ))}
-      </div>
+        {/* Subordinados em linha compacta + Seletor de Competência */}
+        <div className="border-t border-line dark:border-border-dark pt-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 flex-1">
+            <div>
+              <span className="text-xs text-ink-soft block">
+                {hasOverduePayables ? 'Total em aberto' : 'Vencido'}
+              </span>
+              <span
+                className={`mt-1 block font-display text-lg font-bold tabular-nums ${
+                  hasOverduePayables ? 'text-ink dark:text-white' : 'text-success'
+                }`}
+              >
+                R$ {(hasOverduePayables ? pendingTotal : overdueTotal).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+              </span>
+              <span className="text-xs text-ink-soft">
+                {hasOverduePayables ? `${pendingCount} pendente(s)` : 'Em dia · 0 vencidas'}
+              </span>
+            </div>
 
-      {/* Content */}
-      {activeTab === 'recurring' ? (
-        <div className="space-y-2">
-          {scopedRecurring.length === 0 ? (
-            <p className="text-sm text-slate-500 text-center py-4">Nenhuma recorrência cadastrada.</p>
-          ) : (
-            scopedRecurring.map((bill) => (
-              <div key={bill.id} className="flex items-center justify-between p-3 bg-slate-50 dark:bg-white/[0.02] rounded-lg border border-slate-100 dark:border-border-dark">
-                <div className="flex-1">
-                  <div className="flex items-center gap-2">
-                    <p className="text-sm font-bold text-slate-900 dark:text-white">{bill.name}</p>
-                    {isPersonalExpenseCategory(bill.category) && (
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200/80 dark:bg-white/10 text-slate-600 dark:text-slate-300">
-                        Pessoal
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-xs text-slate-500">
-                    Dia {bill.due_day} · {bill.category} · {bill.is_active ? 'Ativa' : 'Inativa'}
-                  </p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="text-sm font-bold text-slate-900 dark:text-white">
-                    R$ {bill.amount.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                  </span>
-                  <button onClick={() => openEditBillModal(bill)} className="text-slate-400 hover:text-primary p-1" title="Editar">
-                    <span className="material-symbols-outlined text-sm">edit</span>
-                  </button>
-                  {bill.is_active && (
-                    <button onClick={() => handleDeactivateRecurringBill(bill.id)} className="text-slate-400 hover:text-red-500 p-1" title="Desativar">
-                      <span className="material-symbols-outlined text-sm">pause_circle</span>
-                    </button>
-                  )}
-                </div>
-              </div>
-            ))
-          )}
-        </div>
-      ) : (
-        <div className="space-y-2">
-          {activeTab === 'pending' && filteredAP.length > 0 && (
-            <div className="flex items-center justify-between px-3 py-2 rounded-lg bg-slate-50 dark:bg-white/[0.03] border border-slate-200/70 dark:border-white/10">
-              <label className="flex items-center gap-2 cursor-pointer text-xs font-semibold text-slate-600 dark:text-slate-300">
-                <input
-                  type="checkbox"
-                  checked={allVisibleSelected}
-                  onChange={toggleSelectAllVisible}
-                  className="rounded border-slate-300 text-primary focus:ring-primary"
-                />
-                Selecionar todas visíveis ({filteredAP.length})
-              </label>
-              {selectedIds.size > 0 && (
+            <div>
+              <span className="text-xs text-ink-soft block">Pago na competência</span>
+              <span className="mt-1 block font-display text-lg font-bold tabular-nums text-success">
+                R$ {paidTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+              </span>
+              <span className="text-xs text-ink-soft">{paidCount} liquidada(s)</span>
+            </div>
+
+            <div className="col-span-2 sm:col-span-1 flex items-center sm:justify-end gap-2">
+              <button
+                type="button"
+                onClick={handlePrevMonth}
+                className="p-2 rounded-xl border border-line dark:border-border-dark bg-cream/60 dark:bg-surface-dark hover:border-primary/40 text-ink-soft hover:text-ink transition-colors"
+                title="Mês anterior"
+                aria-label="Mês anterior"
+              >
+                <span className="material-symbols-outlined text-sm">chevron_left</span>
+              </button>
+              <span className="text-sm font-bold text-ink dark:text-white px-2 min-w-[128px] text-center">
+                {currentMonthLabel}
+              </span>
+              <button
+                type="button"
+                onClick={handleNextMonth}
+                className="p-2 rounded-xl border border-line dark:border-border-dark bg-cream/60 dark:bg-surface-dark hover:border-primary/40 text-ink-soft hover:text-ink transition-colors"
+                title="Próximo mês"
+                aria-label="Próximo mês"
+              >
+                <span className="material-symbols-outlined text-sm">chevron_right</span>
+              </button>
+              {!isCurrentMonth && (
                 <button
                   type="button"
-                  onClick={() => setSelectedIds(new Set())}
-                  className="text-[11px] font-bold text-slate-500 hover:text-slate-700 dark:hover:text-slate-200"
+                  onClick={handleResetToCurrentMonth}
+                  className="text-xs font-semibold text-primary-dark dark:text-primary hover:underline ml-1"
                 >
-                  Limpar seleção
+                  Hoje
                 </button>
               )}
             </div>
-          )}
+          </div>
+        </div>
+      </section>
 
-          {filteredAP.length === 0 ? (
-            <p className="text-sm text-slate-500 text-center py-4">Nenhuma conta nesta categoria.</p>
-          ) : (
+      {/* Card da Listagem com Abas + Estado Vazio Compacto */}
+      <div className="bg-card dark:bg-card-dark p-4 sm:p-6 rounded-xl border border-line dark:border-border-dark shadow-xs space-y-4">
+        {/* Tabs */}
+        <div className="flex gap-1 bg-cream/60 dark:bg-surface-dark p-1 rounded-xl border border-line dark:border-border-dark overflow-x-auto">
+          {([
+            { key: 'pending', label: 'Pendentes', count: scopedAP.filter((ap) => ap.status === 'pending').length },
+            { key: 'paid', label: 'Pagas', count: scopedAP.filter((ap) => ap.status === 'paid').length },
+            { key: 'cancelled', label: 'Canceladas', count: scopedAP.filter((ap) => ap.status === 'cancelled').length },
+            { key: 'recurring', label: 'Recorrências', count: scopedRecurring.length },
+          ] as const).map((tab) => (
+            <button
+              key={tab.key}
+              type="button"
+              onClick={() => setActiveTab(tab.key)}
+              className={`flex-1 py-2 px-3 rounded-xl text-xs font-semibold whitespace-nowrap transition-colors ${
+                activeTab === tab.key
+                  ? 'bg-card dark:bg-card-dark text-ink dark:text-white border border-line dark:border-border-dark shadow-xs'
+                  : 'text-ink-soft hover:text-ink border border-transparent'
+              }`}
+            >
+              {tab.label} ({tab.count})
+            </button>
+          ))}
+        </div>
+
+        {/* Content */}
+        {activeTab === 'recurring' ? (
+          <div className="space-y-2">
+            {scopedRecurring.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-line dark:border-border-dark bg-cream/40 dark:bg-surface-dark p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                <p className="text-sm text-ink-soft">
+                  Nenhuma conta fixa/recorrente cadastrada ainda.
+                </p>
+                <button
+                  type="button"
+                  onClick={openNewRecurringModal}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-line dark:border-border-dark bg-card dark:bg-card-dark px-3 py-2 text-xs font-semibold text-ink dark:text-white hover:border-primary/40 transition-colors shrink-0"
+                >
+                  <span className="material-symbols-outlined text-sm">repeat</span>
+                  Cadastrar Recorrência
+                </button>
+              </div>
+            ) : (
+              scopedRecurring.map((bill) => (
+                <div key={bill.id} className="flex items-center justify-between p-3 bg-cream/50 dark:bg-surface-dark rounded-xl border border-line/70 dark:border-border-dark">
+                  <div className="flex-1">
+                    <div className="flex items-center gap-2">
+                      <p className="text-sm font-bold text-ink dark:text-white">{bill.name}</p>
+                      {isPersonalExpenseCategory(bill.category) && (
+                        <span className="px-2 py-0.5 rounded-xl text-[11px] font-semibold bg-line/60 dark:bg-white/10 text-ink-soft">
+                          Pessoal
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-ink-soft">
+                      Dia {bill.due_day} · {bill.category} · {bill.is_active ? 'Ativa' : 'Inativa'}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-bold tabular-nums text-ink dark:text-white">
+                      R$ {bill.amount.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                    </span>
+                    <button onClick={() => openEditBillModal(bill)} className="text-ink-soft hover:text-primary p-1" title="Editar">
+                      <span className="material-symbols-outlined text-sm">edit</span>
+                    </button>
+                    {bill.is_active && (
+                      <button onClick={() => handleDeactivateRecurringBill(bill.id)} className="text-ink-soft hover:text-danger p-1" title="Desativar">
+                        <span className="material-symbols-outlined text-sm">pause_circle</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {activeTab === 'pending' && filteredAP.length > 0 && (
+              <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-cream/60 dark:bg-surface-dark border border-line/70 dark:border-border-dark">
+                <label className="flex items-center gap-2 cursor-pointer text-xs font-semibold text-ink-soft">
+                  <input
+                    type="checkbox"
+                    checked={allVisibleSelected}
+                    onChange={toggleSelectAllVisible}
+                    className="rounded border-line text-primary focus:ring-primary"
+                  />
+                  Selecionar todas visíveis ({filteredAP.length})
+                </label>
+                {selectedIds.size > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedIds(new Set())}
+                    className="text-xs font-semibold text-ink-soft hover:text-ink"
+                  >
+                    Limpar seleção
+                  </button>
+                )}
+              </div>
+            )}
+
+            {filteredAP.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-line dark:border-border-dark bg-cream/40 dark:bg-surface-dark p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                <p className="text-sm text-ink-soft">
+                  Nenhuma conta {activeTab === 'pending' ? 'pendente' : activeTab === 'paid' ? 'paga' : 'cancelada'} em {currentMonthLabel}.
+                </p>
+                {activeTab === 'pending' && (
+                  <button
+                    type="button"
+                    onClick={openOneTimeModal}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-line dark:border-border-dark bg-card dark:bg-card-dark px-3 py-2 text-xs font-semibold text-ink dark:text-white hover:border-primary/40 transition-colors shrink-0"
+                  >
+                    <span className="material-symbols-outlined text-sm">add_circle</span>
+                    Nova Conta
+                  </button>
+                )}
+              </div>
+            ) : (
             filteredAP.map((ap) => {
               const isSelected = selectedIds.has(ap.id);
               return (
@@ -905,6 +921,19 @@ const AccountsPayableWidget: React.FC<AccountsPayableWidgetProps> = ({
             </div>
           )}
         </div>
+      )}
+      </div>
+
+      {/* Comparativo Mensal — exibido apenas quando houver base para comparar */}
+      {(monthlyComparison.currentOperationalTotal > 0 ||
+        monthlyComparison.previousOperationalTotal > 0 ||
+        monthlyComparison.currentPersonalTotal > 0) && (
+        <MonthlyComparisonCard
+          currentMonthLabel={currentMonthLabel}
+          previousMonthLabel={previousMonthLabel}
+          comparison={monthlyComparison}
+          loading={loadingComparison}
+        />
       )}
 
       {/* Recurring Bill Modal */}

@@ -421,6 +421,7 @@ const AppRoutes: React.FC = () => {
             <Route path="/quality" element={<ManagerRoute><QualityDashboard /></ManagerRoute>} />
             <Route path="/ecosystem" element={<ManagerRoute><EcosystemHub /></ManagerRoute>} />
             <Route path="/settings" element={<ManagerRoute><Settings /></ManagerRoute>} />
+            <Route path="/legal-center" element={<LegalCenter embedded />} />
             <Route path="/clients" element={<ManagerRoute><Clients /></ManagerRoute>} />
             <Route path="/bi" element={<ManagerRoute><FeatureRoute feature="bi"><BusinessIntelligence /></FeatureRoute></ManagerRoute>} />
             <Route path="/smart-return" element={<ManagerRoute><SmartReturn /></ManagerRoute>} />
@@ -472,6 +473,15 @@ const AppRoutes: React.FC = () => {
   );
 };
 
+const RouteAwareHolidayOverlay: React.FC = () => {
+  const location = useLocation();
+  const isPublicLanding = location.pathname === '/' || location.pathname === '/login';
+  if (!isPublicLanding) {
+    return null;
+  }
+  return <HolidayOverlay />;
+};
+
 const App: React.FC = () => {
   useObservability();
   useEventInfrastructure();
@@ -496,7 +506,6 @@ const App: React.FC = () => {
           <AuthProvider>
             <AppDocumentTitle />
             <TenantProvider>
-              <HolidayOverlay />
               {isLocalDemoEnabled() && (
                 <div
                   role="status"
@@ -506,6 +515,7 @@ const App: React.FC = () => {
                 </div>
               )}
               <HashRouter useTransitions={false}>
+                <RouteAwareHolidayOverlay />
                 <PasswordRecoveryRedirect />
                 <AppRoutes />
               </HashRouter>

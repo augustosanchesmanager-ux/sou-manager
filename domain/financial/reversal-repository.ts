@@ -13,6 +13,7 @@ import { SupabaseRepository } from '../shared/supabase-repository';
 import { createSupabaseClient } from '../shared/supabase-client-factory';
 import type { DatabaseClient } from '../shared/database-client';
 import type { AppSlug } from '../shared/app';
+import { assertSafePostgrestIdentifier } from '../../shared/strings';
 
 export interface ReversalRow {
   original_transaction_id: string;
@@ -99,10 +100,11 @@ class FinancialReversalRepositoryImpl extends SupabaseRepository {
 
       const merged: ReversalRow[] = [];
       for (const chunk of chunks) {
+        const safeChunk = chunk.map((id) => assertSafePostgrestIdentifier(id, 'transactionId')).join(',');
         const result = await this.from()
           .select(REVERSAL_SELECT)
           .eq('tenant_id', tenantId)
-          .or(`original_transaction_id.in.(${chunk}),reversal_transaction_id.in.(${chunk})`);
+          .or(`original_transaction_id.in.(${safeChunk}),reversal_transaction_id.in.(${safeChunk})`);
         merged.push(
           ...this.extractData<ReversalRow[]>(result, 'list reversals by original or reversal ids'),
         );

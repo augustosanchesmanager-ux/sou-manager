@@ -89,7 +89,7 @@ export const SplitPaymentPanel: React.FC<SplitPaymentPanelProps> = ({
           className="w-full py-2.5 px-3 rounded-xl border border-dashed border-primary/50 bg-primary/5 hover:bg-primary/10 text-primary-dark dark:text-primary text-xs font-bold flex items-center justify-center gap-1.5 transition-all disabled:opacity-50"
         >
           <span className="material-symbols-outlined text-base">call_split</span>
-          Dividir em múltiplas formas de pagamento (Split)
+          Dividir em mais de uma forma de pagamento
         </button>
       </div>
     );

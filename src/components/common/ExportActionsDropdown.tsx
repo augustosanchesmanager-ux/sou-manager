@@ -9,6 +9,7 @@ export interface ExportActionsDropdownProps<T = any> {
   baseFilename: string;
   label?: string;
   disabled?: boolean;
+  variant?: 'default' | 'primary' | 'secondary';
   className?: string;
 }
 
@@ -17,6 +18,7 @@ export const ExportActionsDropdown: React.FC<ExportActionsDropdownProps> = ({
   baseFilename,
   label = 'Exportar',
   disabled = false,
+  variant = 'default',
   className = '',
 }) => {
   const [isOpen, setIsOpen] = useState(false);
@@ -83,6 +85,20 @@ export const ExportActionsDropdown: React.FC<ExportActionsDropdownProps> = ({
 
   const isLoading = isExporting !== null;
 
+  const buttonVariantClasses =
+    variant === 'primary'
+      ? 'px-4 py-2.5 rounded-xl text-sm font-bold bg-primary hover:bg-primary-dark text-night border border-transparent shadow-xs'
+      : variant === 'secondary'
+        ? 'px-3 py-2.5 rounded-xl text-xs font-semibold bg-card dark:bg-card-dark hover:border-primary/40 text-ink-soft hover:text-ink dark:hover:text-white border border-line dark:border-border-dark'
+        : 'px-3.5 py-2 rounded-lg text-xs font-semibold uppercase tracking-wider border border-[#B88A44]/40 bg-[#141210] hover:bg-[#1E1B18] hover:border-[#B88A44] text-[#F5F5F0] shadow-sm';
+
+  const iconToneClass =
+    variant === 'primary'
+      ? 'text-night'
+      : variant === 'secondary'
+        ? 'text-ink-soft'
+        : 'text-[#B88A44]';
+
   return (
     <div ref={dropdownRef} className={`relative inline-block text-left ${className}`}>
       <button
@@ -91,12 +107,12 @@ export const ExportActionsDropdown: React.FC<ExportActionsDropdownProps> = ({
         onClick={() => setIsOpen((prev) => !prev)}
         aria-haspopup="true"
         aria-expanded={isOpen}
-        className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold uppercase tracking-wider transition-all duration-200 border border-[#B88A44]/40 bg-[#141210] hover:bg-[#1E1B18] hover:border-[#B88A44] text-[#F5F5F0] shadow-sm disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-1 focus:ring-[#B88A44]/50"
+        className={`inline-flex items-center gap-2 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 ${buttonVariantClasses}`}
       >
         {isLoading ? (
-          <Loader2 className="w-4 h-4 text-[#B88A44] animate-spin" />
+          <Loader2 className={`w-4 h-4 animate-spin ${iconToneClass}`} />
         ) : (
-          <Download className="w-4 h-4 text-[#B88A44]" />
+          <Download className={`w-4 h-4 ${iconToneClass}`} />
         )}
         <span>{isLoading ? 'Exportando...' : label}</span>
         <ChevronDown

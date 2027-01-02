@@ -16,15 +16,10 @@ import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useSearchParams } from 'react-router-dom';
 import {
-  Clock,
-  Sparkles,
   AlertCircle,
   Edit2,
   Loader2,
-  ChevronRight,
   Scissors,
-  CheckCircle2,
-  ShieldCheck,
 } from 'lucide-react';
 import { usePublicBooking } from './hooks/usePublicBooking';
 import BookingHeader, {
@@ -307,10 +302,9 @@ const PublicBookingPage: React.FC<PublicBookingPageProps> = ({ initialTab = 'age
     [setClientName, setClientPhone]
   );
 
-  // Handle toggling services in 2-column grid with multiple selection
+  // Handle toggling services in grid with multiple selection (NO early lead wall!)
   const handleToggleService = useCallback(
     (service: PublicService) => {
-      const isCurrentlySelected = selectedServiceIds.includes(service.id);
       toggleService(service.id);
       setSelectedServiceForModal(service);
 
@@ -321,14 +315,8 @@ const PublicBookingPage: React.FC<PublicBookingPageProps> = ({ initialTab = 'age
       if (!selectedDate && dateOptions.length > 0) {
         selectDate(dateOptions[0].value);
       }
-
-      // First click lead capture if client is not yet identified and hasn't dismissed it
-      if (!isCurrentlySelected && !isClientIdentified && !hasDismissedLeadPrompt) {
-        setIsLeadModalOpen(true);
-      }
     },
     [
-      selectedServiceIds,
       toggleService,
       selectedStaffId,
       selectStaff,
@@ -336,8 +324,6 @@ const PublicBookingPage: React.FC<PublicBookingPageProps> = ({ initialTab = 'age
       selectedDate,
       dateOptions,
       selectDate,
-      isClientIdentified,
-      hasDismissedLeadPrompt,
     ]
   );
 
@@ -346,19 +332,13 @@ const PublicBookingPage: React.FC<PublicBookingPageProps> = ({ initialTab = 'age
     return getSuggestedUpsellServices(availableServices, selectedServiceIds);
   }, [availableServices, selectedServiceIds]);
 
-  // Proceed directly to Phase 2 (Staff Selection) or Lead Capture
+  // Proceed directly to Step 2 (Staff Selection) — identification happens ONLY after choosing slot!
   const proceedToStaffOrLead = useCallback(() => {
     if (!selectedStaffId) {
       selectStaff(ANY_STAFF_ID);
     }
     if (!selectedDate && dateOptions.length > 0) {
       selectDate(dateOptions[0].value);
-    }
-
-    if (!isClientIdentified) {
-      pendingAdvanceToStaffRef.current = true;
-      setIsLeadModalOpen(true);
-      return;
     }
 
     setIsStaffModalOpen(true);
@@ -369,7 +349,6 @@ const PublicBookingPage: React.FC<PublicBookingPageProps> = ({ initialTab = 'age
     selectedDate,
     dateOptions,
     selectDate,
-    isClientIdentified,
   ]);
 
   // Handle CTA "Continuar" from Sticky Bottom Bar
@@ -445,7 +424,7 @@ const PublicBookingPage: React.FC<PublicBookingPageProps> = ({ initialTab = 'age
   );
 
   const handleViewReviews = useCallback(() => {
-    setActiveTab('agendamento');
+    setActiveTab('sobre');
     window.setTimeout(() => {
       document
         .getElementById('avaliacoes-barbearia')
@@ -767,14 +746,20 @@ const PublicBookingPage: React.FC<PublicBookingPageProps> = ({ initialTab = 'age
                 </div>
               )}
 
-              {/* Tab: Sobre Nós */}
+              {/* Tab: Sobre Nós + Avaliações dos Clientes */}
               {(activeTab === 'sobre' || activeTab === 'contato') && (
-                <div className="max-w-4xl mx-auto">
+                <div className="max-w-4xl mx-auto space-y-6">
                   <AboutUsTab
                     tenant={tenantProfile}
                     mapsUrl={mapsUrl}
                     whatsappUrl={whatsappUrl}
                     instagramUrl={instagramUrl}
+                  />
+                  <PublicSocialProofSection
+                    tenantId={tenantProfile.tenant_id}
+                    tenantSlug={tenantProfile.slug}
+                    primaryColor={primaryColor}
+                    ratingSummary={tenantProfile.rating_summary}
                   />
                 </div>
               )}
@@ -803,6 +788,36 @@ const PublicBookingPage: React.FC<PublicBookingPageProps> = ({ initialTab = 'age
 
                     {activeTab === 'agendamento' && (
                 <div className="space-y-4">
+                  {/* Indicador claro dos 4 passos */}
+                  <nav aria-label="Etapas do agendamento" className="rounded-xl bg-neutral-950 border border-neutral-800 px-3 py-2.5">
+                    <ol className="grid grid-cols-4 gap-1.5 text-[11px] m-0 p-0 list-none">
+                      {[
+                        { num: 1, label: 'Serviços', active: !isStaffModalOpen && !isDateTimeModalOpen && !isLeadModalOpen },
+                        { num: 2, label: 'Barbeiro', active: isStaffModalOpen },
+                        { num: 3, label: 'Horário', active: isDateTimeModalOpen && !isLeadModalOpen },
+                        { num: 4, label: 'Confirmar', active: isLeadModalOpen },
+                      ].map((step) => (
+                        <li
+                          key={step.num}
+                          className={`flex items-center justify-center gap-1.5 rounded-lg py-1 px-1.5 font-semibold truncate ${
+                            step.active
+                              ? 'bg-amber-500/15 text-amber-400 border border-amber-500/35'
+                              : 'text-neutral-400'
+                          }`}
+                        >
+                          <span
+                            className={`size-4 rounded-full text-[10px] font-extrabold flex items-center justify-center shrink-0 ${
+                              step.active ? 'bg-amber-500 text-neutral-950' : 'bg-neutral-800 text-neutral-400'
+                            }`}
+                          >
+                            {step.num}
+                          </span>
+                          <span className="truncate">{step.label}</span>
+                        </li>
+                      ))}
+                    </ol>
+                  </nav>
+
                   {/* Active Booking Reminder Banner */}
                   {tenantProfile?.slug && (
                     <ActiveBookingBanner
@@ -819,9 +834,10 @@ const PublicBookingPage: React.FC<PublicBookingPageProps> = ({ initialTab = 'age
                       }}
                     />
                   )}
-                  {/* Client Identification Bar */}
-                  {isClientIdentified ? (
-                    <div className="flex items-center justify-between px-3.5 py-2.5 rounded-2xl bg-neutral-950 border border-neutral-800 text-xs">
+
+                  {/* Client Identification Bar (apenas quando já identificado) */}
+                  {isClientIdentified && (
+                    <div className="flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-neutral-950 border border-neutral-800 text-xs">
                       <div className="flex items-center gap-2 min-w-0">
                         <span className="size-2 rounded-full bg-emerald-400 flex-shrink-0" />
                         <div className="truncate">
@@ -839,13 +855,6 @@ const PublicBookingPage: React.FC<PublicBookingPageProps> = ({ initialTab = 'age
                         Alterar
                       </button>
                     </div>
-                  ) : (
-                    <div className="px-3.5 py-2.5 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-xs text-amber-300 flex items-center gap-2.5">
-                      <ShieldCheck className="w-4 h-4 text-amber-400 flex-shrink-0" />
-                      <span className="text-xs leading-snug">
-                        Selecione um serviço abaixo para escolher o profissional e horário.
-                      </span>
-                    </div>
                   )}
 
                   {/* Section Title */}
@@ -853,48 +862,27 @@ const PublicBookingPage: React.FC<PublicBookingPageProps> = ({ initialTab = 'age
                     <div>
                       <h2 className="text-sm font-bold text-white uppercase tracking-wider flex items-center gap-1.5">
                         <Scissors className="w-4 h-4" style={{ color: primaryColor }} />
-                        Serviços Disponíveis
+                        Escolha os serviços
                       </h2>
                       <p className="text-xs text-neutral-400">
-                        Selecione um ou mais serviços para agendar
+                        Veja barbeiros e horários livres antes de informar seus dados
                       </p>
                     </div>
                     <span
-                      className="text-xs font-bold"
+                      className="text-xs font-bold tabular-nums"
                       style={{ color: primaryColor }}
                     >
                       {availableServices.length} {availableServices.length === 1 ? 'item' : 'itens'}
                     </span>
                   </div>
 
-                  {/* Responsive Grid of Services with Multi-selection */}
+                  {/* Responsive Grid of Services with Search, Category Filter & Zero Duplicate Favorites */}
                   <ServicesGridSelector
                     services={availableServices}
                     selectedServiceIds={selectedServiceIds}
                     onToggleService={handleToggleService}
                     formatPriceBRL={formatPriceBRL}
                   />
-
-                  {/* Promotional Registration Callout */}
-                  {tenantProfile && (
-                    <button
-                      type="button"
-                      onClick={() => setIsPromoModalOpen(true)}
-                      className="w-full flex items-center justify-between gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/15 px-4 py-3 text-left transition-colors cursor-pointer"
-                    >
-                      <div className="min-w-0">
-                        <p className="text-xs font-bold text-amber-300">
-                          Quer participar de promoções e descontos?
-                        </p>
-                        <p className="text-xs text-neutral-300 mt-0.5">
-                          Clique aqui e faça seu cadastro rápido no clube de ofertas.
-                        </p>
-                      </div>
-                      <span className="shrink-0 rounded-lg bg-amber-500 text-neutral-950 px-3 py-1.5 text-xs font-extrabold">
-                        Cadastrar
-                      </span>
-                    </button>
-                  )}
 
                   {/* Vitrine de Produtos Recomendados (Home Care) */}
                   {Boolean(tenantProfile.show_products) && showcaseProducts.length > 0 && (
@@ -904,26 +892,6 @@ const PublicBookingPage: React.FC<PublicBookingPageProps> = ({ initialTab = 'age
                       primaryColor={primaryColor}
                     />
                   )}
-
-                  {/* Prova Social (Nota Real + Google Reviews Cache + Convite para Avaliar) */}
-                  <PublicSocialProofSection
-                    tenantId={tenantProfile.tenant_id}
-                    tenantSlug={tenantProfile.slug}
-                    primaryColor={primaryColor}
-                    ratingSummary={tenantProfile.rating_summary}
-                  />
-
-                  {/* Reassurance Features */}
-                  <div className="mt-4 pt-3 border-t border-neutral-800/80 grid grid-cols-2 gap-2 text-xs text-neutral-400">
-                    <div className="flex items-center gap-1.5 p-2.5 rounded-xl bg-neutral-950/40">
-                      <CheckCircle2 size={14} className="text-emerald-400 flex-shrink-0" />
-                      <span>Sem pagamento antecipado</span>
-                    </div>
-                    <div className="flex items-center gap-1.5 p-2.5 rounded-xl bg-neutral-950/40">
-                      <Sparkles size={14} className="text-amber-400 flex-shrink-0" />
-                      <span>Confirmação no WhatsApp</span>
-                    </div>
-                  </div>
                 </div>
                     )}
                   </div>
@@ -1044,6 +1012,9 @@ const PublicBookingPage: React.FC<PublicBookingPageProps> = ({ initialTab = 'age
         whatsappFitInUrl={whatsappFitInUrl}
         clientName={clientName}
         clientPhone={clientPhoneDisplay}
+        isClientIdentified={isClientIdentified}
+        onRequestIdentification={() => setIsLeadModalOpen(true)}
+        onEditClient={() => setIsLeadModalOpen(true)}
         clientNotes={clientNotes}
         onChangeClientNotes={setClientNotes}
         bookingError={error}
@@ -1051,7 +1022,7 @@ const PublicBookingPage: React.FC<PublicBookingPageProps> = ({ initialTab = 'age
         onLookupPhone={tenantProfile?.slug ? handleLookupPhone : undefined}
       />
 
-      {/* Direct Lead Edit Modal */}
+      {/* Passo 4: Identificação do Cliente (só após escolher serviço, barbeiro e horário) */}
       <LeadCaptureModal
         isOpen={isLeadModalOpen}
         initialName={clientName}
@@ -1062,15 +1033,17 @@ const PublicBookingPage: React.FC<PublicBookingPageProps> = ({ initialTab = 'age
           setHasDismissedLeadPrompt(true);
         }}
         pendingServiceName={selectedServiceForModal?.name}
+        stepLabel={isDateTimeModalOpen ? 'Passo 4 de 4' : undefined}
+        bookingSummary={
+          selectedSlot && selectedDate
+            ? `${serviceNameDisplay} · ${selectedStaffName} · ${formatDateForDisplay(selectedDate).dayLabel || formatDateForDisplay(selectedDate).weekday} às ${formatSlotTime(selectedSlot.start_time)} · ${formatPriceBRL(totalPrice)}`
+            : null
+        }
         onLookupPhone={
           tenantProfile?.slug
             ? (phoneDigits) => lookupPublicBookingClient(tenantProfile.slug, phoneDigits)
             : undefined
         }
-        onOpenPromoRegister={() => {
-          setIsLeadModalOpen(false);
-          setIsPromoModalOpen(true);
-        }}
       />
 
       {/* Promotional Registration Modal */}

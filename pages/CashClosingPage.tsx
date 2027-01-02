@@ -493,6 +493,8 @@ const CashClosingPage: React.FC = () => {
                 saldoAtual={closing.saldoAtual}
                 entradasCount={closing.entradasCount}
                 saidasCount={closing.saidasCount}
+                difference={closing.operatorValidation.difference}
+                isValid={closing.operatorValidation.isValid}
             />
 
             {/* ETAPA 2.1: Valor Realizado por Profissional */}

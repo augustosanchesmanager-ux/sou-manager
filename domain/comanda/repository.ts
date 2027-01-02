@@ -26,6 +26,7 @@ import type { DatabaseClient } from '../shared/database-client';
 import type { IRepository } from '../shared/repository';
 import type { Comanda, UpdateComandaInput, ComandaListOptions, AppointmentComandaSummary } from './types';
 import type { AppSlug } from '../shared/app';
+import { assertSafePostgrestIsoTimestamp } from '../../shared/strings';
 
 export { RepositoryError } from '../shared/errors';
 
@@ -370,8 +371,10 @@ class ComandaRepositoryImpl extends SupabaseRepository {
           query = query.or('hidden_from_financial.is.null,hidden_from_financial.eq.false');
         }
         if (options?.rangeStartIso && options?.rangeEndIso) {
+          const safeStart = assertSafePostgrestIsoTimestamp(options.rangeStartIso, 'rangeStartIso');
+          const safeEnd = assertSafePostgrestIsoTimestamp(options.rangeEndIso, 'rangeEndIso');
           query = query.or(
-            `and(created_at.gte.${options.rangeStartIso},created_at.lte.${options.rangeEndIso}),and(closed_at.gte.${options.rangeStartIso},closed_at.lte.${options.rangeEndIso}),and(payment_date_real.gte.${options.rangeStartIso},payment_date_real.lte.${options.rangeEndIso})`,
+            `and(created_at.gte.${safeStart},created_at.lte.${safeEnd}),and(closed_at.gte.${safeStart},closed_at.lte.${safeEnd}),and(payment_date_real.gte.${safeStart},payment_date_real.lte.${safeEnd})`,
           );
         }
 

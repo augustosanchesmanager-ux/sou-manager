@@ -70,14 +70,14 @@ export const TodayCashCard: React.FC<TodayCashCardProps> = ({ loading, income, e
 
   if (loading) {
     return (
-      <div className="rounded-2xl border border-line dark:border-border-dark bg-card dark:bg-card-dark p-5">
+      <div className="rounded-xl border border-line dark:border-border-dark bg-card dark:bg-card-dark p-4">
         <div className="mb-4 flex items-center gap-2">
           <span className="material-symbols-outlined text-success">account_balance_wallet</span>
-          <h3 className="font-display font-bold text-ink dark:text-white">Movimento financeiro</h3>
+          <h3 className="font-display text-lg font-bold text-ink dark:text-white">Movimento financeiro</h3>
         </div>
-        <div className="animate-pulse space-y-3">
-          <div className="h-8 w-2/3 rounded bg-line dark:bg-border-dark" />
-          <div className="h-10 rounded bg-line dark:bg-border-dark" />
+        <div className="animate-pulse space-y-4">
+          <div className="h-8 w-2/3 rounded-xl bg-line dark:bg-border-dark" />
+          <div className="h-10 rounded-xl bg-line dark:bg-border-dark" />
         </div>
       </div>
     );
@@ -86,28 +86,25 @@ export const TodayCashCard: React.FC<TodayCashCardProps> = ({ loading, income, e
   const rows = [
     { label: 'Entradas', value: income, tone: 'text-success' },
     { label: 'Saídas', value: expenses, tone: 'text-danger' },
-    { label: 'Saldo', value: net, tone: net >= 0 ? 'text-ink dark:text-white font-extrabold' : 'text-danger font-extrabold' },
+    { label: 'Saldo', value: net, tone: net >= 0 ? 'text-ink dark:text-white' : 'text-danger' },
   ];
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-line dark:border-border-dark bg-card dark:bg-card-dark shadow-sm transition-colors flex flex-col h-full">
-      <div className="flex items-center justify-between gap-3 border-b border-line dark:border-border-dark p-4 sm:p-5">
-        <div className="flex items-center gap-2">
-          <span className="material-symbols-outlined text-primary text-lg">account_balance_wallet</span>
-          <h3 className="font-display font-bold text-sm sm:text-base text-ink dark:text-white">Movimento financeiro</h3>
-        </div>
-        <span className="rounded-full border border-line dark:border-border-dark bg-card dark:bg-surface-dark px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-ink-soft">
+    <div className="overflow-hidden rounded-xl border border-line dark:border-border-dark bg-card dark:bg-card-dark shadow-xs transition-colors flex flex-col h-full">
+      <div className="flex items-center justify-between gap-2 border-b border-line dark:border-border-dark p-4">
+        <h3 className="font-display text-lg font-bold text-ink dark:text-white">Movimento financeiro</h3>
+        <span className="rounded-xl border border-line dark:border-border-dark bg-cream/60 dark:bg-surface-dark px-2.5 py-0.5 text-xs font-semibold text-ink-soft">
           {PERIOD_LABELS[period]}
         </span>
       </div>
 
-      <div className="space-y-4 p-4 sm:p-5 flex-1 flex flex-col justify-between">
+      <div className="space-y-4 p-4 flex-1 flex flex-col justify-between">
         {/* Strip Limpo de 3 Colunas */}
-        <div className="grid grid-cols-3 divide-x divide-line dark:divide-border-dark rounded-xl border border-line dark:border-border-dark bg-card dark:bg-surface-dark p-3">
+        <div className="grid grid-cols-3 divide-x divide-line dark:divide-border-dark rounded-xl border border-line dark:border-border-dark bg-cream/60 dark:bg-surface-dark p-3">
           {rows.map((row, index) => (
-            <div key={row.label} className={index === 0 ? 'pr-2.5' : index === 1 ? 'px-2.5' : 'pl-2.5'}>
-              <p className="text-[10px] font-bold uppercase tracking-wider text-ink-soft">{row.label}</p>
-              <p className={`mt-1 font-display text-xs sm:text-sm md:text-base font-bold tabular-nums tracking-tight whitespace-nowrap leading-tight ${row.tone}`}>
+            <div key={row.label} className={index === 0 ? 'pr-2' : index === 1 ? 'px-2' : 'pl-2'}>
+              <p className="text-xs font-medium text-ink-soft">{row.label}</p>
+              <p className={`mt-1 font-display text-sm font-bold tabular-nums tracking-tight whitespace-nowrap leading-tight ${row.tone}`}>
                 {formatCurrency(row.value)}
               </p>
             </div>

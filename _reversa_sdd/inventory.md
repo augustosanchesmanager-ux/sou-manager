@@ -95,7 +95,7 @@ sou-manager/
   - `import-export` (Exportação Excel / Import Engine)
   - `admin-create-user`, `invite-team-member`, `portal-auth` (Auth & Onboarding)
   - `site-sanchez-appointments`, `waitlist-notifier`, `process-reminders`, `notification-sweep` (Agenda & Notificações)
-  - `stripe-webhook`, `supabase-usage-monitor`, `sync-google-reviews` (Billing, Telemetria & Reviews)
+  - `stripe-webhook`, `supabase-usage-monitor` (Billing & Telemetria — `sync-google-reviews` removida em 2027-01-02 por decisão do PO até uso comercial com autenticação dedicada)
 
 ### Configurações & Docker
 - **Build & Tooling:** `package.json`, `package-lock.json`, `vite.config.ts`, `tsconfig.json`, `biome.json`, `architecture-baseline.json`, `playwright.config.ts`, `playwright.docs.config.ts`, `vitest.h2-8.config.ts`.
@@ -159,6 +159,6 @@ Foram consolidados **12 módulos de domínio e infraestrutura** para análise se
 | **Vercel** | Hospedagem SPA, Analytics (`@vercel/analytics`) e promoção controlada via API (`deploy-production.yml`) | 🟢 CONFIRMADO |
 | **Stripe** | Processamento de webhooks de assinatura/billing (`supabase/functions/stripe-webhook`) | 🟢 CONFIRMADO |
 | **ViaCEP** | Consulta de endereço por CEP no onboarding (`hooks/useViaCep.ts`) | 🟢 CONFIRMADO |
-| **Google Reviews** | Sincronização de avaliações (`supabase/functions/sync-google-reviews`) | 🟢 CONFIRMADO |
+| **Google Reviews** | Link direto de avaliação (`google_place_id` em `online_booking_settings`); Edge Function `sync-google-reviews` removida em 2027-01-02 por decisão do PO | 🟢 CONFIRMADO |
 | **WhatsApp (`wa.me`)** | Links e templates operacionais de agendamento/reengajamento (`Clients`, `Schedule`, `SmartReturn`) | 🟢 CONFIRMADO |
 | **Conectores Fase 8** | Provedores cadastrados para integração corporativa: Mercado Pago, Asaas, ContaAzul, Omie e RD Station (`services/integrationService.ts`) | 🟢 CONFIRMADO |

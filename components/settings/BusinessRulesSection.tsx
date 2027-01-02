@@ -95,41 +95,35 @@ export const BusinessRulesSection: React.FC<BusinessRulesSectionProps> = ({ tena
   if (!tenantId) return null;
 
   return (
-    <section className="bg-card p-6 sm:p-8 rounded-2xl border border-line shadow-sm space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-line pb-4">
-        <div className="flex items-start gap-3">
-          <div className="size-10 rounded-xl bg-primary/15 border border-primary/30 text-primary-dark dark:text-primary flex items-center justify-center shrink-0">
-            <span className="material-symbols-outlined">tune</span>
-          </div>
-          <div>
-            <h3 className="font-display text-lg font-bold text-ink">
-              Central de Regras de Negócio (ADR-059)
-            </h3>
-            <p className="text-xs text-ink-soft mt-0.5">
-              Parametrize comissões, PDV, virada do dia e governança da unidade. Alterações valem apenas para operações futuras e ficam registradas em auditoria.
-            </p>
-          </div>
+    <section className="bg-card dark:bg-card-dark p-4 sm:p-6 rounded-xl border border-line dark:border-border-dark shadow-xs space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-line dark:border-border-dark pb-4">
+        <div>
+          <h3 className="font-display text-lg font-bold text-ink dark:text-white">
+            Regras de Operação da Barbearia
+          </h3>
+          <p className="text-xs text-ink-soft mt-0.5">
+            Defina como funcionam comissões, pagamentos no caixa, virada do dia e reembolsos. Alterações valem para operações futuras.
+          </p>
         </div>
         {changedKeys.length > 0 && (
-          <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-warning/20 text-warning border border-warning/30 w-fit">
+          <span className="px-2.5 py-1 rounded-xl text-xs font-semibold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 w-fit">
             {changedKeys.length} alteração(ões) pendente(s)
           </span>
         )}
       </div>
 
       {loading ? (
-        <p className="text-xs text-ink-soft animate-pulse py-4">Carregando parâmetros da unidade...</p>
+        <p className="text-xs text-ink-soft animate-pulse py-4">Carregando regras da barbearia...</p>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {/* Bloco 1: Comissões */}
-          <div className="p-4 rounded-xl bg-cream border border-line space-y-4">
-            <h4 className="text-xs font-black uppercase tracking-wider text-primary-dark dark:text-primary flex items-center gap-1.5">
-              <span className="material-symbols-outlined text-base">percent</span>
-              1. Comissões
+          <div className="p-4 rounded-xl bg-cream/60 dark:bg-surface-dark border border-line dark:border-border-dark space-y-4">
+            <h4 className="font-display text-sm font-bold text-ink dark:text-white">
+              Comissões
             </h4>
 
             <div className="space-y-1">
-              <label className="block text-xs font-bold text-ink">
+              <label className="block text-xs font-semibold text-ink dark:text-white">
                 Comissão em pagamento parcial
               </label>
               <select
@@ -137,18 +131,18 @@ export const BusinessRulesSection: React.FC<BusinessRulesSectionProps> = ({ tena
                 onChange={(e) =>
                   setDraft({ ...draft, partial_payment_commission_policy: e.target.value as PartialPaymentCommissionPolicy })
                 }
-                className="w-full px-3 py-2 rounded-lg border border-line bg-card text-ink text-xs font-medium outline-none focus:border-primary"
+                className="w-full px-3 py-2 rounded-xl border border-line dark:border-border-dark bg-card dark:bg-card-dark text-ink dark:text-white text-xs font-medium outline-none focus:border-primary"
               >
-                <option value="proportional_cash">Proporcional ao valor recebido no dia (ADR-030)</option>
+                <option value="proportional_cash">Proporcional ao valor recebido no dia</option>
                 <option value="only_on_full_settlement">Somente após quitação 100% da comanda</option>
               </select>
-              <p className="text-[11px] text-ink-soft">
+              <p className="text-xs text-ink-soft">
                 Ex.: cliente pagou R$ 50 de R$ 100 hoje → libera comissão sobre R$ 50 hoje e R$ 50 na quitação.
               </p>
             </div>
 
             <div className="space-y-1">
-              <label className="block text-xs font-bold text-ink">
+              <label className="block text-xs font-semibold text-ink dark:text-white">
                 Base de cálculo quando há desconto
               </label>
               <select
@@ -156,7 +150,7 @@ export const BusinessRulesSection: React.FC<BusinessRulesSectionProps> = ({ tena
                 onChange={(e) =>
                   setDraft({ ...draft, discount_commission_base: e.target.value as DiscountCommissionBase })
                 }
-                className="w-full px-3 py-2 rounded-lg border border-line bg-card text-ink text-xs font-medium outline-none focus:border-primary"
+                className="w-full px-3 py-2 rounded-xl border border-line dark:border-border-dark bg-card dark:bg-card-dark text-ink dark:text-white text-xs font-medium outline-none focus:border-primary"
               >
                 <option value="net_after_discount">Valor líquido recebido após desconto</option>
                 <option value="respect_discount_bearer">Respeitar quem absorve (barbeiro vs. barbearia)</option>
@@ -164,7 +158,7 @@ export const BusinessRulesSection: React.FC<BusinessRulesSectionProps> = ({ tena
             </div>
 
             <div className="space-y-1">
-              <label className="block text-xs font-bold text-ink">
+              <label className="block text-xs font-semibold text-ink dark:text-white">
                 Taxa padrão de comissão em produtos (%)
               </label>
               <input
@@ -175,10 +169,10 @@ export const BusinessRulesSection: React.FC<BusinessRulesSectionProps> = ({ tena
                 onChange={(e) =>
                   setDraft({ ...draft, default_product_commission_rate: Math.max(0, Math.min(100, Number(e.target.value) || 0)) })
                 }
-                className="w-32 px-3 py-2 rounded-lg border border-line bg-card text-ink text-xs font-bold tabular-nums outline-none focus:border-primary"
+                className="w-32 px-3 py-2 rounded-xl border border-line dark:border-border-dark bg-card dark:bg-card-dark text-ink dark:text-white text-xs font-bold tabular-nums outline-none focus:border-primary"
               />
-              <p className="text-[11px] text-ink-soft">
-                Respeita sempre o percentual individual configurado no cadastro do profissional (ADR-047).
+              <p className="text-xs text-ink-soft">
+                Respeita sempre o percentual individual configurado no cadastro do profissional.
               </p>
             </div>
           </div>
@@ -435,18 +429,7 @@ export const BusinessRulesSection: React.FC<BusinessRulesSectionProps> = ({ tena
         </div>
       )}
 
-      {/* Travas Estruturais Invioláveis */}
-      <div className="p-3.5 rounded-xl bg-cream/70 border border-line flex flex-wrap items-center gap-x-5 gap-y-2 text-[11px] text-ink-soft">
-        <span className="font-black uppercase tracking-wider text-ink flex items-center gap-1">
-          <span className="material-symbols-outlined text-sm text-primary">lock</span>
-          Travas estruturais SMG:
-        </span>
-        <span>• Isolamento multi-tenant (RLS)</span>
-        <span>• Estorno único no Fluxo de Caixa (ADR-045)</span>
-        <span>• Antecipado ≠ atendimento concluído (ADR-017)</span>
-      </div>
-
-      {/* Resumo de diff antes de salvar */}
+      {/* Resumo de alterações antes de salvar */}
       {changedKeys.length > 0 && (
         <div className="p-3 rounded-xl bg-primary/10 border border-primary/30 text-xs space-y-1">
           <p className="font-bold text-ink">Resumo das alterações a salvar:</p>

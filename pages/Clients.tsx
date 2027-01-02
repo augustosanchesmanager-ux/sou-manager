@@ -600,41 +600,84 @@ const Clients: React.FC = () => {
         }
     };
 
+    const activeClientsCount = clients.filter((c) => c.status === 'active').length;
+    const recentActiveCount = clients.filter((c) => getClientInactivityStatus(c.last_visit).tier === 'active').length;
+    const absentClientsCount = clients.filter((c) => getClientInactivityStatus(c.last_visit).tier === 'absent').length;
+    const criticalClientsCount = clients.filter((c) => getClientInactivityStatus(c.last_visit).tier === 'critical').length;
+
     return (
-        <div className="min-h-screen bg-cream text-ink max-w-7xl mx-auto w-full animate-fade-in pb-20">
-            {/* ===== TIER 1 — Identidade & Ações ===== */}
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-line pb-6">
+        <div className="min-h-screen bg-cream dark:bg-background-dark text-ink dark:text-white max-w-7xl mx-auto w-full animate-fade-in pb-16 space-y-6">
+            {/* ===== TIER 1 — Identidade & 1 Ação Principal ===== */}
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div>
-                    <h2 className="font-display text-2xl font-bold text-ink tracking-tight">Clientes</h2>
-                    <p className="text-xs text-ink-soft mt-1">
-                        {clients.length} cliente(s) cadastrado(s) · {labels.clientPlural.toLowerCase()} da base deste tenant
+                    <h2 className="font-display text-2xl sm:text-3xl font-bold text-ink dark:text-white tracking-tight">
+                        Clientes
+                    </h2>
+                    <p className="text-sm text-ink-soft mt-1">
+                        Base ativa de {labels.clientPlural.toLowerCase()} da barbearia e histórico de visitas.
                     </p>
                 </div>
-                <div className="flex flex-wrap items-center gap-3">
-                    <button onClick={() => fileInputRef.current?.click()} className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-line bg-card text-ink-soft text-sm font-bold hover:border-primary/40 hover:text-ink transition-all">
+                <div className="flex flex-wrap items-center gap-2">
+                    <button
+                        type="button"
+                        onClick={() => setShowModal(true)}
+                        className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-primary hover:bg-primary-dark text-night text-sm font-bold shadow-xs transition-colors"
+                    >
+                        <span className="material-symbols-outlined text-lg">person_add</span>
+                        Novo Cliente
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => fileInputRef.current?.click()}
+                        className="flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl border border-line dark:border-border-dark bg-card dark:bg-card-dark text-ink-soft text-xs font-semibold hover:border-primary/40 hover:text-ink transition-colors"
+                    >
                         <span className="material-symbols-outlined text-sm">upload_file</span>
                         Importar CSV
                     </button>
                     <input type="file" ref={fileInputRef} accept=".csv" className="hidden" title="Arquivo CSV" onChange={handleFileUpload} />
                     <button
+                        type="button"
                         onClick={handleExportCSV}
                         disabled={exportingExcel || processed.length === 0}
-                        className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-line bg-card text-ink-soft text-sm font-bold hover:border-primary/40 hover:text-ink transition-all disabled:opacity-50 disabled:pointer-events-none"
+                        className="flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl border border-line dark:border-border-dark bg-card dark:bg-card-dark text-ink-soft text-xs font-semibold hover:border-primary/40 hover:text-ink transition-colors disabled:opacity-50 disabled:pointer-events-none"
                     >
                         <span className="material-symbols-outlined text-sm">
                             {exportingExcel ? 'progress_activity' : 'download'}
                         </span>
-                        {exportingExcel ? 'Gerando Excel...' : 'Exportar Base (.xlsx)'}
-                    </button>
-                    <button
-                        onClick={() => setShowModal(true)}
-                        className="flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-primary to-primary-dark text-night font-bold shadow-lg shadow-primary/20 hover:brightness-105 transition-all"
-                    >
-                        <span className="material-symbols-outlined text-lg">person_add</span>
-                        Novo Cliente
+                        {exportingExcel ? 'Exportando...' : 'Exportar (.xlsx)'}
                     </button>
                 </div>
             </div>
+
+            {/* Bloco Dominante: Clientes Ativos + Recência Subordinada */}
+            <section className="rounded-xl border border-line dark:border-border-dark bg-card dark:bg-card-dark p-4 sm:p-6 shadow-xs space-y-4">
+                <div>
+                    <span className="text-xs font-semibold text-ink-soft block">Clientes ativos na base</span>
+                    <p className="mt-1 font-display text-[32px] sm:text-[40px] font-extrabold tabular-nums tracking-tight leading-none text-ink dark:text-white">
+                        {activeClientsCount}
+                    </p>
+                    <p className="mt-2 text-xs text-ink-soft">
+                        {clients.length} cadastro(s) no total
+                    </p>
+                </div>
+
+                <div className="border-t border-line dark:border-border-dark pt-4 grid grid-cols-3 gap-4">
+                    <div>
+                        <span className="text-xs text-ink-soft block">Ativos (&lt;30d)</span>
+                        <p className="mt-1 font-display text-lg font-bold tabular-nums text-success">{recentActiveCount}</p>
+                    </div>
+                    <div>
+                        <span className="text-xs text-ink-soft block">Ausentes (30–60d)</span>
+                        <p className="mt-1 font-display text-lg font-bold tabular-nums text-amber-600 dark:text-amber-400">{absentClientsCount}</p>
+                    </div>
+                    <div>
+                        <span className="text-xs text-ink-soft block">Críticos (+60d)</span>
+                        <p className={`mt-1 font-display text-lg font-bold tabular-nums ${criticalClientsCount > 0 ? 'text-danger' : 'text-ink-soft'}`}>
+                            {criticalClientsCount}
+                        </p>
+                    </div>
+                </div>
+            </section>
 
             {/* ===== TIER 2 — Filtros (única fonte) ===== */}
             <div className="space-y-3">
@@ -788,12 +831,29 @@ const Clients: React.FC = () => {
                             <tbody className="divide-y divide-line">
                                 {processed.length === 0 && (
                                     <tr>
-                                        <td colSpan={6} className="text-center py-12 text-ink-soft text-sm">
-                                            {search || statusFilter !== 'all'
-                                                ? 'Nenhum cliente encontrado com os filtros aplicados.'
-                                                : isEsteticaApp
-                                                    ? 'Cadastre clientes para acompanhar atendimentos, retornos e histórico.'
-                                                    : 'Nenhum cliente encontrado.'}
+                                        <td colSpan={6} className="px-4 py-4">
+                                            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                                                <p className="text-sm text-ink-soft">
+                                                    {search || statusFilter !== 'all' || inactivityFilter !== 'all'
+                                                        ? 'Nenhum cliente encontrado com os filtros aplicados.'
+                                                        : 'Nenhum cliente cadastrado ainda.'}
+                                                </p>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        if (search || statusFilter !== 'all' || inactivityFilter !== 'all') {
+                                                            setSearch('');
+                                                            setStatusFilter('all');
+                                                            setInactivityFilter('all');
+                                                        } else {
+                                                            setShowModal(true);
+                                                        }
+                                                    }}
+                                                    className="px-3 py-1.5 rounded-xl border border-line dark:border-border-dark bg-cream/60 dark:bg-surface-dark text-xs font-semibold text-ink dark:text-white hover:border-primary/40 shrink-0"
+                                                >
+                                                    {search || statusFilter !== 'all' || inactivityFilter !== 'all' ? 'Limpar filtros' : 'Cadastrar cliente'}
+                                                </button>
+                                            </div>
                                         </td>
                                     </tr>
                                 )}
@@ -1091,6 +1151,7 @@ const Clients: React.FC = () => {
                 onClose={() => setDeleteTarget(null)}
                 title="Confirmar Exclusão"
                 maxWidth="sm"
+                variant="confirm"
             >
                 {deleteTarget && (
                     <div className="text-center">

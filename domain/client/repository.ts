@@ -23,6 +23,7 @@
 import { SupabaseRepository } from '../shared/supabase-repository';
 import { createSupabaseClient } from '../shared/supabase-client-factory';
 import type { DatabaseClient } from '../shared/database-client';
+import { formatPostgrestFilterValue } from '../../shared/strings';
 import type { IRepository } from '../shared/repository';
 import type {
   Client,
@@ -199,8 +200,8 @@ class ClientRepositoryImpl extends SupabaseRepository {
   async findByPhoneOrName(phone: string, name: string, tenantId: string): Promise<{ id: string } | null> {
     try {
       const filters: string[] = [];
-      if (phone) filters.push(`phone.eq.${phone}`);
-      if (name) filters.push(`name.eq.${name}`);
+      if (phone && phone.trim()) filters.push(`phone.eq.${formatPostgrestFilterValue(phone)}`);
+      if (name && name.trim()) filters.push(`name.eq.${formatPostgrestFilterValue(name)}`);
       if (filters.length === 0) return null;
 
       const result = await this.from()

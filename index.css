@@ -10,30 +10,40 @@
   --color-primary-dark: #A96F14;
   --color-primary-light: #F3D9A4;
 
-  /* App Background & Surfaces (Light Mode) */
-  --color-cream: #FAF6EE;
-  --color-card: #FFFFFF;
-  /* Paired surface tokens (light defaults; explicit dark values below, warm per DESIGN.md) */
-  --color-background-light: #FAF6EE;
-  --color-surface-light: #FFFFFF;
+  /* App Background & Surfaces (Light Mode — C6-inspired Graphite Scale) */
+  --color-graphite-50: #F5F5F5;
+  --color-graphite-100: #EAEAEA;
+  --color-graphite-200: #DCDCDC;
+  --color-graphite-300: #CCCCCC;
+  --color-graphite-400: #8A8A8A;
+  --color-graphite-500: #555555;
+  --color-graphite-700: #2C2C2C;
+  --color-graphite-800: #1F1F1F;
+  --color-graphite-900: #141414;
+
+  --color-cream: #E6E6E6;
+  --color-card: #F5F5F5;
+  /* Paired surface tokens (graphite light defaults; warm dark values preserved in :root.dark) */
+  --color-background-light: #E6E6E6;
+  --color-surface-light: #F5F5F5;
   --color-background-dark: #14110B;
   --color-surface-dark: #171310;
   --color-card-dark: #1A1610;
   --color-border-dark: #2D2618;
 
-  /* Text Colors (Warm Neutrals) */
-  --color-ink: #191611;
-  --color-ink-soft: #6B6252;
+  /* Text Colors (Graphite Neutrals in Light Mode) */
+  --color-ink: #141414;
+  --color-ink-soft: #555555;
 
   /* Borders & Dividers */
-  --color-line: #E8DFC9;
+  --color-line: #CFCFCF;
 
   /* Near-Black for CTA Text / Contrast Accents Only */
   --color-night: #0B0B0C;
 
-  /* Gold Tinted Backgrounds */
-  --color-gold-soft: #F7E7C2;
-  --color-gold-pale: #FCF6E7;
+  /* Neutral Graphite Tinted Surfaces (keeps gold strictly as accent/primary action) */
+  --color-gold-soft: #E5DFD2;
+  --color-gold-pale: #DCDCDC;
 
   /* Status / Charts ONLY - never used as brand voice */
   --color-success: #178A50;
@@ -82,9 +92,9 @@
   --font-display: "Satoshi", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 
-  /* Shadows — Warm Gold Glow & Card Shadow */
+  /* Shadows — Graphite Depth & Warm Gold Glow */
   --shadow-smg-glow: 0 0 28px rgba(217, 154, 43, 0.25);
-  --shadow-smg-shell: 0 12px 32px rgba(61, 42, 8, 0.08);
+  --shadow-smg-shell: 0 10px 28px rgba(20, 20, 20, 0.08);
 
   /* Seasonal Holiday Accents (warm crimson & pine, preserves --color-primary gold and --color-danger) */
   --color-holiday-crimson: #9B1C24;
@@ -101,6 +111,33 @@
 }
 
 @variant dark (&:where(.dark, .dark *));
+
+/* ===== Liquid Glass Chrome Tokens (Light Graphite Defaults) ===== */
+:root {
+  --glass-fallback-header-bg: var(--color-background-light);
+  --glass-fallback-surface-bg: var(--color-card);
+  --glass-fallback-border: var(--color-line);
+  --glass-header-bg: rgba(232, 232, 232, 0.78);
+  --glass-nav-bg: rgba(242, 242, 242, 0.80);
+  --glass-modal-bg: rgba(244, 244, 244, 0.90);
+  --glass-modal-band-bg: rgba(220, 220, 220, 0.44);
+  --glass-border-outer: rgba(20, 20, 20, 0.14);
+  --glass-border-inner: rgba(255, 255, 255, 0.82);
+  --glass-specular-peak: rgba(255, 255, 255, 0.95);
+  --glass-specular-mid: rgba(255, 255, 255, 0.25);
+  --glass-specular-x: 50%;
+  --glass-specular-opacity: 0.78;
+  --glass-blur-header: 16px;
+  --glass-blur-nav: 20px;
+  --glass-blur-modal: 22px;
+  --glass-saturate: 185%;
+  --glass-contrast: 1.04;
+  --glass-shadow-header: 0 8px 24px -10px rgba(20, 20, 20, 0.16), inset 0 -1px 0 rgba(20, 20, 20, 0.08);
+  --glass-shadow-nav: 0 16px 40px -8px rgba(20, 20, 20, 0.24), 0 2px 8px rgba(20, 20, 20, 0.08), inset 0 1px 0 var(--glass-border-inner), inset 0 -1px 0 rgba(20, 20, 20, 0.10);
+  --glass-shadow-modal: 0 28px 72px -12px rgba(20, 20, 20, 0.34), 0 4px 16px rgba(20, 20, 20, 0.12), inset 0 1px 0 var(--glass-border-inner);
+  --ease-liquid-spring: cubic-bezier(0.22, 1.18, 0.36, 1);
+  --duration-liquid: 320ms;
+}
 
 /* ===== Dark Mode Token Flip =====
    Unlayered on purpose: @theme lives in @layer theme, so this wins when .dark
@@ -132,6 +169,25 @@
   --color-holiday-crimson-text: #F6A8AD;
   --color-holiday-pine: #4EA874;
   --color-holiday-glow: rgba(201, 58, 67, 0.18);
+}
+
+/* Liquid Glass Chrome Tokens (Dark Mode — global :root.dark or local .dark subtree) */
+:root.dark,
+.dark {
+  --glass-fallback-header-bg: var(--color-surface-dark);
+  --glass-fallback-surface-bg: var(--color-card-dark);
+  --glass-fallback-border: var(--color-border-dark);
+  --glass-header-bg: rgba(23, 19, 16, 0.80);
+  --glass-nav-bg: rgba(26, 22, 16, 0.82);
+  --glass-modal-bg: rgba(26, 22, 16, 0.89);
+  --glass-modal-band-bg: rgba(255, 255, 255, 0.04);
+  --glass-border-outer: rgba(243, 217, 164, 0.20);
+  --glass-border-inner: rgba(255, 255, 255, 0.18);
+  --glass-specular-peak: rgba(255, 255, 255, 0.44);
+  --glass-specular-mid: rgba(243, 217, 164, 0.14);
+  --glass-shadow-header: 0 8px 28px -8px rgba(0, 0, 0, 0.48), inset 0 -1px 0 rgba(255, 255, 255, 0.06);
+  --glass-shadow-nav: 0 18px 44px -8px rgba(0, 0, 0, 0.68), 0 2px 10px rgba(0, 0, 0, 0.35), inset 0 1px 0 var(--glass-border-inner), inset 0 -1px 0 rgba(0, 0, 0, 0.45);
+  --glass-shadow-modal: 0 30px 76px -12px rgba(0, 0, 0, 0.78), inset 0 1px 0 var(--glass-border-inner);
 }
 
 /* ===== Repaginada Base ===== */
@@ -384,6 +440,180 @@ option {
 .card-hud-hover:hover {
   border-color: rgba(217, 154, 43, 0.35);
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.95), 0 0 24px rgba(217, 154, 43, 0.12);
+}
+
+/* ===== Phase 2 Visual: Liquid Glass (iOS 26 inspired) for Chrome ONLY =====
+   STRICT SCOPE: header bar, mobile bottom navigation pill, confirmation modals ONLY.
+   Never apply to KPI cards, tables, data lists, prices, forms, or financial numbers.
+   3-layer automatic fallback:
+     Layer 1 (default): solid surface using graphite/dark tokens.
+     Layer 2 (@supports backdrop-filter): translucent blur + high saturation + reactive specular rim.
+     Layer 3 (::after masked rim): optical edge refraction via SVG lens filter (ignored gracefully if unsupported). */
+.smg-chrome-glass-header,
+.smg-chrome-glass-nav,
+.smg-chrome-glass-modal {
+  isolation: isolate;
+  contain: layout style;
+  transform: translateZ(0);
+}
+
+.smg-chrome-glass-nav,
+.smg-chrome-glass-modal {
+  position: relative;
+}
+
+.smg-chrome-glass-header {
+  position: sticky;
+  background-color: var(--glass-fallback-header-bg);
+  border-bottom: 1px solid var(--glass-fallback-border);
+}
+
+.smg-chrome-glass-nav {
+  background-color: var(--glass-fallback-surface-bg);
+  border: 1px solid var(--glass-fallback-border);
+  box-shadow: var(--shadow-smg-shell);
+}
+
+.smg-chrome-glass-modal {
+  background-color: var(--glass-fallback-surface-bg);
+  border: 1px solid var(--glass-fallback-border);
+  box-shadow: var(--glass-shadow-modal);
+}
+
+.smg-chrome-glass-modal-band {
+  background-color: var(--glass-modal-band-bg);
+  border-color: var(--glass-fallback-border);
+}
+
+@keyframes smg-liquid-modal-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.95);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.smg-liquid-modal-enter {
+  animation: smg-liquid-modal-in var(--duration-liquid) var(--ease-liquid-spring) both;
+}
+
+.smg-liquid-interactive {
+  transition:
+    transform var(--duration-liquid) var(--ease-liquid-spring),
+    background-color 220ms ease,
+    color 220ms ease,
+    box-shadow 260ms ease;
+}
+
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .smg-chrome-glass-header {
+    background-color: var(--glass-header-bg);
+    backdrop-filter: blur(var(--glass-blur-header)) saturate(var(--glass-saturate)) contrast(var(--glass-contrast));
+    -webkit-backdrop-filter: blur(var(--glass-blur-header)) saturate(var(--glass-saturate)) contrast(var(--glass-contrast));
+    border-bottom-color: var(--glass-border-outer);
+    box-shadow: var(--glass-shadow-header);
+  }
+
+  .smg-chrome-glass-nav {
+    background-color: var(--glass-nav-bg);
+    backdrop-filter: blur(var(--glass-blur-nav)) saturate(var(--glass-saturate)) contrast(var(--glass-contrast));
+    -webkit-backdrop-filter: blur(var(--glass-blur-nav)) saturate(var(--glass-saturate)) contrast(var(--glass-contrast));
+    border-color: var(--glass-border-outer);
+    box-shadow: var(--glass-shadow-nav);
+  }
+
+  .smg-chrome-glass-modal {
+    background-color: var(--glass-modal-bg);
+    backdrop-filter: blur(var(--glass-blur-modal)) saturate(var(--glass-saturate)) contrast(var(--glass-contrast));
+    -webkit-backdrop-filter: blur(var(--glass-blur-modal)) saturate(var(--glass-saturate)) contrast(var(--glass-contrast));
+    border-color: var(--glass-border-outer);
+    box-shadow: var(--glass-shadow-modal);
+  }
+
+  /* Layer 2 specular rim: reacts to pointer, touch, and scroll via --glass-specular-x / --glass-specular-opacity */
+  .smg-chrome-glass-header::before,
+  .smg-chrome-glass-nav::before,
+  .smg-chrome-glass-modal::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    z-index: 2;
+    opacity: var(--glass-specular-opacity, 0.78);
+    background:
+      radial-gradient(62% 2px at var(--glass-specular-x, 50%) 0%, var(--glass-specular-peak) 0%, var(--glass-specular-mid) 55%, transparent 100%),
+      radial-gradient(75% 40% at var(--glass-specular-x, 50%) 0%, var(--glass-specular-mid) 0%, transparent 70%);
+    transition: opacity 240ms ease;
+  }
+
+  /* Layer 3 optical edge refraction: masked to the perimeter ring so unsupported browsers safely stay on Layer 2 */
+  .smg-chrome-glass-header::after,
+  .smg-chrome-glass-nav::after,
+  .smg-chrome-glass-modal::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    z-index: 1;
+    padding: 6px;
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    mask-composite: exclude;
+    backdrop-filter: url(#smg-liquid-lens) blur(1.5px) saturate(195%) brightness(1.04);
+    -webkit-backdrop-filter: url(#smg-liquid-lens) blur(1.5px) saturate(195%) brightness(1.04);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .smg-chrome-glass-header,
+  .smg-chrome-glass-nav,
+  .smg-chrome-glass-modal {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  .smg-chrome-glass-header {
+    background-color: var(--glass-fallback-header-bg);
+  }
+
+  .smg-chrome-glass-nav,
+  .smg-chrome-glass-modal {
+    background-color: var(--glass-fallback-surface-bg);
+  }
+
+  .smg-chrome-glass-header::before,
+  .smg-chrome-glass-nav::before,
+  .smg-chrome-glass-modal::before,
+  .smg-chrome-glass-header::after,
+  .smg-chrome-glass-nav::after,
+  .smg-chrome-glass-modal::after {
+    display: none !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .smg-chrome-glass-header,
+  .smg-chrome-glass-nav,
+  .smg-chrome-glass-modal,
+  .smg-liquid-interactive {
+    transition: none !important;
+  }
+
+  .smg-liquid-modal-enter {
+    animation: none !important;
+  }
+
+  .smg-chrome-glass-header::after,
+  .smg-chrome-glass-nav::after,
+  .smg-chrome-glass-modal::after {
+    display: none !important;
+  }
 }
 
 /* ===== SMG Estética: Aesthetic Intelligence theme ===== */

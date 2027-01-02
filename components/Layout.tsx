@@ -9,9 +9,11 @@ import { useThemeOptional } from '../context/ThemeContext';
 import { isManagerAccessRole, useAuth } from '../context/AuthContext';
 import NotificationCenter from './NotificationCenter';
 import Modal from './ui/Modal';
+import LiquidGlassFilterDefs from './ui/LiquidGlassFilterDefs';
 import SupportWidget from './SupportWidget';
 import MobileBottomNav, { isMobileBottomNavRoute } from './MobileBottomNav';
 import { useNotifications } from '../src/hooks/useNotifications';
+import { useLiquidGlassDynamics } from '../src/hooks/useLiquidGlassDynamics';
 import OfflineStatusBanner from '../src/components/offline/OfflineStatusBanner';
 import StatusBanner from './billing/StatusBanner';
 import ReleaseNotesModal from './ReleaseNotesModal';
@@ -41,6 +43,8 @@ const Layout: React.FC = () => {
   const [isPlanModalOpen, setIsPlanModalOpen] = useState(false);
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'annual'>('monthly');
   const userMenuRef = useRef<HTMLDivElement>(null);
+  const headerRef = useRef<HTMLElement>(null);
+  const mainContentRef = useRef<HTMLDivElement>(null);
 
   const { user, appSlug, accessRole, signOut } = useAuth();
   const canManageSettings = isManagerAccessRole(accessRole);
@@ -50,6 +54,10 @@ const Layout: React.FC = () => {
   const notificationsController = useNotifications('unread');
   const { unreadCount } = notificationsController;
   const isEsteticaApp = appSlug === 'estetica';
+  useLiquidGlassDynamics(headerRef, {
+    scrollRef: mainContentRef,
+    enabled: !isEsteticaApp,
+  });
   const themeContext = useThemeOptional();
   const isHolidaySeason = themeContext?.isHolidaySeason ?? false;
 
@@ -158,6 +166,7 @@ const Layout: React.FC = () => {
       }`}
       data-app-theme={isEsteticaApp ? 'estetica' : undefined}
     >
+      {!isEsteticaApp && <LiquidGlassFilterDefs />}
       <Sidebar
         isOpen={isSidebarOpen}
         onClose={() => setIsSidebarOpen(false)}
@@ -170,21 +179,22 @@ const Layout: React.FC = () => {
       />
 
       <main className="flex-1 flex flex-col min-w-0 overflow-hidden relative">
-        <header className={`h-16 border-b px-4 sm:px-8 flex items-center justify-between shrink-0 backdrop-blur-md sticky top-0 z-30 transition-colors duration-300 ${
+        <div ref={mainContentRef} className={`flex-1 overflow-y-auto custom-scrollbar main-content ${showMobileBottomNav ? 'pb-24 md:pb-24 lg:pb-0' : ''}`}>
+        <header ref={headerRef} className={`h-16 px-4 sm:px-8 flex items-center justify-between shrink-0 sticky top-0 z-30 transition-colors duration-300 ${
           isHolidaySeason ? 'holiday-header-surface' : ''
         } ${
           isEsteticaApp
-            ? 'border-[#DDD2B6] bg-[#F8F5ED]/92'
-            : 'border-line dark:border-border-dark bg-background-light/90 dark:bg-surface-dark/90'
+            ? 'border-b border-[#DDD2B6] bg-[#F8F5ED]/92 backdrop-blur-md'
+            : 'smg-chrome-glass-header'
         }`}>
-          <div className="flex items-center gap-4 flex-1 max-w-xl">
+          <div className="relative z-[3] flex items-center gap-4 flex-1 max-w-xl">
             {/* Mobile Menu Button */}
             <button
               onClick={() => setIsSidebarOpen(true)}
               className={`lg:hidden p-2 -ml-2 rounded-lg transition-colors ${
                 isEsteticaApp
                   ? 'text-[#6F6758] hover:text-[#6F6845] hover:bg-[#EFE8D8]'
-                  : 'text-ink-soft hover:text-primary hover:bg-gold-pale dark:hover:bg-card-dark'
+                  : 'text-ink/85 dark:text-ink/85 hover:text-primary hover:bg-gold-pale/80 dark:hover:bg-white/10 smg-liquid-interactive'
               }`}
               aria-label="Abrir menu"
             >
@@ -208,7 +218,7 @@ const Layout: React.FC = () => {
               </kbd>
             </button>
           </div>
-          <div className="flex items-center gap-2 sm:gap-4">
+          <div className="relative z-[3] flex items-center gap-2 sm:gap-4">
             {/* Mobile Search Button */}
             <button
               type="button"
@@ -216,7 +226,7 @@ const Layout: React.FC = () => {
               className={`md:hidden p-2 rounded-lg transition-colors cursor-pointer ${
                 isEsteticaApp
                   ? 'text-[#6F6758] hover:text-[#6F6845] hover:bg-[#EFE8D8]'
-                  : 'text-ink-soft hover:text-primary hover:bg-gold-pale dark:hover:bg-card-dark'
+                  : 'text-ink/85 dark:text-ink/85 hover:text-primary hover:bg-gold-pale/80 dark:hover:bg-white/10 smg-liquid-interactive'
               }`}
               aria-label="Abrir busca rápida"
             >
@@ -229,7 +239,7 @@ const Layout: React.FC = () => {
               className={`relative p-2 transition-colors rounded-lg ${
                 isEsteticaApp
                   ? 'text-[#6F6758] hover:text-[#6F6845] hover:bg-[#EFE8D8]'
-                  : 'text-ink-soft hover:text-primary hover:bg-gold-pale dark:hover:bg-card-dark'
+                  : 'text-ink/85 dark:text-ink/85 hover:text-primary hover:bg-gold-pale/80 dark:hover:bg-white/10 smg-liquid-interactive'
               }`}
               aria-label="Abrir central de avisos"
             >
@@ -291,7 +301,7 @@ const Layout: React.FC = () => {
                 </div>
 
                 <span
-                  className={`material-symbols-outlined text-base hidden sm:block text-ink-soft transition-transform duration-200 ${
+                  className={`material-symbols-outlined text-base hidden sm:block text-ink/80 dark:text-ink/85 transition-transform duration-200 ${
                     isUserMenuOpen ? 'rotate-180 text-primary' : ''
                   }`}
                 >
@@ -390,7 +400,7 @@ const Layout: React.FC = () => {
         <OfflineStatusBanner />
         <StatusBanner />
 
-        <div className={`flex-1 overflow-y-auto custom-scrollbar p-4 md:p-8 main-content ${showMobileBottomNav ? 'pb-24 md:pb-24 lg:pb-8' : ''}`}>
+        <div className="p-4 md:p-8">
           <RouteErrorBoundary resetKey={location.pathname}>
             <Suspense
               fallback={
@@ -402,6 +412,7 @@ const Layout: React.FC = () => {
               <Outlet />
             </Suspense>
           </RouteErrorBoundary>
+        </div>
         </div>
 
         <MobileBottomNav onOpenMenu={() => setIsSidebarOpen(true)} />

@@ -123,11 +123,11 @@ export const BookingUpsellBottomSheet: React.FC<BookingUpsellBottomSheetProps> =
                 </div>
               </div>
 
-              {/* Botão de Adição Rápida */}
+              {/* Botão secundário de adição opcional */}
               <button
                 type="button"
                 onClick={() => onAddService(service)}
-                className="px-3.5 py-2 rounded-xl bg-amber-500 text-neutral-950 hover:bg-amber-400 font-bold text-xs flex items-center gap-1.5 transition-all shadow-md shadow-amber-500/20 active:scale-95 flex-shrink-0 cursor-pointer"
+                className="px-3.5 py-2 rounded-xl bg-neutral-900 border border-neutral-700 hover:border-amber-500/70 text-amber-300 hover:text-amber-200 font-semibold text-xs flex items-center gap-1.5 transition-colors active:scale-95 flex-shrink-0 cursor-pointer"
               >
                 <Plus size={14} strokeWidth={2.5} />
                 Adicionar
@@ -136,14 +136,14 @@ export const BookingUpsellBottomSheet: React.FC<BookingUpsellBottomSheetProps> =
           ))}
         </div>
 
-        {/* Rodapé / Botão de Avanço sem Adicionar */}
+        {/* Ação primária clara: avançar para escolha de barbeiro */}
         <button
           type="button"
           onClick={onContinue}
-          className="w-full py-3 px-4 rounded-xl bg-neutral-800/90 hover:bg-neutral-800 text-neutral-200 hover:text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer border border-neutral-700/60"
+          className="w-full py-3.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-neutral-950 font-extrabold text-sm flex items-center justify-center gap-1.5 transition-colors cursor-pointer shadow-lg shadow-amber-500/20 active:scale-[0.99]"
         >
           <span>Continuar para o Barbeiro</span>
-          <ChevronRight size={14} className="text-neutral-400" />
+          <ChevronRight size={16} />
         </button>
       </div>
     </div>

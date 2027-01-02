@@ -668,20 +668,70 @@ const Services: React.FC = () => {
     );
   }
 
+  const activeServicesList = services.filter((s) => s.active);
+  const avgServicePrice = activeServicesList.length > 0
+    ? activeServicesList.reduce((acc, s) => acc + Number(s.price || 0), 0) / activeServicesList.length
+    : 0;
+  const avgServiceDuration = activeServicesList.length > 0
+    ? Math.round(activeServicesList.reduce((acc, s) => acc + Number(s.duration || 0), 0) / activeServicesList.length)
+    : 0;
+  const combosCount = services.filter((s) => Boolean(s.is_combo || s.category === 'Combo')).length;
+
   return (
-    <div className="space-y-6 max-w-7xl mx-auto w-full animate-fade-in">
-      {/* Header */}
+    <div className="space-y-6 max-w-7xl mx-auto w-full animate-fade-in pb-16">
+      {/* Header + 1 Ação Principal */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-bold text-slate-900 dark:text-white">{servicePluralLabel}</h2>
-          <p className="text-slate-500 text-sm">{services.filter(s => s.active).length} {servicePluralLower} ativo(s)</p>
+          <h2 className="font-display text-2xl sm:text-3xl font-bold text-ink dark:text-white tracking-tight">
+            {servicePluralLabel}
+          </h2>
+          <p className="text-ink-soft text-sm mt-1">
+            Catálogo de {servicePluralLower}, durações, preços e combos da barbearia.
+          </p>
         </div>
-        <button onClick={openNewForm}
-          className="flex items-center gap-2 px-5 py-2.5 bg-primary text-night rounded-xl text-sm font-bold hover:bg-primary-dark shadow-lg shadow-primary/20 transition-all">
+        <button
+          type="button"
+          onClick={openNewForm}
+          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-primary hover:bg-primary-dark text-night rounded-xl text-sm font-bold shadow-xs transition-colors shrink-0"
+        >
           <span className="material-symbols-outlined text-lg">add_circle</span>
           Novo {serviceLabelLower}
         </button>
       </div>
+
+      {/* Bloco Dominante: Serviços Ativos + Subordinados */}
+      <section className="rounded-xl border border-line dark:border-border-dark bg-card dark:bg-card-dark p-4 sm:p-6 shadow-xs space-y-4">
+        <div>
+          <span className="text-xs font-semibold text-ink-soft block">{servicePluralLabel} ativos</span>
+          <p className="mt-1 font-display text-[32px] sm:text-[40px] font-extrabold tabular-nums tracking-tight leading-none text-ink dark:text-white">
+            {activeServicesList.length}
+          </p>
+          <p className="mt-2 text-xs text-ink-soft">
+            {services.length} cadastrado(s) no catálogo
+          </p>
+        </div>
+
+        <div className="border-t border-line dark:border-border-dark pt-4 grid grid-cols-3 gap-4">
+          <div>
+            <span className="text-xs text-ink-soft block">Preço médio</span>
+            <p className="mt-1 font-display text-lg font-bold tabular-nums text-ink dark:text-white">
+              {formatPrice(avgServicePrice)}
+            </p>
+          </div>
+          <div>
+            <span className="text-xs text-ink-soft block">Duração média</span>
+            <p className="mt-1 font-display text-lg font-bold tabular-nums text-ink dark:text-white">
+              {avgServiceDuration} min
+            </p>
+          </div>
+          <div>
+            <span className="text-xs text-ink-soft block">Combos / pacotes</span>
+            <p className="mt-1 font-display text-lg font-bold tabular-nums text-primary-dark dark:text-primary">
+              {combosCount}
+            </p>
+          </div>
+        </div>
+      </section>
 
       {/* Filters */}
       <div className="flex flex-col sm:flex-row gap-3">
@@ -759,12 +809,27 @@ const Services: React.FC = () => {
           <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto"></div>
         </div>
       ) : filtered.length === 0 ? (
-        <div className="text-center py-10 text-slate-500">
-          {search || categoryFilter !== 'all' || statusFilter !== 'all'
-            ? `Nenhum ${serviceLabelLower} encontrado com os filtros aplicados.`
-            : isEsteticaApp
-              ? 'Cadastre seu primeiro procedimento.'
-              : 'Nenhum serviço encontrado.'}
+        <div className="rounded-xl border border-line dark:border-border-dark bg-card dark:bg-card-dark p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <p className="text-sm text-ink-soft">
+            {search || categoryFilter !== 'all' || statusFilter !== 'all'
+              ? `Nenhum ${serviceLabelLower} encontrado com os filtros aplicados.`
+              : `Nenhum ${serviceLabelLower} cadastrado ainda.`}
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              if (search || categoryFilter !== 'all' || statusFilter !== 'all') {
+                setSearch('');
+                setCategoryFilter('all');
+                setStatusFilter('all');
+              } else {
+                openNewForm();
+              }
+            }}
+            className="px-3 py-2 rounded-xl border border-line dark:border-border-dark bg-cream/60 dark:bg-surface-dark text-xs font-semibold text-ink dark:text-white hover:border-primary/40 shrink-0"
+          >
+            {search || categoryFilter !== 'all' || statusFilter !== 'all' ? 'Limpar filtros' : `Novo ${serviceLabelLower}`}
+          </button>
         </div>
       ) : viewMode === 'table' ? (
         <div className="bg-white dark:bg-card-dark rounded-xl border border-slate-200 dark:border-border-dark overflow-hidden shadow-sm">
