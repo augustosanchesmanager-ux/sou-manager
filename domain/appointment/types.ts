@@ -38,6 +38,12 @@ export interface Appointment {
   updated_at?: string;
   created_by?: string | null;
   updated_by?: string | null;
+  discount_type?: 'fixed' | 'percent' | null;
+  discount_value?: number | null;
+  discount_amount?: number;
+  discount_reason?: string | null;
+  discount_applied_by?: string | null;
+  discount_applied_at?: string | null;
 }
 
 export interface UpdateAppointmentInput {
@@ -53,6 +59,12 @@ export interface UpdateAppointmentInput {
   duration?: number;
   price?: number;
   notes?: string;
+  discount_type?: 'fixed' | 'percent' | null;
+  discount_value?: number | null;
+  discount_amount?: number;
+  discount_reason?: string | null;
+  discount_applied_by?: string | null;
+  discount_applied_at?: string | null;
 }
 
 export interface CancelAppointmentInput {

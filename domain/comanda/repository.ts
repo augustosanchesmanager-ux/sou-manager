@@ -31,7 +31,7 @@ import { assertSafePostgrestIsoTimestamp } from '../../shared/strings';
 export { RepositoryError } from '../shared/errors';
 
 /** Explicit column list for comandas — only REAL schema columns (no client_name/paid_amount/notes). */
-const COMANDA_COLUMNS = 'id, tenant_id, client_id, appointment_id, staff_id, status, total, payment_method, created_at, closed_at';
+const COMANDA_COLUMNS = 'id, tenant_id, client_id, appointment_id, staff_id, status, total, discount, discount_origin, discount_reason, discount_applied_by, discount_applied_at, payment_method, created_at, closed_at';
 
 const toComanda = (row: Record<string, unknown>): Comanda => ({
   id: row.id as string,
@@ -42,6 +42,11 @@ const toComanda = (row: Record<string, unknown>): Comanda => ({
   staff_id: (row.staff_id as string) || null,
   status: (row.status as string) || 'open',
   total: (row.total as number) || 0,
+  discount: row.discount !== undefined && row.discount !== null ? Number(row.discount) : 0,
+  discount_origin: (row.discount_origin as 'appointment' | 'checkout' | null) ?? null,
+  discount_reason: (row.discount_reason as string | null) ?? null,
+  discount_applied_by: (row.discount_applied_by as string | null) ?? null,
+  discount_applied_at: (row.discount_applied_at as string | null) ?? null,
   // TD-001 B3.4-H: NEVER synthesize financial defaults for absent columns.
   // A fabricated paid_amount=0 zeroed every commission created by the
   // event-driven path (handler treats 0 as a real received value).

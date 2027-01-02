@@ -63,6 +63,12 @@ const toAppointment = (row: Record<string, unknown>): Appointment => ({
   updated_at: (row.updated_at as string) || undefined,
   created_by: (row.created_by as string) || null,
   updated_by: (row.updated_by as string) || null,
+  discount_type: (row.discount_type as 'fixed' | 'percent' | null) ?? null,
+  discount_value: row.discount_value !== undefined && row.discount_value !== null ? Number(row.discount_value) : null,
+  discount_amount: row.discount_amount !== undefined && row.discount_amount !== null ? Number(row.discount_amount) : 0,
+  discount_reason: (row.discount_reason as string | null) ?? null,
+  discount_applied_by: (row.discount_applied_by as string | null) ?? null,
+  discount_applied_at: (row.discount_applied_at as string | null) ?? null,
 });
 
 class AppointmentRepositoryImpl extends SupabaseRepository {

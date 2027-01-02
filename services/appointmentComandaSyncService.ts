@@ -6,6 +6,11 @@
  */
 
 import { getScopedClient } from './supabaseClient';
+import {
+    isManagerDiscountRole,
+    validateAppointmentDiscount,
+    type AppointmentDiscountType,
+} from '../domain/appointment/discount';
 
 export interface ServicePayloadItem {
     serviceId: string;
@@ -17,6 +22,14 @@ export interface ServicePayloadItem {
     durationMinutes?: number;
 }
 
+export interface SyncAppointmentDiscountInput {
+    updateDiscount: boolean;
+    type?: AppointmentDiscountType | null;
+    value?: number | null;
+    reason?: string | null;
+    actorRole?: string | null;
+}
+
 export interface SyncAppointmentInput {
     tenantId: string;
     appointmentId: string;
@@ -26,6 +39,7 @@ export interface SyncAppointmentInput {
     services: ServicePayloadItem[];
     notes?: string;
     syncComanda?: boolean;
+    discount?: SyncAppointmentDiscountInput;
 }
 
 export interface SyncAppointmentResult {
@@ -34,6 +48,7 @@ export interface SyncAppointmentResult {
     comandaId?: string | null;
     comandaUpdated: boolean;
     preservedProductsCount: number;
+    discountAmount?: number;
     newTotal?: number | null;
     appointmentStatus?: string;
 }
@@ -42,6 +57,8 @@ export type SyncErrorCode =
     | 'APPOINTMENT_NOT_FOUND'
     | 'COMANDA_ALREADY_SETTLED'
     | 'COMANDA_HAS_CLUB_CREDITS'
+    | 'DISCOUNT_FORBIDDEN'
+    | 'DISCOUNT_REASON_REQUIRED'
     | 'INVALID_TENANT'
     | 'UNKNOWN_ERROR';
 
@@ -85,6 +102,22 @@ export function parseSyncRpcError(error: any): AppointmentComandaSyncError {
         );
     }
 
+    if (code === '42501' || rawMessage.includes('DISCOUNT_FORBIDDEN')) {
+        return new AppointmentComandaSyncError(
+            'DISCOUNT_FORBIDDEN',
+            'Apenas gestores podem aplicar ou alterar desconto no agendamento.',
+            error
+        );
+    }
+
+    if (code === '22023' || rawMessage.includes('DISCOUNT_REASON_REQUIRED')) {
+        return new AppointmentComandaSyncError(
+            'DISCOUNT_REASON_REQUIRED',
+            'Informe o motivo obrigatório para aplicar ou alterar o desconto do agendamento.',
+            error
+        );
+    }
+
     if (code === 'P0001' || rawMessage.includes('Tenant invalido') || rawMessage.includes('Profissional nao encontrado')) {
         return new AppointmentComandaSyncError(
             'INVALID_TENANT',
@@ -115,6 +148,7 @@ export const appointmentComandaSyncService = {
             services = [],
             notes,
             syncComanda = true,
+            discount,
         } = input;
 
         if (!tenantId || !appointmentId || !newStaffId || !newStartTime || !newEndTime) {
@@ -122,6 +156,36 @@ export const appointmentComandaSyncService = {
                 'INVALID_TENANT',
                 'Parâmetros obrigatórios ausentes para sincronização do agendamento.'
             );
+        }
+
+        const grossServicesTotal = services.reduce((sum, s) => {
+            const rawPrice = s.unitPrice !== undefined ? s.unitPrice : s.price;
+            const qty = s.quantity !== undefined ? Number(s.quantity) : 1;
+            return sum + (Number(rawPrice) || 0) * qty;
+        }, 0);
+
+        if (discount?.updateDiscount) {
+            if (!isManagerDiscountRole(discount.actorRole)) {
+                throw new AppointmentComandaSyncError(
+                    'DISCOUNT_FORBIDDEN',
+                    'Apenas gestores podem aplicar ou alterar desconto no agendamento.'
+                );
+            }
+            if (Number(discount.value || 0) > 0) {
+                const validation = validateAppointmentDiscount({
+                    role: discount.actorRole,
+                    type: discount.type === 'percent' ? 'percent' : 'fixed',
+                    rawValue: Number(discount.value || 0),
+                    reason: discount.reason,
+                    grossTotal: grossServicesTotal,
+                });
+                if (!validation.valid) {
+                    throw new AppointmentComandaSyncError(
+                        validation.code === 'FORBIDDEN' ? 'DISCOUNT_FORBIDDEN' : 'DISCOUNT_REASON_REQUIRED',
+                        validation.message
+                    );
+                }
+            }
         }
 
         const client = getScopedClient('barber');
@@ -138,7 +202,7 @@ export const appointmentComandaSyncService = {
             };
         });
 
-        const rpcPayload = {
+        const rpcPayload: Record<string, unknown> = {
             p_tenant_id: tenantId,
             p_appointment_id: appointmentId,
             p_new_staff_id: newStaffId,
@@ -148,6 +212,13 @@ export const appointmentComandaSyncService = {
             p_notes: notes ?? null,
             p_sync_comanda: syncComanda,
         };
+
+        if (discount?.updateDiscount) {
+            rpcPayload.p_update_discount = true;
+            rpcPayload.p_discount_type = discount.type ?? null;
+            rpcPayload.p_discount_value = discount.value ?? null;
+            rpcPayload.p_discount_reason = discount.reason ?? null;
+        }
 
         const { data, error } = await client.rpc('sync_comanda_from_appointment', rpcPayload);
 
@@ -171,6 +242,7 @@ export const appointmentComandaSyncService = {
             comandaId: (response.comanda_id as string) || null,
             comandaUpdated: Boolean(response.comanda_updated),
             preservedProductsCount: Number(response.preserved_products_count) || 0,
+            discountAmount: response.discount_amount !== null && response.discount_amount !== undefined ? Number(response.discount_amount) : undefined,
             newTotal: response.new_total !== null && response.new_total !== undefined ? Number(response.new_total) : null,
             appointmentStatus: (response.appointment_status as string) || undefined,
         };

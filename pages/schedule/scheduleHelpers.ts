@@ -59,6 +59,12 @@ export interface CalendarAppointment {
   attendedAt?: string | null;
   attendedAtSource?: string | null;
   duration_minutes?: number;
+  discountType?: 'fixed' | 'percent' | null;
+  discountValue?: number | null;
+  discountAmount?: number;
+  discountReason?: string | null;
+  discountAppliedBy?: string | null;
+  discountAppliedAt?: string | null;
 }
 
 export type DisplayMode = 'calendar' | 'list' | 'chair';

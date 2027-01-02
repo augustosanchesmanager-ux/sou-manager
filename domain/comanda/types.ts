@@ -14,6 +14,11 @@ export interface Comanda {
   staff_id: string | null;
   status: string;
   total: number;
+  discount?: number;
+  discount_origin?: 'appointment' | 'checkout' | null;
+  discount_reason?: string | null;
+  discount_applied_by?: string | null;
+  discount_applied_at?: string | null;
   payment_method: string | null;
   /** Explicit fiado marker (ADR-045): open comanda awaiting payment on receipt date. */
   is_fiado?: boolean;
@@ -42,6 +47,11 @@ export interface ComandaItem {
 export interface UpdateComandaInput {
   status?: string;
   total?: number;
+  discount?: number;
+  discount_origin?: 'appointment' | 'checkout' | null;
+  discount_reason?: string | null;
+  discount_applied_by?: string | null;
+  discount_applied_at?: string | null;
   payment_method?: string | null;
   staff_id?: string | null;
   closed_at?: string | null;

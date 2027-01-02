@@ -36,6 +36,15 @@ export interface CreateAppointmentParams {
 
     // Single-service only
     isOverbooked?: boolean;
+
+    // Pre-agreed appointment discount (manager-only)
+    discount?: {
+        type: 'fixed' | 'percent';
+        value: number;
+        reason: string;
+        actorRole?: string | null;
+        actorUserId?: string | null;
+    };
 }
 
 export interface UpdateAppointmentParams {
@@ -112,6 +121,7 @@ export interface CreateAppointmentResult {
     appointmentId: string;
     comandaId: string | null;
     totalPrice: number;
+    discountAmount?: number;
 }
 
 // ─── Errors ──────────────────────────────────────────────────────

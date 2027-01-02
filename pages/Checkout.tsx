@@ -27,7 +27,13 @@ import { formatParticipantPayout as domainFormatParticipantPayout } from '../dom
 import type { ParticipantRow } from '../domain/commission/types';
 import Toast from '../components/Toast';
 import Modal from '../components/ui/Modal';
-import { useAuth } from '../context/AuthContext';
+import { useAuth, isManagerAccessRole } from '../context/AuthContext';
+import {
+    APPOINTMENT_DISCOUNT_REASON_OTHER,
+    APPOINTMENT_DISCOUNT_REASON_PRESETS,
+    resolveAppointmentDiscountReason,
+    validateCheckoutAppointmentDiscountChange,
+} from '../domain/appointment/discount';
 import { settleCheckoutComanda, settleComandaSplit } from '../src/lib/finance/settlement';
 import {
     buildCheckoutPaymentDateIso,
@@ -279,6 +285,20 @@ const Checkout: React.FC = () => {
     const [discountReasonType, setDiscountReasonType] = useState<DiscountReasonType>('fidelizacao');
     const [discountReasonNote, setDiscountReasonNote] = useState('');
     const [discountResponsibleStaffId, setDiscountResponsibleStaffId] = useState('');
+    const [appointmentDiscountInfo, setAppointmentDiscountInfo] = useState<{
+        origin: 'appointment' | 'checkout' | null;
+        reason: string | null;
+        appliedBy: string | null;
+        appliedAt: string | null;
+        initialDiscount: number;
+    } | null>(null);
+    const [appointmentDiscountAdjustmentPreset, setAppointmentDiscountAdjustmentPreset] = useState('');
+    const [appointmentDiscountAdjustmentDetail, setAppointmentDiscountAdjustmentDetail] = useState('');
+    const resolvedAppointmentDiscountAdjustmentReason = resolveAppointmentDiscountReason(
+        appointmentDiscountAdjustmentPreset,
+        appointmentDiscountAdjustmentDetail,
+    );
+    const canManageAppointmentDiscount = isManagerAccessRole(accessRole);
     const [isClientModalOpen, setIsClientModalOpen] = useState(false);
     const [isItemModalOpen, setIsItemModalOpen] = useState(false);
     const [isSharedExecutionModalOpen, setIsSharedExecutionModalOpen] = useState(false);
@@ -489,6 +509,9 @@ const Checkout: React.FC = () => {
         setDiscountReasonType('fidelizacao');
         setDiscountReasonNote('');
         setDiscountResponsibleStaffId('');
+        setAppointmentDiscountInfo(null);
+        setAppointmentDiscountAdjustmentPreset('');
+        setAppointmentDiscountAdjustmentDetail('');
         setPaymentMethod('credit');
         setPaymentDescription('');
         setCashTendered(0);
@@ -547,8 +570,8 @@ const Checkout: React.FC = () => {
 
             const todayKey = getTodayDateKey();
             const validPromos = (promoData || []).filter((p: any) => {
-                const startKey = toLocalDateKey(p.start_date);
-                const endKey = toLocalDateKey(p.end_date);
+                const startKey = p.start_date ? toLocalDateKey(p.start_date) : '';
+                const endKey = p.end_date ? toLocalDateKey(p.end_date) : '';
                 if (!startKey || !endKey) return false;
                 return todayKey >= startKey && todayKey <= endKey;
             });
@@ -597,7 +620,22 @@ const Checkout: React.FC = () => {
                     setPaymentStatus(resolvedStatus === 'paid' ? 'paid' : 'pending');
                     setLoadedComandaStatus(resolvedStatus);
                     setPaymentMethod(comanda.payment_method || 'credit');
-                    setDiscount(String(comanda.discount || 0));
+                    const loadedDiscount = Number(comanda.discount || 0);
+                    setDiscount(String(loadedDiscount));
+                    if (comanda.discount_origin === 'appointment' && loadedDiscount > 0) {
+                        setAppointmentDiscountInfo({
+                            origin: 'appointment',
+                            reason: comanda.discount_reason || null,
+                            appliedBy: comanda.discount_applied_by || null,
+                            appliedAt: comanda.discount_applied_at || null,
+                            initialDiscount: roundMoney(loadedDiscount),
+                        });
+                        setDiscountReasonNote(comanda.discount_reason || '');
+                    } else {
+                        setAppointmentDiscountInfo(null);
+                    }
+                    setAppointmentDiscountAdjustmentPreset('');
+                    setAppointmentDiscountAdjustmentDetail('');
                     setClosureMode(comanda.closure_mode === 'legacy_membership' ? 'legacy_membership' : 'standard');
                     setClosureNote(comanda.closure_note || '');
                     setLegacyReferenceMonth(toMonthInputValue(comanda.legacy_reference_month));
@@ -1288,6 +1326,19 @@ const Checkout: React.FC = () => {
 
     const handleFinish = async () => {
         if (finishLockRef.current) return;
+        if (appointmentDiscountInfo?.origin === 'appointment') {
+            const discountChangeValidation = validateCheckoutAppointmentDiscountChange({
+                role: accessRole,
+                discountOrigin: appointmentDiscountInfo.origin,
+                previousDiscount: appointmentDiscountInfo.initialDiscount,
+                nextDiscount: discountValue,
+                reason: resolvedAppointmentDiscountAdjustmentReason,
+            });
+            if (!discountChangeValidation.valid) {
+                setToast({ message: discountChangeValidation.message, type: 'error' });
+                return;
+            }
+        }
         if (loadedComandaStatus === 'blocked') {
             setToast({
                 message: canCloseWithAdministrativeOrigin
@@ -1548,6 +1599,29 @@ const Checkout: React.FC = () => {
         try {
             // Execute full checkout flow via Application Service
             const result = await checkoutApplicationService.finish(finishRequest, comandaRequestKeyRef.current);
+
+            if (
+                appointmentDiscountInfo?.origin === 'appointment' &&
+                roundMoney(discountValue) !== appointmentDiscountInfo.initialDiscount &&
+                result.comandaId &&
+                tenantId
+            ) {
+                try {
+                    await comandaRepository.update(
+                        result.comandaId,
+                        {
+                            discount: discountValue,
+                            discount_origin: discountValue > 0 ? 'appointment' : null,
+                            discount_reason: resolvedAppointmentDiscountAdjustmentReason.trim() || null,
+                            discount_applied_by: user?.id || null,
+                            discount_applied_at: new Date().toISOString(),
+                        },
+                        tenantId,
+                    );
+                } catch (discountAuditErr) {
+                    console.warn('[Checkout] Falha ao registrar auditoria de alteração do desconto do agendamento:', discountAuditErr);
+                }
+            }
 
             // Frente 1.F: Feedback sensorial nativo (som ascendente + vibração háptica no mobile)
             if (result.paymentStatus === 'paid' && !result.isLegacyClubSettlement) {
@@ -2271,15 +2345,91 @@ const Checkout: React.FC = () => {
                                 <span>Subtotal</span>
                                 <span className="font-bold tabular-nums text-ink dark:text-white">{formatBrlCurrency(subtotal)}</span>
                             </div>
+                            {appointmentDiscountInfo?.origin === 'appointment' && (
+                                <div className="rounded-xl border border-amber-400/50 bg-amber-50/80 dark:border-amber-500/30 dark:bg-amber-500/10 p-3 text-xs space-y-1.5">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/20 px-2 py-0.5 text-[11px] font-bold text-amber-800 dark:text-amber-200">
+                                            Desconto do agendamento
+                                        </span>
+                                        <span className="font-bold text-emerald-700 dark:text-emerald-300">
+                                            - R$ {appointmentDiscountInfo.initialDiscount.toFixed(2).replace('.', ',')}
+                                        </span>
+                                    </div>
+                                    {appointmentDiscountInfo.reason && (
+                                        <p className="text-slate-700 dark:text-slate-200">
+                                            Motivo: <span className="font-semibold">{appointmentDiscountInfo.reason}</span>
+                                        </p>
+                                    )}
+                                    {(appointmentDiscountInfo.appliedBy || appointmentDiscountInfo.appliedAt) && (
+                                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                                            Aplicado por {staff.find(pro => pro.id === appointmentDiscountInfo.appliedBy)?.name || 'Gestor'}
+                                            {appointmentDiscountInfo.appliedAt
+                                                ? ` em ${new Date(appointmentDiscountInfo.appliedAt).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}`
+                                                : ''}
+                                        </p>
+                                    )}
+                                    {!canManageAppointmentDiscount && (
+                                        <p className="text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                                            Somente gestor pode alterar ou remover o desconto do agendamento.
+                                        </p>
+                                    )}
+                                </div>
+                            )}
                             <div className="flex justify-between items-center text-sm text-slate-600 dark:text-slate-400">
-                                <span>Desconto (R$)</span>
+                                <span>{appointmentDiscountInfo?.origin === 'appointment' ? 'Desconto do agendamento (R$)' : 'Desconto (R$)'}</span>
                                 <input
                                     type="number"
                                     value={discount}
+                                    disabled={appointmentDiscountInfo?.origin === 'appointment' && !canManageAppointmentDiscount}
                                     onChange={(e) => setDiscount(e.target.value)}
-                                    className="w-20 text-right bg-slate-50 dark:bg-background-dark border border-slate-200 dark:border-border-dark rounded px-2 py-1 text-sm font-bold focus:ring-1 focus:ring-primary outline-none"
+                                    className="w-24 text-right bg-slate-50 dark:bg-background-dark border border-slate-200 dark:border-border-dark rounded-lg px-2 py-1 text-sm font-bold focus:ring-1 focus:ring-primary outline-none disabled:opacity-60 disabled:cursor-not-allowed"
                                 />
                             </div>
+                            {appointmentDiscountInfo?.origin === 'appointment' &&
+                                canManageAppointmentDiscount &&
+                                roundMoney(discountValue) !== appointmentDiscountInfo.initialDiscount && (
+                                    <div className="rounded-xl border border-amber-400/60 bg-amber-50/70 dark:bg-amber-500/10 p-3 text-xs space-y-2">
+                                        <label className="block">
+                                            <span className="font-bold uppercase tracking-wide text-amber-800 dark:text-amber-300">
+                                                Novo motivo para {discountValue === 0 ? 'remover' : 'alterar'} desconto *
+                                            </span>
+                                            <select
+                                                value={appointmentDiscountAdjustmentPreset}
+                                                onChange={(e) => {
+                                                    const nextPreset = e.target.value;
+                                                    setAppointmentDiscountAdjustmentPreset(nextPreset);
+                                                    if (!nextPreset) setAppointmentDiscountAdjustmentDetail('');
+                                                }}
+                                                aria-label="Motivo da alteração do desconto"
+                                                className="mt-1 w-full bg-white dark:bg-background-dark border border-amber-400/60 dark:border-amber-500/40 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 outline-none focus:ring-1 focus:ring-amber-500"
+                                            >
+                                                <option value="">Selecione o motivo...</option>
+                                                {APPOINTMENT_DISCOUNT_REASON_PRESETS.map((preset) => (
+                                                    <option key={preset} value={preset}>
+                                                        {preset}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </label>
+                                        {appointmentDiscountAdjustmentPreset === APPOINTMENT_DISCOUNT_REASON_OTHER ? (
+                                            <input
+                                                type="text"
+                                                value={appointmentDiscountAdjustmentDetail}
+                                                onChange={(e) => setAppointmentDiscountAdjustmentDetail(e.target.value)}
+                                                placeholder="Descreva o motivo da alteração/remoção *"
+                                                className="w-full bg-white dark:bg-background-dark border border-amber-400/60 dark:border-amber-500/40 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 outline-none focus:ring-1 focus:ring-amber-500"
+                                            />
+                                        ) : appointmentDiscountAdjustmentPreset ? (
+                                            <input
+                                                type="text"
+                                                value={appointmentDiscountAdjustmentDetail}
+                                                onChange={(e) => setAppointmentDiscountAdjustmentDetail(e.target.value)}
+                                                placeholder="Detalhe opcional..."
+                                                className="w-full bg-white dark:bg-background-dark border border-slate-200 dark:border-border-dark rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 outline-none focus:ring-1 focus:ring-primary"
+                                            />
+                                        ) : null}
+                                    </div>
+                                )}
                             {shouldCollectDiscountAudit && (
                                 <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 space-y-3 text-xs text-slate-700 dark:text-slate-200">
                                     <div>
