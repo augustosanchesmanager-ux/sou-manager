@@ -1,6 +1,7 @@
 import { supabase } from './supabaseClient';
 import { shouldAppearOnSchedule } from '../src/lib/staff/roles';
 import { businessDateInTimeZone } from '../shared/dates/timezone';
+import { assertSafePostgrestIdentifier, assertSafePostgrestIsoTimestamp } from '../shared/strings';
 import { isWhatsAppB2BCopilotEnabled } from '../src/lib/whatsapp/b2bCopilotFlag';
 import type {
   DailySummaryPayload,
@@ -618,8 +619,10 @@ export const dailySummaryService = {
 
     const applyCursorFilter = <T extends { or: (filter: string) => T }>(query: T): T => {
       if (!cursor) return query;
+      const safeCreatedAt = assertSafePostgrestIsoTimestamp(cursor.createdAt, 'cursor.createdAt');
+      const safeId = assertSafePostgrestIdentifier(cursor.id, 'cursor.id');
       return query.or(
-        `created_at.lt.${cursor.createdAt},and(created_at.eq.${cursor.createdAt},id.lt.${cursor.id})`
+        `created_at.lt.${safeCreatedAt},and(created_at.eq.${safeCreatedAt},id.lt.${safeId})`
       );
     };
 
