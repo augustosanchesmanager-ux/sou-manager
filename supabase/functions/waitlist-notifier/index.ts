@@ -67,11 +67,11 @@ Deno.serve(async (req: Request) => {
     const candidates: WaitlistCandidate[] = matchedCandidates || [];
     console.log(`[WAITLIST-NOTIFIER] Encontrados ${candidates.length} candidatos elegíveis na fila.`);
 
-    // 2. Dispara notificação FCFS (First Come, First Served)
+    // 2. Dispara notificação FCFS (First Come, First Served) — sem logar PII (nome/telefone)
     for (const candidate of candidates) {
-      console.log(`[WAITLIST-DISPATCH] Notificando cliente da fila ${candidate.client_name}:`, {
+      console.log("[WAITLIST-DISPATCH] Candidato elegível da fila processado:", {
         waitlistId: candidate.waitlist_id,
-        phone: candidate.client_phone,
+        hasPhone: Boolean(candidate.client_phone),
         vagaHorario: candidate.slot_start,
         servico: candidate.service_name,
       });
