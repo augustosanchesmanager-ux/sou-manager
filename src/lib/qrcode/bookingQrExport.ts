@@ -246,27 +246,52 @@ export function buildCounterPlacardHtml(options: CounterPlacardPrintOptions): st
     <div class="url-chip">${bookingUrl}</div>
     ${address ? `<p class="address">${address}</p>` : ''}
   </div>
-  <script>
-    window.onload = function() {
-      setTimeout(function() {
-        window.focus();
-        window.print();
-      }, 250);
-    };
-  </script>
 </body>
 </html>`;
 }
 
 export function printCounterPlacard(options: CounterPlacardPrintOptions): boolean {
   if (typeof window === 'undefined') return false;
-  const popup = window.open('', '_blank', 'width=640,height=860,noopener,noreferrer');
-  if (!popup) {
+  if (typeof Blob === 'undefined' || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
     return false;
   }
+
   const html = buildCounterPlacardHtml(options);
-  popup.document.open();
-  popup.document.write(html);
-  popup.document.close();
+  const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+  const blobUrl = URL.createObjectURL(blob);
+
+  const popup = window.open(blobUrl, '_blank', 'width=640,height=860');
+  if (!popup) {
+    URL.revokeObjectURL(blobUrl);
+    return false;
+  }
+
+  let cleanedUp = false;
+  const cleanup = () => {
+    if (cleanedUp) return;
+    cleanedUp = true;
+    URL.revokeObjectURL(blobUrl);
+  };
+
+  const triggerPrint = () => {
+    try {
+      popup.focus();
+      popup.print();
+    } catch {
+      // Fail-open if browser blocks programmatic print; user still sees rendered placard
+    } finally {
+      window.setTimeout(cleanup, 1000);
+    }
+  };
+
+  if (typeof popup.addEventListener === 'function') {
+    popup.addEventListener('load', triggerPrint, { once: true });
+    popup.addEventListener('afterprint', cleanup, { once: true });
+  } else {
+    window.setTimeout(triggerPrint, 250);
+  }
+
+  // Fallback cleanup in case load/afterprint events never fire
+  window.setTimeout(cleanup, 60_000);
   return true;
 }
