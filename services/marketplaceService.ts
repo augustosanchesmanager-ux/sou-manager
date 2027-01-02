@@ -1,5 +1,6 @@
 import { supabase as defaultSupabase } from './supabaseClient';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { formatPostgrestIlikePattern } from '../shared/strings';
 import type {
   MarketplaceExtension,
   TenantExtension,
@@ -37,8 +38,8 @@ export const marketplaceService = {
     }
 
     if (options.search && options.search.trim() !== '') {
-      const term = `%${options.search.trim()}%`;
-      query = query.or(`name.ilike.${term},headline.ilike.${term}`);
+      const pattern = formatPostgrestIlikePattern(options.search);
+      query = query.or(`name.ilike.${pattern},headline.ilike.${pattern}`);
     }
 
     query = query
