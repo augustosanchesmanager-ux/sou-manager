@@ -35,7 +35,12 @@ DECLARE
   v_result JSONB;
   v_key TEXT;
   v_val JSONB;
+  v_text TEXT;
   v_sensitive_keys TEXT[] := ARRAY[
+    'name',
+    'client_name',
+    'full_name',
+    'contact_name',
     'cpf',
     'cnpj',
     'document',
@@ -76,6 +81,29 @@ BEGIN
     RETURN NULL;
   END IF;
 
+  IF jsonb_typeof(p_data) = 'array' THEN
+    SELECT COALESCE(
+      jsonb_agg(public.redact_audit_payload(t.elem) ORDER BY t.ord),
+      '[]'::jsonb
+    )
+    INTO v_result
+    FROM jsonb_array_elements(p_data) WITH ORDINALITY AS t(elem, ord);
+    RETURN v_result;
+  END IF;
+
+  IF jsonb_typeof(p_data) = 'string' THEN
+    v_text := btrim(p_data #>> '{}');
+    IF v_text ~* '[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}'
+       OR v_text ~ '(^|[^0-9])\d{3}\.\d{3}\.\d{3}-\d{2}([^0-9]|$)'
+       OR v_text ~ '(^|[^0-9])\d{2}\.\d{3}\.\d{3}/\d{4}-\d{2}([^0-9]|$)'
+       OR v_text ~ '^\d{11}$'
+       OR v_text ~ '^\d{14}$'
+       OR v_text ~ '^(\+?55[\s.-]?)?\(?\d{2}\)?[\s.-]?9?\d{4}[\s.-]?\d{4}$' THEN
+      RETURN to_jsonb('[REDACTED]'::text);
+    END IF;
+    RETURN p_data;
+  END IF;
+
   IF jsonb_typeof(p_data) <> 'object' THEN
     RETURN p_data;
   END IF;
@@ -95,7 +123,7 @@ BEGIN
       ELSE
         v_result := v_result || jsonb_build_object(v_key, to_jsonb('[REDACTED]'::text));
       END IF;
-    ELSIF jsonb_typeof(v_val) = 'object' THEN
+    ELSIF jsonb_typeof(v_val) IN ('object', 'array') THEN
       v_result := v_result || jsonb_build_object(v_key, public.redact_audit_payload(v_val));
     ELSE
       v_result := v_result || jsonb_build_object(v_key, v_val);

@@ -49,14 +49,25 @@ describe('Frente 1 — Audit Logs RLS Hardening & PII Redaction', () => {
     );
   });
 
-  it('should_redact_cpf_phone_email_and_secrets_in_process_audit_log_with_locked_search_path', () => {
+  it('should_redact_person_names_cpf_phone_email_secrets_and_json_arrays_with_locked_search_path', () => {
     const sql = fs.readFileSync(MIGRATION_PATH, 'utf8');
 
     expect(sql).toContain('CREATE OR REPLACE FUNCTION public.redact_audit_payload(p_data JSONB)');
+    expect(sql).toContain("'name'");
+    expect(sql).toContain("'client_name'");
+    expect(sql).toContain("'full_name'");
+    expect(sql).toContain("'contact_name'");
     expect(sql).toContain("'cpf'");
     expect(sql).toContain("'phone'");
     expect(sql).toContain("'email'");
     expect(sql).toContain("'[REDACTED]'");
+
+    // Recursive JSON array traversal and scalar string PII redaction inside arrays
+    expect(sql).toContain("IF jsonb_typeof(p_data) = 'array' THEN");
+    expect(sql).toContain('jsonb_array_elements(p_data) WITH ORDINALITY');
+    expect(sql).toContain("ELSIF jsonb_typeof(v_val) IN ('object', 'array') THEN");
+    expect(sql).toContain("IF jsonb_typeof(p_data) = 'string' THEN");
+
     expect(sql).toMatch(
       /CREATE OR REPLACE FUNCTION public\.process_audit_log\(\)[\s\S]*?SET search_path = public, pg_temp/,
     );
@@ -86,11 +97,16 @@ describe('Frente 1 — Audit Logs RLS Hardening & PII Redaction', () => {
     }
   });
 
-  it('should_provide_transactional_staging_negative_test_harness', () => {
+  it('should_provide_transactional_staging_negative_test_harness_covering_names_arrays_and_clean_payloads', () => {
     const harness = fs.readFileSync(HARNESS_SQL_PATH, 'utf8');
     expect(harness).toContain('BEGIN;');
     expect(harness).toContain('ROLLBACK;');
     expect(harness).toContain('enterprise_audit_logs');
     expect(harness).toContain('[REDACTED]');
+    expect(harness).toContain("v_audit_row.new_data->>'name'");
+    expect(harness).toContain('client_name');
+    expect(harness).toContain('participants');
+    expect(harness).toContain('recipients');
+    expect(harness).toContain('v_clean_payload');
   });
 });
