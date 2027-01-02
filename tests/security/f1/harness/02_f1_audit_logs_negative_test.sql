@@ -22,6 +22,8 @@ DECLARE
   v_barber_id UUID := gen_random_uuid();
   v_recep_id UUID := gen_random_uuid();
   v_client_id UUID;
+  v_service_id UUID;
+  v_product_id UUID;
   v_count INTEGER;
   v_denied BOOLEAN;
   v_audit_row RECORD;
@@ -74,6 +76,54 @@ BEGIN
      OR v_audit_row.new_data->>'phone' IS DISTINCT FROM '[REDACTED]'
      OR v_audit_row.new_data->>'email' IS DISTINCT FROM '[REDACTED]' THEN
     RAISE EXCEPTION 'FALHA F1: PII (name/cpf/phone/email) não foi mascarada em audit_logs: %', v_audit_row.new_data;
+  END IF;
+
+  -- 1a. Tabelas de catálogo (Opção B): name raiz preservado em services/products e supplier_name preservado
+  INSERT INTO public.services (tenant_id, name)
+  VALUES (v_tenant_id, 'Corte Sintetico Drill')
+  RETURNING id INTO v_service_id;
+
+  UPDATE public.services
+  SET name = 'Corte Sintetico Atualizado'
+  WHERE id = v_service_id;
+
+  SELECT old_data, new_data
+  INTO v_audit_row
+  FROM public.audit_logs
+  WHERE tenant_id = v_tenant_id
+    AND table_name = 'services'
+    AND record_id = v_service_id::text
+    AND action = 'UPDATE'
+  ORDER BY changed_at DESC
+  LIMIT 1;
+
+  IF v_audit_row.old_data->>'name' IS DISTINCT FROM 'Corte Sintetico Drill'
+     OR v_audit_row.new_data->>'name' IS DISTINCT FROM 'Corte Sintetico Atualizado' THEN
+    RAISE EXCEPTION 'FALHA F1: services.name raiz foi redigido indevidamente: %', v_audit_row.new_data;
+  END IF;
+
+  INSERT INTO public.products (tenant_id, name, supplier_name)
+  VALUES (v_tenant_id, 'Pomada Sintetica Drill', 'Fornecedor Sintetico Ltda')
+  RETURNING id INTO v_product_id;
+
+  UPDATE public.products
+  SET name = 'Pomada Sintetica Atualizada'
+  WHERE id = v_product_id;
+
+  SELECT old_data, new_data
+  INTO v_audit_row
+  FROM public.audit_logs
+  WHERE tenant_id = v_tenant_id
+    AND table_name = 'products'
+    AND record_id = v_product_id::text
+    AND action = 'UPDATE'
+  ORDER BY changed_at DESC
+  LIMIT 1;
+
+  IF v_audit_row.old_data->>'name' IS DISTINCT FROM 'Pomada Sintetica Drill'
+     OR v_audit_row.new_data->>'name' IS DISTINCT FROM 'Pomada Sintetica Atualizada'
+     OR v_audit_row.new_data->>'supplier_name' IS DISTINCT FROM 'Fornecedor Sintetico Ltda' THEN
+    RAISE EXCEPTION 'FALHA F1: products.name raiz ou supplier_name foi redigido indevidamente: %', v_audit_row.new_data;
   END IF;
 
   -- 1b. Validar redact_audit_payload em todos os cenários de redação (sintéticos)
@@ -175,6 +225,79 @@ BEGIN
     IF v_redacted IS DISTINCT FROM v_clean_payload THEN
       RAISE EXCEPTION 'FALHA F1: payload sem PII foi alterado indevidamente: %', v_redacted;
     END IF;
+
+    -- (f) Contexto de tabela: services/products/tenants preservam name raiz,
+    -- mas redigem name aninhado; clients e chamadas sem contexto redigem name raiz.
+    v_redacted := public.redact_audit_payload(jsonb_build_object(
+      'name', 'Corte Degrade Navalhado',
+      'nested', jsonb_build_object('name', 'Pessoa Aninhada'),
+      'items', jsonb_build_array(jsonb_build_object('name', 'Pessoa Em Array'))
+    ), 'services');
+    IF v_redacted->>'name' IS DISTINCT FROM 'Corte Degrade Navalhado'
+       OR v_redacted->'nested'->>'name' IS DISTINCT FROM '[REDACTED]'
+       OR v_redacted->'items'->0->>'name' IS DISTINCT FROM '[REDACTED]' THEN
+      RAISE EXCEPTION 'FALHA F1: escopo de name para services falhou: %', v_redacted;
+    END IF;
+
+    v_redacted := public.redact_audit_payload(jsonb_build_object(
+      'name', 'Pomada Matte 120g',
+      'supplier_name', 'Fornecedor Sintetico Ltda'
+    ), 'products');
+    IF v_redacted->>'name' IS DISTINCT FROM 'Pomada Matte 120g'
+       OR v_redacted->>'supplier_name' IS DISTINCT FROM 'Fornecedor Sintetico Ltda' THEN
+      RAISE EXCEPTION 'FALHA F1: escopo de name/supplier_name para products falhou: %', v_redacted;
+    END IF;
+
+    v_redacted := public.redact_audit_payload(jsonb_build_object('name', 'Barbearia Modelo'), 'tenants');
+    IF v_redacted->>'name' IS DISTINCT FROM 'Barbearia Modelo' THEN
+      RAISE EXCEPTION 'FALHA F1: escopo de name para tenants falhou: %', v_redacted;
+    END IF;
+
+    v_redacted := public.redact_audit_payload(jsonb_build_object('name', 'Cliente Sintetico'), 'clients');
+    IF v_redacted->>'name' IS DISTINCT FROM '[REDACTED]' THEN
+      RAISE EXCEPTION 'FALHA F1: clients.name raiz deveria ser redigido: %', v_redacted;
+    END IF;
+
+    -- (g) customer_name redigido (raiz e aninhado); staff_name e supplier_name preservados
+    v_redacted := public.redact_audit_payload(jsonb_build_object(
+      'client_name', 'Cliente Sintetico',
+      'customer_name', 'Cliente Sintetico Prod',
+      'staff_name', 'Barbeiro Sintetico',
+      'supplier_name', 'Distribuidora Exemplo',
+      'nested', jsonb_build_object('customer_name', 'Cliente Aninhado')
+    ), 'appointments');
+    IF v_redacted->>'client_name' IS DISTINCT FROM '[REDACTED]'
+       OR v_redacted->>'customer_name' IS DISTINCT FROM '[REDACTED]'
+       OR v_redacted->'nested'->>'customer_name' IS DISTINCT FROM '[REDACTED]'
+       OR v_redacted->>'staff_name' IS DISTINCT FROM 'Barbeiro Sintetico'
+       OR v_redacted->>'supplier_name' IS DISTINCT FROM 'Distribuidora Exemplo' THEN
+      RAISE EXCEPTION 'FALHA F1: regra customer_name/staff_name/supplier_name falhou: %', v_redacted;
+    END IF;
+
+    -- (h) Padrões endurecidos: IDs operacionais preservados; CPF/CNPJ mod-11 e
+    -- telefone/e-mail formatados embutidos redigidos; dígitos puros embutidos preservados.
+    v_redacted := public.redact_audit_payload(jsonb_build_array(
+      '10000000001',
+      '20270102080000',
+      '1000000001',
+      '551000000001',
+      'id: 11999990001',
+      '52998224725',
+      '11222333000181',
+      'tel: (11) 99999-0001',
+      'contato: synth.user@example.test'
+    ));
+    IF v_redacted->>0 IS DISTINCT FROM '10000000001'
+       OR v_redacted->>1 IS DISTINCT FROM '20270102080000'
+       OR v_redacted->>2 IS DISTINCT FROM '1000000001'
+       OR v_redacted->>3 IS DISTINCT FROM '551000000001'
+       OR v_redacted->>4 IS DISTINCT FROM 'id: 11999990001'
+       OR v_redacted->>5 IS DISTINCT FROM '[REDACTED]'
+       OR v_redacted->>6 IS DISTINCT FROM '[REDACTED]'
+       OR v_redacted->>7 IS DISTINCT FROM '[REDACTED]'
+       OR v_redacted->>8 IS DISTINCT FROM '[REDACTED]' THEN
+      RAISE EXCEPTION 'FALHA F1: padrões endurecidos de string solta falharam: %', v_redacted;
+    END IF;
   END;
 
   -- Seed de 1 evento em enterprise_audit_logs como owner via RPC controlada
@@ -190,6 +313,7 @@ BEGIN
     'clients',
     v_client_id::text,
     jsonb_build_object(
+      'name', 'Nome Direto Enterprise',
       'cpf', '12345678901',
       'client_name', 'Cliente Drill',
       'contacts', jsonb_build_array(
@@ -220,7 +344,8 @@ BEGIN
     ORDER BY created_at DESC
     LIMIT 1;
 
-    IF v_ent_details->>'cpf' IS DISTINCT FROM '[REDACTED]'
+    IF v_ent_details->>'name' IS DISTINCT FROM '[REDACTED]'
+       OR v_ent_details->>'cpf' IS DISTINCT FROM '[REDACTED]'
        OR v_ent_details->>'client_name' IS DISTINCT FROM '[REDACTED]'
        OR v_ent_details->'contacts'->0->>'email' IS DISTINCT FROM '[REDACTED]'
        OR v_ent_details->'contacts'->0->>'phone' IS DISTINCT FROM '[REDACTED]'
